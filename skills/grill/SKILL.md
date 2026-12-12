@@ -9,17 +9,22 @@ Thin wrapper. It adds the workspace layout and the presentation of each round; t
 
 ## Steps
 
-1. Invoke the `bedrock:boot` skill with the Skill tool, and do not substitute reading the files yourself: boot also checks the paths on disk, runs the standards check and loads the glossaries. Surface any mismatch it reports before interviewing; the user decides which source is right. If boot reports `layout.md` missing, say so, point at `/bedrock:setup`, and fall back to plain `grilling`, skipping step 2.
+1. Invoke the `bedrock:boot` skill with the Skill tool, and do not substitute reading the files yourself: boot also checks the paths on disk, runs the standards check and loads the glossaries. Surface any mismatch it reports before interviewing, as a first-round `AskUserQuestion` with one option per source; the user decides which is right. If boot reports `layout.md` missing, say so, point at `/bedrock:setup`, and fall back to plain `grilling`, skipping step 2.
 2. If the plan touches existing code (skip for greenfield), dispatch a sub-agent to read the repos `layout.md` names and return a short summary: boundaries, key terms, and anything that contradicts the glossary. Use the summary to shape questions; never pull raw files into this context.
-3. Invoke the `grilling` skill with the Skill tool (never improvise the interview) and run it as it defines, presenting each round as in "Presenting a round". Ask the whole frontier at once. Start sub-agent fact checks in parallel and do not hold back independent questions while they run; a question that needs a finding goes in the next round, with the finding cited in your recommended answer.
+3. Invoke the `grilling` skill with the Skill tool (never improvise the interview) and run it as it defines, presenting each round as in "Presenting a round". Ask the frontier at once, at most 4 questions per round, those unblocking the most other questions first; the rest wait for the next round. Start sub-agent fact checks in parallel and do not hold back independent questions while they run; a question that needs a finding goes in the next round, with the finding cited in your recommended answer.
 4. At the end of each round, for every term settled or hard-to-reverse decision made in it, invoke `domain-modeling` to write it. Choose the destination by the repo or context the term or decision belongs to, from `layout.md`: that context's `glossary` file and `adr` folder, never a single root file in multi-repo or monorepo. A term or decision spanning several repos goes to the repo that owns it, with a one-line pointer in the others; ask the user when ownership is unclear.
 5. If the user gave an existing spec issue, link each ADR, research note or prototype written during the grill from it with the optional operation "link artifact" (gated as in `skills/setup/trackers/README.md`, "Optional operations"). With no spec, link nothing; `/bedrock:specify` links them once the spec exists.
 
 ## Presenting a round
 
 - Questions with 2-4 discrete options: one `AskUserQuestion` call per round, up to 4 questions. Put your recommendation first, labelled "(Recommended)". Give each question a short `header` (the topic, max 12 characters) and put a one-line trade-off in each option's `description`. Use `preview` when options are code, schemas or layouts worth comparing side by side.
-- Open-ended questions, or more than 4 in the frontier: `grilling`'s own block (`❓ **Qn** - **title**` / `➡️ recommendation`), after a one-line header such as `Round 2 · 5 open questions`. If a round mixes both kinds, send the `AskUserQuestion` call first, then the blocks.
-- Keep each question to what the user needs to decide: lead with the question, then at most two lines of context. Facts you looked up go in the recommendation, not the body.
+- Open-ended questions: `grilling`'s own block (`❓ **Qn** - **title**` / `➡️ recommendation`), after a one-line header such as `Round 2 · 3 questions`. If a round mixes both kinds, send the `AskUserQuestion` call first, then the blocks.
+- Prefix a question's title with `⚠` only when its answer is hard to reverse and would become an ADR. Use it sparingly; if most questions carry it, none do.
+- Keep each question to what the user needs to decide: lead with the question, then at most two lines of context. `AskUserQuestion` has no room for more: put longer context in a short message above the call. Facts you looked up go in the recommendation, not the body.
 - After the answers, say in one line what was settled and what it unblocked before the next round.
+
+## Closing
+
+When the frontier is empty, end with a table: decision, what was settled, how (clicked recommendation or written answer), and where it was written (repo and glossary or ADR path, or none).
 
 Add no other interview rules or file formats here.
