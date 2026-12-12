@@ -182,6 +182,32 @@ class WalkthroughTests(unittest.TestCase):
         self.assertNotIn("excerpt", payload["evidence"][0])
         self.assertIn("revision", payload["evidence"][0])
 
+    def test_html_supports_dragging_and_resizing_without_blocking_controls(self):
+        page = w.html_page(self.model())
+        self.assertIn(".nodes{pointer-events:none}", page)
+        self.assertIn(".node{pointer-events:auto", page)
+        self.assertIn("function attachNodeDrag", page)
+        self.assertIn("function attachLaneDrag", page)
+        self.assertIn("function attachNodeResize", page)
+        self.assertIn("function attachLaneResize", page)
+        self.assertIn("function edgeDirection", page)
+        self.assertIn("function resizeNodeEdges", page)
+        self.assertIn("resizeNodeEdges(step,pos,nodeDrag,nodeDrag.resize,dx,dy)", page)
+        self.assertIn("edgeDirection(lane,e,true)", page)
+        self.assertIn(".resize-handle.visible", page)
+        self.assertIn("touch-action:none;opacity:0", page)
+        self.assertIn("function fitLane", page)
+        self.assertIn("function selectLane", page)
+        self.assertIn("function appendLayoutControls", page)
+        self.assertIn("nudge-grid", page)
+        self.assertIn("size-controls", page)
+        self.assertIn("manualPositions", page)
+        self.assertIn("manualLanePositions", page)
+        self.assertIn("manualNodeSizes", page)
+        self.assertIn("manualLaneSizes", page)
+        self.assertIn('id="reset-layout"', page)
+        self.assertIn("updateConnections", page)
+
     def test_html_script_termination_and_placeholder_text_are_inert(self):
         model = self.model()
         model["title"] = '__DATA__ </script><script>alert(1)</script>'
