@@ -193,7 +193,7 @@ class WalkthroughTests(unittest.TestCase):
         self.assertIn("function edgeDirection", page)
         self.assertIn("function resizeNodeEdges", page)
         self.assertIn("resizeNodeEdges(step,pos,nodeDrag,nodeDrag.resize,dx,dy)", page)
-        self.assertIn("edgeDirection(lane,e,true)", page)
+        self.assertIn("laneResizeDirection(lane,e)", page)
         self.assertIn(".resize-handle.visible", page)
         self.assertIn("touch-action:none;opacity:0", page)
         self.assertIn("function fitLane", page)
@@ -207,6 +207,39 @@ class WalkthroughTests(unittest.TestCase):
         self.assertIn("manualLaneSizes", page)
         self.assertIn('id="reset-layout"', page)
         self.assertIn("updateConnections", page)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required for lane geometry checks")
+    def test_lane_left_resize_keeps_cards_and_right_edge_fixed(self):
+        page = w.html_page(self.model())
+        function = page.split("function resizeLaneLeft", 1)[1].split("function laneResizeDirection", 1)[0]
+        script = """
+const assert=require("node:assert/strict");
+const manualLanePositions=new Map(),manualPositions=new Map();
+function resizeLane(record,width,height){record.width=width;}
+function resizeLaneLeft""" + function + """
+const record={key:"lane",lanePos:{anchorX:100,anchorY:20,h:300},
+ members:[{step:{key:"card"},pos:{x:140,y:90}}]};
+resizeLaneLeft(record,{left:100,width:400},-50);
+assert.equal(record.lanePos.anchorX,50);
+assert.equal(record.width,450);
+assert.equal(record.members[0].pos.x,140);
+assert.deepEqual(manualPositions.get("card"),{x:140,y:90});
+resizeLaneLeft(record,{left:100,width:400},100);
+assert.equal(record.lanePos.anchorX,122);
+assert.equal(record.width,378);
+"""
+        subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required for repository label checks")
+    def test_repository_labels_disambiguate_owners_and_comparisons(self):
+        page = w.html_page(self.model())
+        function = page.split("function repositoryLabel", 1)[1].split('$("repository-summary").open', 1)[0]
+        script = 'const assert=require("node:assert/strict");function repositoryLabel' + function + """
+assert.equal(repositoryLabel({id:"github.com/team-a/api",pr:{url:"https://github.com/team-a/api/pull/215"}}),"team-a/api #215");
+assert.equal(repositoryLabel({id:"github.com/team-b/api",pr:{url:"https://github.com/team-b/api/pull/332"}}),"team-b/api #332");
+assert.equal(repositoryLabel({id:"local:api"}),"local:api");
+"""
+        subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True)
 
     def test_html_script_termination_and_placeholder_text_are_inert(self):
         model = self.model()
