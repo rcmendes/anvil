@@ -1,6 +1,6 @@
 {
   "name": "bedrock",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "description": "A sturdier setup layer for Matt Pocock's engineering skills: more trackers, multi-repo awareness, configurable doc layout, richer specs and tickets",
   "author": {
