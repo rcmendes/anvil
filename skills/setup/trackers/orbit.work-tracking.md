@@ -57,7 +57,7 @@ Requires capability: workflow
 ### review verdict
 Requires capability: workflow
 
-For a ticket in `in_review`, by the merger (`--by <name>`, its own identity):
-- Failed review: `orbit review <key> --verdict request-changes --reason "<findings>" --by <name> --json`. The ticket returns to `in_progress` assigned to its last submitter, with no lease. Re-dispatch with `orbit claim <key> --by <new-name> --steal --worktree --base <integration-branch>` (a plain `claim` is refused as `CLAIM_STALE` for a new name), then submit again.
+For a ticket in `in_review`, by the orchestrator that ran the review (`--by <name>`, its own identity, never the implementer's):
+- Failed review: `orbit review <key> --verdict request-changes --reason "<findings>" --by <name> --json`. The ticket returns to `in_progress` assigned to its last submitter, with no lease. Re-dispatch under that submitter's name (ADR 0004): `orbit claim <key> --by <submitter-name> --worktree --base <integration-branch>`, a plain claim, since a claim by the current assignee renews its own lease. Then submit again.
 - Approval: only after the ticket is merged into the integration branch and verify passed there: `orbit review <key> --verdict approve --by <name> --json`. It closes the ticket as `done`, so its dependents unblock; do not also run "finish".
 - Attempts cap: the Board's `max_attempts` policy rule counts the request-changes verdicts. It is opt-in: setup question F2 writes it (`bedrock-review-attempts`, see `orbit.policy-rules.md`), and a Board without it never escalates. The one past the cap returns `data.status` `needs_human` instead of `in_progress`: do not re-dispatch, report the ticket and the last reason to the user.
