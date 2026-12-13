@@ -25,6 +25,8 @@ Thin wrapper. It adds the workspace layout and the presentation of each round; t
 
 ## Closing
 
-When the frontier is empty, end with a table: decision, what was settled, how (clicked recommendation or written answer), and where it was written (repo and glossary or ADR path, or none).
+When the frontier is empty, run one gap sweep unless the grill settled 3 decisions or fewer. Dispatch a fresh-context sub-agent with only the plan and the decisions made; no fixed checklist. It returns perspectives or branches the interview never reached, each with a one-line reason tied to this plan. If it returns gaps, ask them as one final round in the usual format; a late answer that contradicts a glossary term or ADR already written amends that file. If it returns none, say so in one line. Never sweep twice.
 
-Add no other interview rules or file formats here.
+Then end with a table: decision, what was settled, how (clicked recommendation or written answer), and where it was written (repo and glossary or ADR path, or none).
+
+Beyond the gap sweep above, add no other interview rules or file formats here.
