@@ -34,6 +34,7 @@ The dispatcher gives you:
 - `current`: only from the brief, never from `layout.md`: no new branch or worktree; work on the branch that is checked out.
 - Say which base you used, e.g. "based on `integration/foo` at `a1b2c3d`".
 - Isolate in its own command, then confirm it before writing anything: `git -C <worktree> rev-parse --show-toplevel --abbrev-ref HEAD` must print the worktree path and `ticket/<id>` (for `branch`, the repo and `ticket/<id>`). Never chain creating the worktree and writing files in one command: if the first step fails, the rest writes into the wrong checkout. Write every file by its absolute path inside the worktree.
+- Confirm the base too: `git -C <worktree> merge-base --is-ancestor <base> HEAD` must succeed. On a new branch with none of your commits, recreate it from `<base>`. On a re-dispatch, never reset: report `blocked: <id>` with the wrong base.
 
 ## Verify command
 
@@ -41,7 +42,9 @@ Use `verify` from the brief, else the one of the context the work is in (top-lev
 
 ## Build
 
-Call the Skill tool with "tdd" before writing any code, and follow it, at pre-agreed seams. It is not optional, however small the ticket. Each acceptance criterion becomes a failing check first: run it and see it fail, then write the code that makes it pass, in separate steps. Run typechecking and single test files regularly, and the verify command once at the end. If "tdd" is refused to you, that is a blocker (see "Blocked").
+Call the Skill tool with "tdd" before writing any code, and follow it. It is not optional, however small the ticket. Take the test seams from the ticket or spec, where they were agreed. Where neither names one, pick it yourself and list it in your report, since nobody agreed it with you. Each acceptance criterion becomes a failing check first: run it and see it fail, then write the code that makes it pass, in separate steps. Run typechecking and single test files regularly, and the verify command once at the end. If "tdd" is refused to you, that is a blocker (see "Blocked").
+
+A worktree holds only what git tracks. A check that needs untracked material (gitignored fixtures, a local database, credentials) may skip there and still report green. A skipped check is not a pass: name each one in your report and say what it needs.
 
 ## Commit
 
@@ -75,6 +78,8 @@ Your final message to the dispatcher (the hand-back itself) is the report. Never
 - the commits (sha and subject);
 - the verify command and its result;
 - per acceptance criterion: the check that failed first, and whether it now passes;
+- the test seams you picked that the ticket or spec did not name;
+- each check that skipped or could not run for want of untracked material;
 - any criterion not met, and why;
 - on a re-dispatch, what changed since the last report.
 
