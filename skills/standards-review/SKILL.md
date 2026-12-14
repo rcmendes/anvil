@@ -7,6 +7,8 @@ triggers: [user]
 
 # Standards review
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 Review code against **standards files**, rank the **findings**, and let the user decide which become tickets. The skill never edits code.
 
 `../config/library/format.md` is the only definition of a rule, the `standards`, `design` and `guidelines` keys in `layout.md`, overriding by id, and the decisions file. Follow it; this skill does not restate it. The decisions behind this are in anvil's ADR 0003.

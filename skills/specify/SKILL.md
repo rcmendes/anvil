@@ -7,6 +7,8 @@ triggers: [user]
 
 # Specify
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 Take the current conversation and codebase understanding and produce a spec. Do NOT interview the user; synthesize what you already know. If the conversation is too thin to fill a section, say which and stop.
 
 Adapted from mattpocock/skills (`to-spec`), MIT License.

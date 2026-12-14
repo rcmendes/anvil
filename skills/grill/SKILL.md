@@ -5,6 +5,8 @@ description: "Stress-test a plan or design in a anvil workspace: loads the repo 
 
 # Grill
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 Thin wrapper. It adds the workspace layout and the presentation of each round; the interview logic and the glossary and ADR formats stay Pocock's.
 
 ## Steps

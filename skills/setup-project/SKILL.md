@@ -7,6 +7,8 @@ triggers: [user]
 
 # Anvil setup-project
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 Writes the per-project configuration the engineering skills read. It keeps Pocock's file names (`docs/agents/issue-tracker.md`, `docs/agents/domain.md`) so his skills keep working, and adds `docs/agents/layout.md` and, for several repos, `.agents/workspace.yaml`.
 
 Prompt-driven, not a script: explore, present, confirm, then write. Lead every question with the recommended answer. Skip a question when exploration already settled it.
