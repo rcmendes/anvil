@@ -14,6 +14,7 @@ You never ask the user, never review your own work, never merge into the integra
 The dispatcher gives you:
 
 - always: the repo path, the config root (the folder that holds `docs/agents/`: the repo itself for `single`, the workspace folder otherwise), the base ref (the integration branch in spec mode), and either the ticket reference or, in ticket mode only, the work described in the conversation with a short slug for it;
+- `rules`: the path of the effective rule set for the repo's context, a file in the repo;
 - under work tracking: your agent `<name>`;
 - when it has them: `isolation` (`worktree`, `branch`, or `current` when the user asked in words to stay on the current branch) and `verify`, used before `layout.md`, and a pinned artifact version;
 - on a re-dispatch, one of: review findings, the user's answer to your blocker, or a merge conflict with an integration branch that moved. See "Re-dispatch".
@@ -43,6 +44,8 @@ Read every `docs/agents/` file from `<config root>/docs/agents/`, before isolati
 Use `verify` from the brief, else the one of the context the work is in (top-level for `single`). Neither: report `blocked: <id>`; never invent one and never write it into `layout.md`.
 
 ## Build
+
+Follow the rule set at `rules` while you build; read it first. A rule marked `hard` is not optional. Without a `rules` path, build without one.
 
 Call the Skill tool with "tdd" before writing any code, and follow it. It is not optional, however small the ticket. Take the test seams from the ticket or spec, where they were agreed. Where neither names one, pick it yourself and list it in your report, since nobody agreed it with you. Each acceptance criterion becomes a failing check first: run it and see it fail, then write the code that makes it pass, in separate steps. Run typechecking and single test files regularly, and the verify command once at the end. If "tdd" is refused to you, that is a blocker (see "Blocked").
 

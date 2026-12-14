@@ -115,9 +115,69 @@ def resolve(shipped, library, languages, standards, design, guidelines, out):
     return report
 
 
+FOLDERS = ("languages", "design", "guidelines")
+GUIDELINE_SECTIONS = ("Use", "Avoid")  # shortcut: ADR 0005 leaves guideline sections open; fix here when it names them
+
+
+def check(shipped, library):
+    """Validate the machine config; read-only. Return (problems, notes).
+
+    A problem is (path, line or None, message). `library` may be None or absent: a note, not a problem.
+    """
+    problems, notes = [], []
+    if not library or not Path(library).is_dir():
+        return problems, ["no machine config library on this machine; nothing to check"]
+    library = Path(library)
+    shipped_ids = {m for f in Path(shipped).glob("*/*.md") for m in re.findall(r"^### (\S+)", f.read_text(), re.M)}
+    seen = set()
+    for folder in FOLDERS:
+        for path in sorted((library / folder).glob("*.md")):
+            def bad(line, msg):
+                problems.append((path, line, msg))
+            if not str(path.resolve()).startswith(str((library / folder).resolve()) + os.sep):
+                bad(None, "resolves outside the folder")
+                continue
+            lines = path.read_text().splitlines()
+            end = lines[1:].index("---") + 1 if lines[:1] == ["---"] and "---" in lines[1:] else 0
+            if not end:
+                bad(1, "missing front matter")
+                continue
+            fm = {}
+            for n, l in enumerate(lines[1:end], 2):
+                if ":" in l:
+                    k, v = l.split(":", 1)
+                    fm[k.strip()] = (n, v.strip())
+            n, name = fm.get("name", (1, path.stem))
+            if "/" in name or "\\" in name or ".." in name:
+                bad(n, f"entry name `{name}` escapes the folder")
+            n, at = fm.get("applies-to", (1, None))
+            if not (at == "any" or (at and re.fullmatch(r"\[[^\[\]]*\]", at))):
+                bad(n, f"applies-to must be `any` or a list, got `{at}`" if at else "applies-to must be `any` or a list, got nothing")
+            body = lines[end + 1:]
+            if folder == "guidelines":
+                for sec in GUIDELINE_SECTIONS:
+                    if f"## {sec}" not in body:
+                        bad(None, f"missing section `## {sec}`")
+                continue
+            heads = [i for i, l in enumerate(body) if HEADING.match(l)]
+            for a, b in zip(heads, heads[1:] + [len(body)]):
+                rid, block, ln = HEADING.match(body[a]).group(1), "\n".join(body[a:b]), end + 2 + a
+                if rid in seen:
+                    bad(ln, f"duplicate rule id {rid}")
+                seen.add(rid)
+                off = re.search(r"\*\*Severity\*\*:\s*off\b", block)
+                if off and rid not in shipped_ids:
+                    bad(ln, f"{rid} is switched off but is not in the shipped preset")
+                for field_ in ("Why", "Severity") if off else ("Rule", "Why", "Severity"):
+                    if not re.search(rf"\*\*{field_}\*\*:[ \t]*\S", block):
+                        bad(ln, f"rule {rid} lacks **{field_}**")
+    return problems, notes
+
+
 def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__)
-    a.add_argument("--out", required=True)
+    a.add_argument("--check", action="store_true", help="validate the machine config (read-only)")
+    a.add_argument("--out")
     a.add_argument("--language", action="append", default=[])
     a.add_argument("--design", action="append", default=[])
     a.add_argument("--guideline", action="append", default=[])
@@ -126,6 +186,15 @@ def main(argv=None):
     a.add_argument("--library", help="default: $BEDROCK_HOME/library or ~/.bedrock/library")
     n = a.parse_args(argv)
     lib = Path(n.library) if n.library else Path(os.environ.get("BEDROCK_HOME", Path.home() / ".bedrock")) / "library"
+    if n.check:
+        problems, notes = check(n.shipped, lib)
+        for note in notes:
+            print(f"note: {note}")
+        for path, line, msg in problems:
+            print(f"{path}:{line}: {msg}" if line else f"{path}: {msg}")
+        return 1 if problems else 0
+    if not n.out:
+        a.error("--out is required")
     try:
         r = resolve(n.shipped, lib if lib.is_dir() else None, n.language, n.standards, n.design, n.guideline, n.out)
     except ResolveError as e:
@@ -134,4 +203,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
