@@ -209,7 +209,7 @@ def main(argv=None):
     n = a.parse_args(argv)
     lib = Path(n.library) if n.library else root() / "library"
     if n.check:
-        problems, notes = check(n.shipped, lib)
+        problems, notes = check_machine(n.shipped, lib)
         for note in notes:
             print(f"note: {note}")
         for path, line, msg in problems:

@@ -46,7 +46,6 @@ standards:
     source: preset          # preset | a path relative to the folder holding docs/agents/
   - language: kotlin
     source: docs/standards/kotlin.md
-    mode: extend            # extend (default) | replace
   - language: elixir        # a language with no preset needs a path and its extensions
     source: docs/standards/elixir.md
     extensions: [ex, exs]
@@ -55,8 +54,8 @@ guidelines: [kotlin-backend]  # guideline names; names only, never paths
 ```
 
 - **Languages and extensions**: presets exist for `kotlin` (`.kt`, `.kts`), `typescript` (`.ts`, `.tsx`), `go` (`.go`) and `rust` (`.rs`). A language without a preset must give `extensions`.
-- **Sources**: `preset` loads the shipped file. A path loads your own file. Both may be listed for one language. `mode` applies to the path entry: `extend` keeps the preset and adds the custom rules, `replace` drops the preset for that language. Known limit: the resolver does not implement `replace` yet, so it behaves as `extend` (`docs/config.md`, section 6).
-- **`standards` scope**: a present `standards` key limits the reviewed languages to the ones it lists; a language found in the files and absent from it is skipped. No key means every language detected in the files under review, each on its preset.
+- **Sources**: `preset` loads the shipped file. A path loads your own file. Both may be listed for one language. A path entry always extends the preset: its rules combine with the preset's by id (see Overriding). There is no way to drop the whole preset; to drop one shipped rule, set it `off` with a **Why**.
+- **`standards` scope**: a present `standards` key limits the reviewed languages to the ones it lists; a language found in the files and absent from it is skipped. With no key, `standards-review` reviews every language it detects in the files under review, each on its preset; `implement` detects nothing and takes `--language` only from `standards[].language`, so it loads no language rules.
 - **A path-valued `design` entry** is a file of the project's own rules: `implement` and `standards-review` give it to the resolver's `--standards`, never `--design` (which looks names up in the catalog).
 - **`guidelines`**: names of Library or shipped guidelines the project opted into; `setup-project` writes them, and `implement` passes them to the resolver as `--guideline`. `standards-review` never does, because guidelines have no ids or severities. A name not on this machine is skipped with a note. `guidelines: []` or no key: none apply, with no default.
 - **No `design` key**: no design profile applies. There is no default. `design: []` means the project chose no design profile, with the same effect as no key, and is how `setup-project` records the answer.
@@ -66,7 +65,7 @@ guidelines: [kotlin-backend]  # guideline names; names only, never paths
 
 Rules from every loaded file combine by id. A custom rule with the same id as a preset rule replaces it. A custom rule with a new id is added. Severity `off` disables a rule; the entry may omit **Rule**, and must carry a **Why** saying why. `off` is how "never for this rule" is recorded.
 
-Worked example, `docs/standards/kotlin.md`, loaded with `mode: extend`:
+Worked example, `docs/standards/kotlin.md`, loaded as a `source` path:
 
 ```md
 # Kotlin standards (this project)
