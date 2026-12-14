@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Review code against **standards files**, rank the **findings**, and let the user decide which become tickets. The skill never edits code.
 
-`format.md` (next to this file) is the only definition of a rule, the `standards` and `design` keys in `layout.md`, overriding by id, and the decisions file. Follow it; this skill does not restate it. The decisions behind this are in bedrock's ADR 0003.
+`../config/library/format.md` is the only definition of a rule, the `standards` and `design` keys in `layout.md`, overriding by id, and the decisions file. Follow it; this skill does not restate it. The decisions behind this are in bedrock's ADR 0003.
 
 ## Read first
 
@@ -16,7 +16,7 @@ Review code against **standards files**, rank the **findings**, and let the user
 - `docs/agents/issue-tracker.md` (tracker operations), needed only to file tickets. If it is missing, run the review anyway and say at step 5 that tickets cannot be filed until `/bedrock:setup-project` has run.
 - The glossary of each repo or context the review touches (`GLOSSARY.md`, or the path `layout.md` gives), so findings and tickets use the project's terms. With no `layout.md`, read `GLOSSARY.md` at the repo root when it exists.
 - `docs/agents/standards-decisions.md`, if it exists.
-- `format.md`. If it cannot be read, say so and stop.
+- `../config/library/format.md`. If it cannot be read, say so and stop.
 
 ## 1. Pick the scope
 
@@ -34,8 +34,8 @@ Make a list of the files in scope. Skip generated and vendored files (lock files
 For each file in scope, find its context from `layout.md` (the context whose `path` holds it; the workspace level in a single repo). When `layout.md` is missing, use the fallback context named above. Read that context's `standards` and `design` keys, or the workspace ones when the context has none, exactly as `format.md` defines; with no `layout.md`, both keys are absent.
 
 1. **Languages**: detect each file's language from its extension (the extensions `format.md` lists, or the `extensions` a custom entry gives). Files with no known language are not reviewed by language rules.
-2. **Load, per language**: the preset `presets/<language>.md`, the custom files the key names, and combine them by id with `mode` and overriding as `format.md` describes. No `standards` key means the preset of every detected language.
-3. **Design**: load each profile in `design` from `design/<profile>.md` (or its custom path). A profile applies to every file in the context's scope. No `design` key means no design rules; do not suggest a profile.
+2. **Load, per language**: the preset `../config/library/languages/<language>.md`, the custom files the key names, and combine them by id with `mode` and overriding as `format.md` describes. No `standards` key means the preset of every detected language.
+3. **Design**: load each profile in `design` from `../config/library/design/<profile>.md` (or its custom path). A profile applies to every file in the context's scope. No `design` key means no design rules; do not suggest a profile.
 4. **Skipped languages**: a language found in scope with no preset and no custom file, and a preset or custom file that does not exist, are not reviewed. List each in the report with the files affected and, for a missing file, the path it was expected at. Never guess rules for a language that has none.
 
 Rules whose severity is `off` are dropped.

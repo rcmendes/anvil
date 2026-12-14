@@ -19,7 +19,7 @@ Read the three config files once, report what the workspace looks like, and flag
    - a context in one of `layout.md`, `workspace.yaml`, `GLOSSARY-MAP.md` but not another (by name or path);
    - a glossary or ADR path in `GLOSSARY-MAP.md` that differs from `layout.md`;
    - `topology` that contradicts what is required in step 2;
-   - a `standards` or `design` entry (top level or per context) whose file does not exist: a path source, resolved like a context `path`, or a preset or profile name with no file under the bedrock skills directory that holds this `boot` skill (`skills/standards-review/presets/<language>.md`, `skills/standards-review/design/<profile>.md`; these are bedrock's files, not files in the booted project), or a `standards` entry whose language has no shipped preset and no `extensions`. Keys are defined in `skills/standards-review/format.md`, also shipped with bedrock.
+   - a `standards` or `design` entry (top level or per context) whose file does not exist: a path source, resolved like a context `path`, or a preset or profile name with no file under the bedrock skills directory that holds this `boot` skill (`../config/library/languages/<language>.md`, `../config/library/design/<profile>.md`; these are bedrock's files, not files in the booted project), or a `standards` entry whose language has no shipped preset and no `extensions`. Keys are defined in `../config/library/format.md`, also shipped with bedrock.
 5. Read each existing glossary, so its terms are in context for the rest of the session. Do not read ADR bodies; list the titles (file names) only.
 
 ## Output

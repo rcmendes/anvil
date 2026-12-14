@@ -36,7 +36,7 @@ Prompt-driven, not a script: explore, present, confirm, then write. Lead every q
 
 **G. Standards.** What `/bedrock:standards-review` checks code against. Three questions, in order; for `multi-repo` and `monorepo` ask them for each context, and say so when answers match.
 
-1. **Languages.** Detect them from the context's file extensions (those with a preset are listed in `skills/standards-review/format.md`). Recommend the shipped preset for each detected language and accept it by default.
+1. **Languages.** Detect them from the context's file extensions (those with a preset are listed in `../config/library/format.md`). Recommend the shipped preset for each detected language and accept it by default.
 2. **Design profiles.** Ask for a list, not a single choice: `none` (no design rules), or any of `ddd` (domain-driven design: domain model, value objects, aggregates, ubiquitous language), `hexagonal` (ports and adapters: the domain depends on nothing outside it), and paths to your own files. `none` is exclusive; the other answers can be combined. Recommend `ddd` only on evidence such as a `domain/` folder, `hexagonal` only on evidence such as `ports/` or `adapters/` folders, and both (`[ddd, hexagonal]`) when both kinds of evidence exist; say what was found. Without evidence preselect nothing. `none` is a valid answer.
 3. **Custom standards paths.** Ask for any file of the project's own rules, per language. A language with no preset needs its extensions too.
 
@@ -69,7 +69,7 @@ design: []                  # question G: none; or [ddd, hexagonal]
 
 `verify` sits at the top level for `single` and on each context otherwise.
 
-`layout.md` may also carry `standards` and `design` keys, at the top level or per context. They are optional and defined in `skills/standards-review/format.md`, which is their only definition. On a fresh run question G writes both explicitly: a `standards` entry (`language`, `source: preset`) for each accepted language, and `design: []` when the answer is `none`, so a re-run can tell an answer from an absent key. On a re-run it writes whichever key was missing.
+`layout.md` may also carry `standards` and `design` keys, at the top level or per context. They are optional and defined in `../config/library/format.md`, which is their only definition. On a fresh run question G writes both explicitly: a `standards` entry (`language`, `source: preset`) for each accepted language, and `design: []` when the answer is `none`, so a re-run can tell an answer from an absent key. On a re-run it writes whichever key was missing.
 
 ### `docs/agents/domain.md`
 

@@ -1,6 +1,10 @@
 # Standards format
 
-The one definition of what a standards file looks like, how a project points at them in `layout.md`, and how rejected findings are remembered. `standards-review`, `setup-project` and `boot` point here and do not restate it. The decisions behind this are in bedrock's ADR 0003.
+The one definition of what a standards file looks like, how a project points at them in `layout.md`, and how rejected findings are remembered. `standards-review`, `setup-project` and `boot` point here and do not restate it. It lives in the `config` skill's catalog, next to the shipped files. The decisions behind this are in bedrock's ADRs 0003 and 0005.
+
+## Front matter
+
+Every shipped file starts with front matter: `name` (the file name without `.md`), `description`, and a required `applies-to`: `any`, or a list of languages such as `[kotlin]`. A missing `applies-to` never means `any`. A language file in `languages/` adds `extensions` (without the dot); a design file in `design/` adds `kind` (`style` or `pattern`). Skills read only this to decide whether to load the rest.
 
 ## Rule
 
@@ -15,7 +19,7 @@ One rule per `###` heading, in this order. A standards file is Markdown: a `# <N
 **Example**: optional; a short snippet or a sentence.
 ```
 
-- **Id**: a short prefix plus a number, unique across every file loaded for a run. Presets use `KT`, `TS`, `GO`, `RS`, design profiles `DDD` and `HEX`. A custom file picks its own prefix, or reuses a preset id to override it (see Overriding).
+- **Id**: a short prefix plus a number, unique across every file loaded for a run. A shipped id is never reused: a rule that is removed is retired, and its id stays retired, so a user's override or `off` cannot start targeting a different rule. Retired ids: none yet; when one exists, list it in the file's front matter under `retired`. Presets use `KT`, `TS`, `GO`, `RS`, design profiles `DDD` and `HEX`. A custom file picks its own prefix, or reuses a preset id to override it (see Overriding).
 - **Rule**: one sentence, about the code and not about a tool.
 - **Why**: one or two sentences.
 - **Severity**: `hard` or `judgement`. `hard` means the breach is unambiguous from the code; everything else is `judgement`. A third value, `off`, is only for overriding (see Overriding).

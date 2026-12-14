@@ -1,3 +1,10 @@
+---
+name: hexagonal
+description: Ports and adapters rules: dependencies point inward and the domain runs without its adapters.
+kind: style
+applies-to: any
+---
+
 # hexagonal design profile
 
 Run only on planted cases in Kotlin and TypeScript (see `docs/verification/standards-review/` in bedrock's repository). Rules on ports and adapters: the domain and application sit inside, everything that talks to the outside goes through a port, and dependencies point inward. Source for the shape: Cockburn, "Hexagonal architecture" (https://alistair.cockburn.us/hexagonal-architecture/), which says the application should run without a UI or database behind adapters. A rule is `hard` only where it has a `**Check**:` line; the import or dependency check proves it.

@@ -1,3 +1,10 @@
+---
+name: ddd
+description: Domain-driven design rules: rich domain model, typed outcomes, the domain as its own model.
+kind: pattern
+applies-to: any
+---
+
 # ddd design profile
 
 Run only on planted cases in Kotlin and TypeScript (see `docs/verification/standards-review/` in bedrock's repository). Rules on a rich domain model: behaviour and invariants live in the domain, expected outcomes are typed, and the domain is its own model. Where a rule overlaps a code-review smell (Primitive Obsession, Feature Envy), it asks for more than the smell does. Rules are judgement; none can be proved by an import check alone (the import checks are in the `hexagonal` profile). Sources are given only where the page was opened; the rest are design practice from Evans, *Domain-Driven Design*, which this file does not quote.

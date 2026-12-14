@@ -1,3 +1,10 @@
+---
+name: typescript
+description: TypeScript standards: shipped rules for TypeScript code.
+applies-to: [typescript]
+extensions: [ts, tsx]
+---
+
 # TypeScript standards
 
 Sources: the TypeScript Handbook and TSConfig reference on typescriptlang.org, and the typescript-eslint rule docs on typescript-eslint.io. TypeScript has no official style guide, so this preset is thin: it holds only what those pages say about code, and nothing the compiler's `strict` flags or typescript-eslint's `recommended` rules already enforce.
