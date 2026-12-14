@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Ship
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 Turn a finished spec or ticket set into a set of draft PRs, one per repo, opened in merge order with each PR linking its siblings and dependencies.
 
 Adapted from kinetic's `ship` skill. Kinetic read repos, branches, tickets, rulings and verify results from run state; anvil has none of that, so everything comes from the tracker tickets, `layout.md` and the repos themselves.

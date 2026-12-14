@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Retro
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 Look back over one spec and rank improvements to the coding agent's **environment** (not the code), so the next spec starts better. The stock `retro` stays the tool for one session.
 
 Adapted from mattpocock/skills (`retro`), MIT License.

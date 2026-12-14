@@ -5,6 +5,8 @@ description: "Load the workspace map at session start: every repo's glossary and
 
 # Boot
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 Read `layout.md` once, report what the workspace looks like, and list the mismatches `/anvil:doctor` finds. Read-only: it changes no file.
 
 ## Steps

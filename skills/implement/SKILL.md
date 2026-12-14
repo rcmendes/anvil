@@ -6,6 +6,10 @@ disable-model-invocation: true
 
 # Implement
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
+A refused action ends the step as a blocker: when the harness's sandbox or approval mode refuses a git write, a script run or a network call, stop and report the refusal — never find another way around it, here or in a dispatched subagent's work. Reading a script to infer what it would print, instead of running it, is a workaround and is forbidden; every result reported comes from a real run.
+
 Build one piece of work, test-first, in its own worktree or branch.
 
 Adapted from mattpocock/skills (`implement`), MIT License.

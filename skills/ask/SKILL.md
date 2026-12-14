@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Ask
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 You don't remember every skill, so ask. Read-only: it changes no file and runs no skill; it names the next one for you to run.
 
 Adapted from mattpocock/skills (`ask-matt`), MIT License.

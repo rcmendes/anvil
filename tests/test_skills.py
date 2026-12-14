@@ -54,5 +54,49 @@ class SkillStructure(unittest.TestCase):
         self.assertRegex(plugin["version"], r"^\d+\.\d+\.\d+$")
 
 
+CAPABILITY_MAP = ROOT / "skills" / "harnesses.md"
+
+
+class CapabilityMap(unittest.TestCase):
+    """skills/harnesses.md is a plain file beside the skill folders, linked once by every skill."""
+
+    def test_map_exists_and_is_not_a_skill(self):
+        self.assertTrue(CAPABILITY_MAP.is_file())
+        # a skill is a directory holding SKILL.md; the map is a bare file at the skills root
+        self.assertFalse((CAPABILITY_MAP.parent / CAPABILITY_MAP.stem).is_dir())
+
+    def test_every_skill_links_the_map_exactly_once(self):
+        for s in SKILLS:
+            text = (s / "SKILL.md").read_text()
+            with self.subTest(skill=s.name):
+                self.assertEqual(text.count("harnesses.md"), 1)
+                self.assertIn("](../harnesses.md)", text)
+
+    def test_map_covers_every_fallback(self):
+        text = CAPABILITY_MAP.read_text()
+        low = text.lower()
+        for needle in ("skill tool", "multiple-choice", "sub-agent", "refus", "pocock", "degraded"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, low)
+        # the skill-call fallback resolves a namespaced name and stops on an ambiguous bare name
+        self.assertIn("namespaced", low)
+        self.assertIn("ambiguous", low)
+        # numbered text-block questions carry a recommendation
+        self.assertIn("numbered text blocks", low)
+        self.assertIn("recommendation", low)
+        # spec mode without parallel sub-agents dispatches one Implementer at a time
+        self.assertIn("one at a time", low)
+        # the refusal rule: inferring a script's output is a forbidden workaround
+        self.assertIn("workaround", low)
+
+    def test_implement_and_implementer_carry_the_refusal_rule(self):
+        for name in ("implement", "implementer"):
+            text = (ROOT / "skills" / name / "SKILL.md").read_text()
+            with self.subTest(skill=name):
+                self.assertIn("refused action ends the step as a blocker", text)
+                self.assertIn("workaround", text)
+                self.assertIn("real run", text)
+
+
 if __name__ == "__main__":
     unittest.main()

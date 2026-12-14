@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Walkthrough
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 Explain how a committed change works, with evidence for its steps and connections.
 
 Inspired by the supplied `ticket-history` skill's separation of evidence, authoring and rendering. The helpers and model here are original Anvil implementations; no downloaded code or assets are bundled.

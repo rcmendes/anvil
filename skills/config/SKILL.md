@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Anvil config
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 Create the machine config folder and keep its machine defaults. It configures the machine and never touches a project: `/anvil:setup-project` configures a project and reads these defaults as its recommended answers. The decisions are in ADR 0005.
 
 User-only, because it writes to the user's home. The helper does the writing, so every run behaves the same: `scripts/machine.py`, relative to this installed SKILL.md (`skills/config/scripts/machine.py` of this plugin), not your cwd. Resolve its absolute path once as `<helper>`.

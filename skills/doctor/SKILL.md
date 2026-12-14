@@ -5,6 +5,8 @@ description: "Diagnose a anvil project and the machine config without changing a
 
 # Doctor
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 Report what is wrong with a anvil project and with the machine config, and where. It changes no file in either scope; fixes stay with `/anvil:setup-project` (the project) and `/anvil:config` (the machine), per ADR 0006. Model-invocable on purpose: `boot` calls it, and a user-only skill is refused when another skill calls it (ADR 0004).
 
 ## Steps

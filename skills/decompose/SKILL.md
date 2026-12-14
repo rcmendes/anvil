@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Decompose
 
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
 Break a spec into **tickets**: tracer-bullet vertical slices, each in one repo, each declaring the tickets that block it. A story is what the user gets; a ticket is what one agent builds in one repo, so a story that spans repos becomes several tickets.
 
 Adapted from mattpocock/skills (`to-tickets`), MIT License.
