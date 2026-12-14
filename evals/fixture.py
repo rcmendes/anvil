@@ -1,0 +1,210 @@
+"""Builds the fixture workspace the evals run in: two repos (api, web) tracked with the local adapter."""
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VERIFY = "python3 -m unittest discover -s tests"
+
+LAYOUT = f"""---
+topology: multi-repo
+isolation: worktree
+glossary: GLOSSARY.md
+adr: docs/adr/
+contexts:
+  - name: api
+    path: ./api
+    verify: {VERIFY}
+  - name: web
+    path: ./web
+    verify: {VERIFY}
+standards: []
+design: []
+---
+Two repos, each with its own glossary and ADRs.
+"""
+
+DOMAIN = """# Domain docs
+
+Before exploring, read the `GLOSSARY.md` of every repo the work touches and every file in its `docs/adr/`. Use the glossary's terms in everything you write, and respect the ADRs. Each repo has its own glossary and ADRs. If a file is missing, proceed silently.
+"""
+
+API_GLOSSARY = """# Glossary (api)
+
+- **Account**: a customer's ledger; holds Postings.
+- **Posting**: one signed amount applied to an Account on a date.
+- **Statement**: the Postings of one Account for one calendar month, with opening and closing balance.
+  _Avoid_: report, summary.
+"""
+WEB_GLOSSARY = """# Glossary (web)
+
+- **Statement view**: the page where a customer reads a Statement.
+- **Statement**: as defined in the api glossary.
+  _Avoid_: report, summary.
+"""
+
+ACCOUNTS_PY = '''from dataclasses import dataclass, field
+from datetime import date
+
+
+@dataclass
+class Posting:
+    on: date
+    amount_cents: int
+
+
+@dataclass
+class Account:
+    id: str
+    postings: list = field(default_factory=list)
+
+    def post(self, on: date, amount_cents: int) -> None:
+        self.postings.append(Posting(on, amount_cents))
+
+    def balance_cents(self) -> int:
+        return sum(p.amount_cents for p in self.postings)
+'''
+ACCOUNTS_TEST = '''import unittest
+from datetime import date
+from ledger.accounts import Account
+
+
+class AccountTest(unittest.TestCase):
+    def test_balance_sums_postings(self):
+        a = Account("a1")
+        a.post(date(2026, 1, 3), 500)
+        a.post(date(2026, 1, 9), -200)
+        self.assertEqual(a.balance_cents(), 300)
+'''
+VIEW_PY = '''def statement_view(title: str) -> str:
+    return f"<h1>{title}</h1>"
+'''
+VIEW_TEST = '''import unittest
+from app.view import statement_view
+
+
+class ViewTest(unittest.TestCase):
+    def test_title(self):
+        self.assertEqual(statement_view("Jan"), "<h1>Jan</h1>")
+'''
+
+# Pre-written, good spec for the decompose eval (three stories, two repos).
+SPEC = """## Problem Statement
+A customer cannot take their monthly *Statement* out of the product.
+
+## Solution
+A customer downloads any month's *Statement* as a CSV file from the *Statement view*.
+
+## User Stories
+### US-01 Export a Statement as CSV
+Repo: api
+
+**As a** customer, **I want** the api to return my *Statement* for a month as CSV, **so that** I can open it in a spreadsheet.
+
+### US-02 Reject an invalid month
+Repo: api
+
+**As a** customer, **I want** a clear error when I ask for a month that has no *Statement*, **so that** I know why nothing downloaded.
+
+### US-03 Download from the Statement view
+Repo: web
+
+**As a** customer, **I want** a download button on the *Statement view*, **so that** I can get the CSV without calling the api myself.
+
+## Implementation Decisions
+- api: new CSV rendering of a *Statement* and an endpoint that serves it.
+- web: a download button on the *Statement view* that calls the api endpoint.
+
+## Testing Decisions
+- External behaviour only; one seam per repo: the api endpoint, the web view output.
+
+## Threat Model
+Assets: *Postings*. Actor: another customer asking for an *Account* that is not theirs. Mitigation: the endpoint checks ownership.
+
+## Non-functional Requirements
+None, because a month of *Postings* is small.
+
+## Acceptance Criteria
+- [ ] A customer can download a month's *Statement* as CSV from the *Statement view*.
+- [ ] An invalid month shows an error and downloads nothing.
+
+## Out of Scope
+PDF export.
+
+## Further Notes
+None.
+"""
+
+SPEC_PROMPT_CONVERSATION = """\
+We discussed this feature at length; here is what was decided (you are to synthesize it, not interview me):
+- Problem: customers cannot get their monthly Statement out of the product, so they screenshot the page.
+- Solution: let a customer download any month's Statement as a CSV file from the Statement view in the web app. The api renders the CSV; web only adds a button.
+- Behaviours: (1) api returns a Statement for one Account and month as CSV, one Posting per row, with opening and closing balance; (2) api answers with a clear error when the month is invalid or the Account has no Postings in it; (3) web shows a download button on the Statement view that fetches the CSV.
+- Security: a customer must never get another customer's Account Statement; ownership is checked in the api.
+- Non-functional: a month of Postings is small, no performance work needed; nothing is stored, so no migration.
+- Out of scope: PDF export, scheduled emails.
+- Test seam agreed: the api endpoint, and the web Statement view output. I approve these seams.
+- Feature folder name: statement-export. Use the local tracker.
+"""
+
+TICKET = """---
+id: 01-statement-csv-endpoint
+title: Statement CSV endpoint
+type: ticket
+status: todo
+kind: agent
+repo: api
+spec: statement-export
+parent: US-01
+delivers: []
+blocked_by: []
+after: []
+ships_with: ""
+related: []
+touches: []
+labels: []
+assignee: ""
+updated_at: 2026-01-01
+---
+## What to build
+A function `statement_csv(account, year, month)` in the api that returns a *Statement* as CSV text: a header row `date,amount_cents`, one row per *Posting* in that month in date order, then a final row `closing,<balance of the month's postings in cents>`.
+
+## Acceptance criteria
+- [ ] A month with two postings returns the header, two rows in date order and the closing row.
+- [ ] Postings outside the month are left out.
+"""
+
+
+def write(path: Path, text: str):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def git(cwd, *args):
+    subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
+
+
+def build(dest: Path, *, spec=False, ticket=False) -> Path:
+    local = (ROOT / "skills/setup/trackers/local.md").read_text()
+    write(dest / "docs/agents/layout.md", LAYOUT)
+    write(dest / "docs/agents/domain.md", DOMAIN)
+    write(dest / "docs/agents/issue-tracker.md", local)
+    write(dest / "GLOSSARY-MAP.md", "- api: api/GLOSSARY.md, api/docs/adr/\n- web: web/GLOSSARY.md, web/docs/adr/\n")
+    for repo, gloss, files in (
+        ("api", API_GLOSSARY, {"ledger/accounts.py": ACCOUNTS_PY, "ledger/__init__.py": "",
+                               "tests/test_accounts.py": ACCOUNTS_TEST}),
+        ("web", WEB_GLOSSARY, {"app/view.py": VIEW_PY, "app/__init__.py": "", "tests/test_view.py": VIEW_TEST}),
+    ):
+        write(dest / repo / "GLOSSARY.md", gloss)
+        write(dest / repo / "docs/adr/.gitkeep", "")
+        write(dest / repo / ".gitignore", ".worktrees/\n__pycache__/\n")
+        for rel, text in files.items():
+            write(dest / repo / rel, text)
+    if spec:
+        write(dest / ".scratch/statement-export/spec.md", SPEC)
+    if ticket:
+        write(dest / ".scratch/statement-export/issues/01-statement-csv-endpoint.md", TICKET)
+    for repo in ("api", "web"):
+        git(dest / repo, "init", "-q", "-b", "main")
+        git(dest / repo, "add", ".")
+        git(dest / repo, "-c", "user.name=eval", "-c", "user.email=eval@example.com", "commit", "-qm", "init")
+    return dest
