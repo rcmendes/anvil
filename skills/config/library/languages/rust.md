@@ -1,3 +1,10 @@
+---
+name: rust
+description: "Rust standards: shipped rules for Rust code."
+applies-to: [rust]
+extensions: [rs]
+---
+
 # Rust standards
 
 Sources: the Rust API Guidelines (https://rust-lang.github.io/api-guidelines/), the Clippy lint index and lint groups (https://clippy.rust-lang.org/master/index.html, https://doc.rust-lang.org/clippy/lints.html) and The Rust Programming Language book. Only lints outside Clippy's default set are used (pedantic and restriction); rustfmt and the compiler's warnings are not repeated here.
