@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # `doctor` is the one validator; `setup-project` and `config` fix

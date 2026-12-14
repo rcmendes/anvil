@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Machine config holds the user's presets and defaults, and projects only name them
@@ -9,6 +9,8 @@ Users want to add their own language rules, architectural styles, design pattern
 Decisions:
 
 - A new user-only skill, `/bedrock:config`, holds all of the user's machine-level bedrock preferences. The Library is one part of them; **machine defaults** for `setup-project`'s questions are another. It pairs with `setup-project`: `setup-project` configures a project, `config` configures the machine.
+- `config` does three things, and nothing else. It creates the folder tree and its generated `README.md` the first time. It adds an entry by drafting it from a source the user names (their `CLAUDE.md`, a document or a URL). And it validates the Library. It is user-only because it writes to the user's home.
+- A `setup-project` re-run re-offers the standards questions, with the project's current choices preselected and the catalog's new entries listed, because a project only learns of a new Library entry that way.
 - `setup` is renamed `setup-project`, so the pair names its scope: `setup-project` configures one project, `config` configures the machine. A verb-object name also matches `standards-review` and `implement`, and typing `/bedrock:setup` still completes to it. There is no alias for the old name. Every reference moves with the rename: the skills, `README.md`, the contract tests, the evals' fixture path and the messages that tell the user to run it. `skills/setup/` becomes `skills/setup-project/`.
 - The documentation is part of the scope, in `docs/config.md`, with a short section and a link in `README.md`. The `README.md` that `config` generates inside the Library stays short and points to it. The guide covers, in this order: machine config versus project config; first steps and the folder tree; every `config.yaml` key and the `setup-project` question it feeds; the front matter and body of each entry type; recipes (a new language, extending a shipped preset by replacing, switching off and adding a rule, a new design style or pattern, a new guideline, drafting from `CLAUDE.md` or a URL); how a project uses entries; who consumes them and what is not checked; sharing and portability; and health checks with `doctor`.
 - The guide's examples are real files in `docs/examples/library/`, a Library that works as it stands. A test in `tests/` runs `doctor`'s machine checks on them, so an example that stops being valid fails the build.
