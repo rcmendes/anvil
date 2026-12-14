@@ -21,11 +21,17 @@ User-only, because it writes to the user's home. The helper does the writing, so
    - `python3 -B <helper> --isolation <worktree|branch>`.
    - `python3 -B <helper> --language <name> --design <a,b> --guideline <c,d>`: records that language's choices, replacing any earlier choices for it.
 4. After every write, show the validation the helper prints (`validation: ok`, or each problem with its file and line). Problems in the Library are reported, not fixed: they are the user's files. Tell the user what changed and what did not.
-5. When the user wants their own entries in the Library, say that adding one is not built into this skill yet and the guide is `docs/config.md`. Do not write a Library entry here.
+5. **Draft an entry** when the user names a source (their `CLAUDE.md`, a document or a URL) to codify. Read only that source, never another project file. Pick the kind with the user:
+   - `language`: a preset in `languages/`, rules in the `format.md` shape. A language with no shipped preset needs `extensions` in its front matter.
+   - `design`: a style or a pattern in `design/` (`kind: style | pattern`, `applies-to: any` or a list of languages).
+   - `guideline`: prose in `guidelines/` with the fixed sections `## Use` and `## Avoid`, and no rule ids or severities.
+
+   Write the draft to a scratch file with front matter (`name`, `description` quoted, `applies-to`, and the kind's keys). From a URL, give the front matter `source: <url>` and make that URL the **Source** of every rule. Then show the draft: `python3 -B <helper-dir>/entry.py --kind <language|design|guideline> <draft> [--source <url>]` prints it and writes nothing. Only after the user says yes, run the same command with `--yes`. It validates the written entry with the same check as step 4 and removes it again when it fails; fix the draft and ask again. It never overwrites an existing entry.
+6. **Duplicates in `CLAUDE.md`**: after codifying part of a `CLAUDE.md`, point out the text it now duplicates and offer to remove it. Show the exact diff and edit the file only after the user says yes. Declined or unanswered: leave the file alone.
 
 ## Rules
 
 - Never overwrite or remove an existing entry. A second run on a finished folder changes nothing. A `config.yaml` with hand edits is left alone: say so, and tell the user to edit it by hand.
-- Never write outside the root. Never read or write a project file, `CLAUDE.md` included.
+- Never write outside the root. Never read or write a project file, `CLAUDE.md` included, except a source the user named (read) and the duplicate removal the user confirmed from its diff (step 6).
 - An `isolation` value other than `worktree` or `branch` is refused and nothing is written.
 - Tests that touch the machine config set `BEDROCK_HOME` and `HOME` to temporary folders; the eval sets only `BEDROCK_HOME`, and its grader fails if the real `~/.bedrock` changed. Never run them, or anything that writes, against the user's real folder without telling them first.
