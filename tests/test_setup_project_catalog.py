@@ -99,6 +99,18 @@ class Contract(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_languages_question_lists_catalog_entries_and_rerun_shows_key_diff(self):
+        text = SKILL.read_text()
+        self.assertIn("List the `languages` entries", text)
+        self.assertIn("shows a diff of the `standards`, `design` and `guidelines` key changes before writing them", text)
+
+    def test_consumers_know_the_guidelines_key(self):
+        impl = (ROOT / "skills/implement/SKILL.md").read_text()
+        self.assertIn("`--guideline` from each `guidelines` entry by name", impl)
+        self.assertIn("a name not on this machine lands in `missing`", impl)
+        sr = (ROOT / "skills/standards-review/SKILL.md").read_text()
+        self.assertEqual(sr.count("`standards`, `design` and `guidelines`"), 3)
+
     def test_rerun_takes_diagnoses_from_doctor(self):
         text = SKILL.read_text()
         self.assertIn("bedrock:doctor --scope project --root", text)

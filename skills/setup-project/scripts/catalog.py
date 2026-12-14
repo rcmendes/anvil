@@ -37,9 +37,10 @@ def main(argv=None):
                                                    "description": fm.get("description", "").strip('"')})["origins"].append(origin)
     cfg = base / "config.yaml"
     iso, langs = machine.parse(cfg.read_text()) if cfg.is_file() else (None, {})
-    pick = lambda folder, i: [x for lang in n.language for x in langs.get(lang, ([], []))[i]
-                              if (folder, x) in found]
-    defaults = {"isolation": iso, "design": pick("design", 0), "guidelines": pick("guidelines", 1)}
+    pick = lambda folder, field: [x for lang in n.language for x in langs.get(lang, ([], []))[field]
+                                  if (folder, x) in found]
+    DESIGN, GUIDELINES = 0, 1  # positions in machine.parse's per-language pair
+    defaults = {"isolation": iso, "design": pick("design", DESIGN), "guidelines": pick("guidelines", GUIDELINES)}
     for k in ("design", "guidelines"):
         defaults[k] = list(dict.fromkeys(defaults[k]))
     print(json.dumps({"library": bool(lib), "entries": list(found.values()), "defaults": defaults}, indent=2))
