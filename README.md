@@ -98,7 +98,8 @@ docs/agents/issue-tracker.md   the chosen tracker's operations (Pocock's file na
 docs/agents/work-tracking.md   optional: claims, heartbeats, checkpoints and asks for `implement` (Orbit only); absent means work tracking is off
 GLOSSARY-MAP.md                one line per repo or context: glossary and ADR paths
 .agents/workspace.yaml         multi-repo only: repo names, paths, roles
-CLAUDE.md or AGENTS.md         an "## Agent skills" block pointing at the above
+AGENTS.md                      an "## Agent skills" block pointing at the above; its only home
+CLAUDE.md                      when the project has one: a single pointer line to AGENTS.md, never a copy of the block
 ```
 
 **Keep `GLOSSARY-MAP.md` and `layout.md` in agreement.** Pocock's skills find per-repo glossaries and ADR folders through `GLOSSARY-MAP.md`; in testing, `domain.md` alone did not move them. Anvil's own skills read `layout.md`.
