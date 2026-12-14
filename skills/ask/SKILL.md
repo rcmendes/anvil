@@ -2,6 +2,7 @@
 name: ask
 description: "Ask which skill or flow fits your situation. A router over Anvil's skills and the stock ones: shows Anvil's main flow, says where a Anvil skill replaces a stock one, and given a spec suggests the next step. Use when you don't remember which skill to run."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Ask

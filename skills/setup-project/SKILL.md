@@ -2,6 +2,7 @@
 name: setup-project
 description: "Configure a repo or multi-repo workspace for anvil and Matt Pocock's engineering skills: issue tracker, where GLOSSARY and ADRs live, and how repos relate. Run once before first use."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Anvil setup-project
