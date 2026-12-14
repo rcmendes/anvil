@@ -4,7 +4,7 @@ status: accepted
 
 # `doctor` is the one validator; `setup-project` and `config` fix
 
-Validation of bedrock's configuration was spread over four places. `boot` compared `layout.md`, `workspace.yaml` and `GLOSSARY-MAP.md` and checked that standards files exist. `setup-project`'s re-run checked for stale tracker adapter copies, repos missing from the Orbit Board, and `.worktrees/` missing from `.gitignore`. `config` was to validate the Library. `standards-review` listed missing files. We decided that a new read-only skill, `/bedrock:doctor`, is the only place that says what is valid, in two scopes: the project (`layout.md` and its sibling files, adapters, Board, `.gitignore`) and the machine (`config.yaml` and the Library: front matter, required sections, ids, `applies-to`).
+Validation of anvil's configuration was spread over four places. `boot` compared `layout.md`, `workspace.yaml` and `GLOSSARY-MAP.md` and checked that standards files exist. `setup-project`'s re-run checked for stale tracker adapter copies, repos missing from the Orbit Board, and `.worktrees/` missing from `.gitignore`. `config` was to validate the Library. `standards-review` listed missing files. We decided that a new read-only skill, `/anvil:doctor`, is the only place that says what is valid, in two scopes: the project (`layout.md` and its sibling files, adapters, Board, `.gitignore`) and the machine (`config.yaml` and the Library: front matter, required sections, ids, `applies-to`).
 
 Decisions:
 

@@ -9,7 +9,7 @@ extensions: [go]
 
 Sources: Effective Go (https://go.dev/doc/effective_go), Go Code Review Comments (https://go.dev/wiki/CodeReviewComments), and the Go Blog posts cited per rule. What `gofmt`, `go vet` and the compiler enforce is left out.
 
-Drafted from official documentation; verification record in `docs/verification/standards-review/` in bedrock's repository; not yet run on a real project or reviewed by the owner.
+Drafted from official documentation; verification record in `docs/verification/standards-review/` in anvil's repository; not yet run on a real project or reviewed by the owner.
 
 ### GO-01 Every error is handled
 **Rule**: An error result is checked and then handled or returned; it is never discarded with `_`.

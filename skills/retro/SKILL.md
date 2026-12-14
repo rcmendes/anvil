@@ -12,7 +12,7 @@ Adapted from mattpocock/skills (`retro`), MIT License.
 
 ## Read first
 
-- `docs/agents/layout.md` (repos and paths) and `docs/agents/issue-tracker.md`. If one is missing, tell the user to run `/bedrock:setup-project` and stop.
+- `docs/agents/layout.md` (repos and paths) and `docs/agents/issue-tracker.md`. If one is missing, tell the user to run `/anvil:setup-project` and stop.
 - The spec the user names. With no argument, ask which spec. The retro never guesses one.
 
 ## Rules
@@ -22,7 +22,7 @@ Adapted from mattpocock/skills (`retro`), MIT License.
 
 ## 1. Collect the spec's tickets
 
-Expand the spec to its tickets as `/bedrock:ship` step 1 does (through the adapter's `fetch`), keeping every status, and note each ticket's `repo`. With the optional operation "spec rollup", take the totals from it.
+Expand the spec to its tickets as `/anvil:ship` step 1 does (through the adapter's `fetch`), keeping every status, and note each ticket's `repo`. With the optional operation "spec rollup", take the totals from it.
 
 ## 2. Gather the evidence
 

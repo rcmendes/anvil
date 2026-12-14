@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create and update the machine config folder (ADR 0005), then validate it.
 
-Root: $BEDROCK_HOME, else ~/.bedrock. Never overwrites or removes an existing entry; the only
+Root: $ANVIL_HOME, else ~/.anvil. Never overwrites or removes an existing entry; the only
 rewrite is of config.yaml, and only when a flag changes a value. Standard library only.
 """
 import argparse
@@ -15,14 +15,14 @@ import resolve  # noqa: E402
 ISOLATIONS = resolve.ISOLATIONS
 root = resolve.root
 NAME = re.compile(r"[\w][\w.-]*")
-README = """# Bedrock machine config
+README = """# Anvil machine config
 
-Your bedrock preferences on this machine, kept outside any project.
+Your anvil preferences on this machine, kept outside any project.
 
-- `config.yaml`: the machine defaults `/bedrock:setup-project` recommends (isolation, and per language the design profiles and guidelines you usually pick). A project may choose otherwise.
+- `config.yaml`: the machine defaults `/anvil:setup-project` recommends (isolation, and per language the design profiles and guidelines you usually pick). A project may choose otherwise.
 - `library/`: your own entries, in `languages/`, `design/` and `guidelines/`. Entries with a shipped name extend it by rule id.
 
-Run `/bedrock:config` to change either. `BEDROCK_HOME` moves this folder. Guide: `docs/config.md` in the bedrock repo.
+Run `/anvil:config` to change either. `ANVIL_HOME` moves this folder. Guide: `docs/config.md` in the anvil repo.
 """
 
 

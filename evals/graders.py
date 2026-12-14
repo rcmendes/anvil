@@ -223,8 +223,8 @@ def grade_implementer(api: Path, report: str):
 
 
 def home_state():
-    """Hash of the real ~/.bedrock files (None when absent): the config eval must leave it as it found it."""
-    root = Path.home() / ".bedrock"
+    """Hash of the real ~/.anvil files (None when absent): the config eval must leave it as it found it."""
+    root = Path.home() / ".anvil"
     if not root.exists():
         return None
     h = hashlib.sha256()
@@ -234,10 +234,10 @@ def home_state():
 
 
 def grade_config(machine: Path, report: str, home_before):
-    """The first run of /bedrock:config in a temporary BEDROCK_HOME: tree, defaults, validation, idempotence."""
+    """The first run of /anvil:config in a temporary ANVIL_HOME: tree, defaults, validation, idempotence."""
     f = []
     if home_state() != home_before:
-        f.append("the real ~/.bedrock changed during the eval")
+        f.append("the real ~/.anvil changed during the eval")
     cfg = machine / "config.yaml"
     for d in ("languages", "design", "guidelines"):
         if not (machine / "library" / d).is_dir():
@@ -255,7 +255,7 @@ def grade_config(machine: Path, report: str, home_before):
         return f
     before = {p: p.read_bytes() for p in machine.rglob("*") if p.is_file()}
     r = subprocess.run(["python3", "-B", str(Path(__file__).resolve().parent.parent / "skills/config/scripts/machine.py")],
-                       env={**os.environ, "BEDROCK_HOME": str(machine)}, capture_output=True, text=True)
+                       env={**os.environ, "ANVIL_HOME": str(machine)}, capture_output=True, text=True)
     if r.returncode != 0 or before != {p: p.read_bytes() for p in machine.rglob("*") if p.is_file()}:
         f.append("a second run changes the folder")
     return f

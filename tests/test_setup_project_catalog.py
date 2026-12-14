@@ -1,6 +1,6 @@
 """setup-project offers the catalog by detected language and recommends the machine defaults (ISSUES-91).
 
-Every run points BEDROCK_HOME and HOME at temporary folders, so none can read the real machine config.
+Every run points ANVIL_HOME and HOME at temporary folders, so none can read the real machine config.
 """
 import json
 import os
@@ -26,7 +26,7 @@ class Catalog(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, self.tmp)
-        self.shipped, self.home, self.bedrock = self.tmp / "shipped", self.tmp / "home", self.tmp / "bedrock"
+        self.shipped, self.home, self.anvil = self.tmp / "shipped", self.tmp / "home", self.tmp / "anvil"
         self.home.mkdir()
         for e in (entry("languages", "kotlin", "[kotlin]"), entry("languages", "go", "[go]"),
                   entry("design", "ddd", "any", kind="pattern")):
@@ -37,7 +37,7 @@ class Catalog(unittest.TestCase):
         (base / folder / name).write_text(text)
 
     def run_catalog(self, *args):
-        env = {**os.environ, "HOME": str(self.home), "BEDROCK_HOME": str(self.bedrock)}
+        env = {**os.environ, "HOME": str(self.home), "ANVIL_HOME": str(self.anvil)}
         r = subprocess.run([sys.executable, "-B", str(SCRIPT), "--shipped", str(self.shipped), *args],
                            capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -47,7 +47,7 @@ class Catalog(unittest.TestCase):
         return {(e["folder"], e["name"]) for e in data["entries"]}
 
     def test_entry_offered_only_when_any_or_a_detected_language(self):
-        lib = self.bedrock / "library"
+        lib = self.anvil / "library"
         for e in (entry("guidelines", "kotlin-backend", "[kotlin]"), entry("guidelines", "go-cli", "[go]"),
                   entry("guidelines", "tdd-notes", "any"), entry("guidelines", "no-key", "[]")):
             self.put(lib, *e)
@@ -57,8 +57,8 @@ class Catalog(unittest.TestCase):
                                ("guidelines", "kotlin-backend"), ("guidelines", "tdd-notes")})
 
     def test_machine_defaults_are_recommendations_for_offered_names_only(self):
-        self.put(self.bedrock / "library", *entry("guidelines", "kotlin-backend", "[kotlin]"))
-        (self.bedrock / "config.yaml").write_text(
+        self.put(self.anvil / "library", *entry("guidelines", "kotlin-backend", "[kotlin]"))
+        (self.anvil / "config.yaml").write_text(
             "isolation: branch\nlanguages:\n  kotlin:\n    design: [ddd, gone]\n    guidelines: [kotlin-backend]\n"
             "  go:\n    design: [ddd]\n    guidelines: []\n")
         d = self.run_catalog("--language", "kotlin")["defaults"]
@@ -70,14 +70,14 @@ class Catalog(unittest.TestCase):
         data = self.run_catalog("--language", "kotlin")
         self.assertFalse(data["library"])
         self.assertEqual(data["defaults"], {"isolation": None, "design": [], "guidelines": []})
-        self.assertFalse(self.bedrock.exists())  # read-only
+        self.assertFalse(self.anvil.exists())  # read-only
 
     def test_library_with_entries_has_no_hint(self):
-        self.put(self.bedrock / "library", *entry("guidelines", "tdd-notes", "any"))
+        self.put(self.anvil / "library", *entry("guidelines", "tdd-notes", "any"))
         self.assertTrue(self.run_catalog("--language", "kotlin")["library"])
 
     def test_library_entry_of_a_shipped_name_is_listed_once(self):
-        self.put(self.bedrock / "library", *entry("languages", "kotlin", "[kotlin]"))
+        self.put(self.anvil / "library", *entry("languages", "kotlin", "[kotlin]"))
         entries = [e for e in self.run_catalog("--language", "kotlin")["entries"] if e["name"] == "kotlin"]
         self.assertEqual(len(entries), 1)
 
@@ -90,7 +90,7 @@ class Contract(unittest.TestCase):
             "`guidelines` key",
             "names only",
             "copy no Library file",
-            "/bedrock:config` adds your own entries",
+            "/anvil:config` adds your own entries",
             "once",
             "preselect",
             "recommended",
@@ -113,7 +113,7 @@ class Contract(unittest.TestCase):
 
     def test_rerun_takes_diagnoses_from_doctor(self):
         text = SKILL.read_text()
-        self.assertIn("bedrock:doctor --scope project --root", text)
+        self.assertIn("anvil:doctor --scope project --root", text)
         rerun = text.split("### Re-running on an older project")[1]
         # the re-run no longer holds its own comparison logic for adapters or .gitignore
         self.assertNotIn("Compare the operations", rerun)

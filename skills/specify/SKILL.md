@@ -12,7 +12,7 @@ Adapted from mattpocock/skills (`to-spec`), MIT License.
 
 ## Read first
 
-- `docs/agents/layout.md`: topology, glossary and ADR paths, the repos. If missing, tell the user to run `/bedrock:setup-project` and stop.
+- `docs/agents/layout.md`: topology, glossary and ADR paths, the repos. If missing, tell the user to run `/anvil:setup-project` and stop.
 - `docs/agents/domain.md`: which glossaries and ADRs to read. Use their vocabulary in the spec and respect the ADRs in the area.
 - `docs/agents/issue-tracker.md`: the tracker's settings and operations (create, link, fetch). Follow them by name.
 
@@ -117,4 +117,4 @@ Follow the operations in `issue-tracker.md`: "create spec" for the spec only. Re
 
 Then link the ADRs, research notes and prototypes written during this conversation (grilling included) from the new spec with the optional operation "link artifact" (gated as in `skills/setup-project/trackers/README.md`, "Optional operations"). Without it, skip.
 
-End the report with the next step: `/bedrock:decompose <spec ref>` breaks the spec into tickets. Skip it only for a one-ticket change you would hand straight to `/bedrock:implement`.
+End the report with the next step: `/anvil:decompose <spec ref>` breaks the spec into tickets. Skip it only for a one-ticket change you would hand straight to `/anvil:implement`.

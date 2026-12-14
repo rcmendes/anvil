@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Diagnose a bedrock project and the machine config (ADR 0006). Read-only; standard library only.
+"""Diagnose a anvil project and the machine config (ADR 0006). Read-only; standard library only.
 
 Project scope: `docs/agents/layout.md` and its sibling files, the workspace and glossary maps, the
 tracker adapter copies, the Board's members, `.gitignore`, and the presets, design profiles and
@@ -39,7 +39,7 @@ def scalar(v):
 
 
 def parse(lines):
-    """Read the YAML subset bedrock writes: scalars, inline lists, and lists of flat mappings.
+    """Read the YAML subset anvil writes: scalars, inline lists, and lists of flat mappings.
 
     shortcut: no multi-line scalars, anchors or nested mappings; fix here if `layout.md` ever needs them.
     """
@@ -111,18 +111,18 @@ def check_project(root, shipped, library, board=None):
         problems.append((Path(path), line, msg))
 
     if not layout_path.is_file():
-        bad(layout_path, "missing; run /bedrock:setup-project")
+        bad(layout_path, "missing; run /anvil:setup-project")
         return problems, notes
     fm = front_matter(layout_path.read_text())
     topology, isolation = fm.get("topology"), fm.get("isolation")
     if topology not in TOPOLOGIES:
         bad(layout_path, f"topology must be one of {', '.join(TOPOLOGIES)}, got `{topology}`")
     if isolation not in RESOLVE.ISOLATIONS:
-        bad(layout_path, f"isolation must be `worktree` or `branch`, got `{isolation}`; run /bedrock:setup-project")
+        bad(layout_path, f"isolation must be `worktree` or `branch`, got `{isolation}`; run /anvil:setup-project")
 
     for name in ("domain.md", "issue-tracker.md"):
         if not (root / "docs/agents" / name).is_file():
-            bad(root / "docs/agents" / name, "missing; run /bedrock:setup-project")
+            bad(root / "docs/agents" / name, "missing; run /anvil:setup-project")
 
     contexts = fm.get("contexts") or []
     if topology in ("monorepo", "multi-repo") and not contexts:
@@ -134,10 +134,10 @@ def check_project(root, shipped, library, board=None):
 
     for who, scope in ([("", fm)] if topology == "single" else [(f"context `{c.get('name')}`: ", c) for c in contexts]):
         if not scope.get("verify"):
-            notes.append(f"{who}no `verify` command in layout.md; /bedrock:setup-project asks for one")
+            notes.append(f"{who}no `verify` command in layout.md; /anvil:setup-project asks for one")
     for key in ("standards", "design"):
         if key not in fm and not any(key in c for c in contexts):
-            notes.append(f"layout.md has no `{key}` key; /bedrock:setup-project asks for it")
+            notes.append(f"layout.md has no `{key}` key; /anvil:setup-project asks for it")
 
     _maps(root, topology, fm, contexts, bad)
     for who, scope in [("", fm)] + [(f"context `{c.get('name')}`: ", c) for c in contexts]:
@@ -149,7 +149,7 @@ def check_project(root, shipped, library, board=None):
             ignore = repo / ".gitignore"
             lines = [l.strip().lstrip("/") for l in ignore.read_text().splitlines()] if ignore.is_file() else []
             if not {".worktrees", ".worktrees/"} & set(lines):
-                bad(ignore, "does not ignore `.worktrees/`; /bedrock:setup-project offers to add it")
+                bad(ignore, "does not ignore `.worktrees/`; /anvil:setup-project offers to add it")
 
     _adapters(root, bad, notes)
     if (root / "docs/agents/work-tracking.md").is_file() and board is not None:
@@ -197,7 +197,7 @@ def sections(text):
 
 
 def _adapters(root, bad, notes):
-    """Compare the project's copies with the adapters bedrock ships (setup-project's re-run reads this)."""
+    """Compare the project's copies with the adapters anvil ships (setup-project's re-run reads this)."""
     tracker_file = root / "docs/agents/issue-tracker.md"
     if not tracker_file.is_file():
         return
@@ -214,7 +214,7 @@ def _adapters(root, bad, notes):
         if not copy.is_file():
             continue
         if not shipped.is_file():
-            notes.append(f"bedrock ships no adapter for `{name}`; {copy.name} not compared")
+            notes.append(f"anvil ships no adapter for `{name}`; {copy.name} not compared")
             continue
         have, want = sections(copy.read_text()), sections(shipped.read_text())
         missing = [h for h in want if h not in have]
@@ -222,7 +222,7 @@ def _adapters(root, bad, notes):
         if missing or differs:
             bad(copy, "stale adapter copy; " + "; ".join(
                 f"{label}: {', '.join(h.lstrip('# ') for h in hs)}" for label, hs in (("missing", missing), ("differs", differs)) if hs)
-                + "; /bedrock:setup-project refreshes it")
+                + "; /anvil:setup-project refreshes it")
 
 
 def _maps(root, topology, fm, contexts, bad):
@@ -276,7 +276,7 @@ def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__)
     a.add_argument("--root", default=".", help="folder holding docs/agents/")
     a.add_argument("--scope", choices=("project", "machine", "all"), default="all")
-    a.add_argument("--library", help="default: $BEDROCK_HOME/library or ~/.bedrock/library")
+    a.add_argument("--library", help="default: $ANVIL_HOME/library or ~/.anvil/library")
     a.add_argument("--shipped", default=str(HERE.parent.parent / "config/library"))
     n = a.parse_args(argv)
     lib = Path(n.library) if n.library else RESOLVE.root() / "library"

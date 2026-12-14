@@ -4,7 +4,7 @@ status: accepted; where the presets live and who owns `format.md` are superseded
 
 # Standards review ranks findings, the user decides, and design profiles are opt-in
 
-`/bedrock:standards-review` reviews code against per-language standards files and, if the project opted in, design profiles. It produces a structured list of findings and a ranked list with a recommended fix for each. The user approves or rejects each finding. An approved finding becomes a ticket through the tracker adapter; the skill never edits code. The project's choices live in two `layout.md` keys, `standards` and `design`.
+`/anvil:standards-review` reviews code against per-language standards files and, if the project opted in, design profiles. It produces a structured list of findings and a ranked list with a recommended fix for each. The user approves or rejects each finding. An approved finding becomes a ticket through the tracker adapter; the skill never edits code. The project's choices live in two `layout.md` keys, `standards` and `design`.
 
 Design profiles are separate from language files and have no default. Language rules hold for every project in that language, but a design stance (a rich or anemic model, ports and adapters or not) is a project decision, and applying one by default produces constant noise for projects that chose otherwise. `setup` asks once and "none" is a valid answer.
 

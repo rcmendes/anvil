@@ -1,6 +1,6 @@
 # Coding standards
 
-Bedrock's code is prose: `skills/<name>/SKILL.md`. These are the rules `code-review`'s Standards axis checks a change against.
+Anvil's code is prose: `skills/<name>/SKILL.md`. These are the rules `code-review`'s Standards axis checks a change against.
 
 ## Skill files
 
@@ -13,7 +13,7 @@ Bedrock's code is prose: `skills/<name>/SKILL.md`. These are the rules `code-rev
 
 ## Wrapper skills
 
-A wrapper (`grill`) adds bedrock context to another skill and nothing else.
+A wrapper (`grill`) adds anvil context to another skill and nothing else.
 
 - It states what it adds and what stays with the wrapped skill.
 - It adds no interview rules, question formats or file formats. If a rule is needed, it belongs in the wrapped skill.
@@ -22,7 +22,7 @@ A wrapper (`grill`) adds bedrock context to another skill and nothing else.
 ## Reading project context
 
 - Read `docs/agents/layout.md` for topology and `docs/agents/issue-tracker.md` for tracker operations. Never hard-code a tracker, a repo path or a verify command.
-- When `layout.md` is missing, say so, point at `/bedrock:setup-project`, and stop or fall back as the skill defines.
+- When `layout.md` is missing, say so, point at `/anvil:setup-project`, and stop or fall back as the skill defines.
 - Glossary terms and ADRs go to the repo that owns them, per `GLOSSARY-MAP.md`, never to a single root file in multi-repo workspaces.
 
 ## Agents and context

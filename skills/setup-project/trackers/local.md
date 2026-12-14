@@ -13,7 +13,7 @@ There is no `stories/` folder and no story files: a story is a heading in `spec.
 
 Body limit: none
 
-**Writing `README.md`.** Read it first if it exists; never overwrite it unread. The generated table sits between `<!-- bedrock:table -->` and `<!-- /bedrock:table -->`; rewrite only what is between those markers and keep everything else. If the file exists without the markers, keep its text, append the markers and table at the end, and tell the user. Create the file with the markers only when it does not exist. Table columns, in order: `id`, `title`, `type`, `status`, `kind`, `repo`, `parent`; one row per ticket in file order, with the parent story id (`US-NN`) in `parent`; leave a cell empty when the field is absent.
+**Writing `README.md`.** Read it first if it exists; never overwrite it unread. The generated table sits between `<!-- anvil:table -->` and `<!-- /anvil:table -->`; rewrite only what is between those markers and keep everything else. If the file exists without the markers, keep its text, append the markers and table at the end, and tell the user. Create the file with the markers only when it does not exist. Table columns, in order: `id`, `title`, `type`, `status`, `kind`, `repo`, `parent`; one row per ticket in file order, with the parent story id (`US-NN`) in `parent`; leave a cell empty when the field is absent.
 
 Every ticket file starts with YAML front matter. The agent edits it directly and keeps the keys in this order.
 

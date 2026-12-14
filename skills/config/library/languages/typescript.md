@@ -8,7 +8,7 @@ extensions: [ts, tsx]
 # TypeScript standards
 
 Sources: the TypeScript Handbook and TSConfig reference on typescriptlang.org, and the typescript-eslint rule docs on typescript-eslint.io. TypeScript has no official style guide, so this preset is thin: it holds only what those pages say about code, and nothing the compiler's `strict` flags or typescript-eslint's `recommended` rules already enforce.
-Drafted from official documentation; verification record in `docs/verification/standards-review/` in bedrock's repository. Not yet run on a real project; the owner reviews it before it ships.
+Drafted from official documentation; verification record in `docs/verification/standards-review/` in anvil's repository. Not yet run on a real project; the owner reviews it before it ships.
 
 ### TS-01 Narrow with a guard, not an assertion
 **Rule**: Narrow a value with a check or a type predicate instead of an `as` assertion to a narrower type.

@@ -1,6 +1,6 @@
-"""`/bedrock:config` creates the machine config safely: idempotent, contained, validated after every write.
+"""`/anvil:config` creates the machine config safely: idempotent, contained, validated after every write.
 
-The machine tests point BEDROCK_HOME and HOME at temporary folders, so none can touch the real machine config.
+The machine tests point ANVIL_HOME and HOME at temporary folders, so none can touch the real machine config.
 """
 import os
 import re
@@ -23,13 +23,13 @@ class MachineConfig(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, self.tmp)
-        self.home, self.root = self.tmp / "home", self.tmp / "elsewhere" / "bedrock"
+        self.home, self.root = self.tmp / "home", self.tmp / "elsewhere" / "anvil"
         self.home.mkdir()
 
     def run_machine(self, *args, root="default"):
-        env = {**os.environ, "HOME": str(self.home), "BEDROCK_HOME": str(self.root if root == "default" else root)}
+        env = {**os.environ, "HOME": str(self.home), "ANVIL_HOME": str(self.root if root == "default" else root)}
         if root is None:
-            del env["BEDROCK_HOME"]
+            del env["ANVIL_HOME"]
         return subprocess.run([sys.executable, "-B", str(SCRIPT), *args], capture_output=True, text=True, env=env)
 
     def config(self):
@@ -59,15 +59,15 @@ class MachineConfig(unittest.TestCase):
         self.assertEqual(mine.read_text(), "mine")
         self.assertEqual((self.root / "README.md").read_text(), "edited by the user")
 
-    def test_nothing_outside_bedrock_home_is_touched(self):
+    def test_nothing_outside_anvil_home_is_touched(self):
         self.run_machine("--isolation", "branch")
         self.assertEqual(list(self.home.iterdir()), [])
-        self.assertEqual([p.name for p in self.root.parent.iterdir()], ["bedrock"])
+        self.assertEqual([p.name for p in self.root.parent.iterdir()], ["anvil"])
 
-    def test_default_root_is_dot_bedrock_in_home(self):
+    def test_default_root_is_dot_anvil_in_home(self):
         r = self.run_machine(root=None)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue((self.home / ".bedrock" / "config.yaml").is_file())
+        self.assertTrue((self.home / ".anvil" / "config.yaml").is_file())
 
     def test_isolation_default_is_recorded(self):
         self.run_machine()
@@ -143,7 +143,7 @@ class SkillContract(unittest.TestCase):
         self.assertIn("disable-model-invocation: true", head)
 
     def test_names_the_helper_and_the_override(self):
-        for needle in ("scripts/machine.py", "BEDROCK_HOME", "~/.bedrock", "After every write, show the validation"):
+        for needle in ("scripts/machine.py", "ANVIL_HOME", "~/.anvil", "After every write, show the validation"):
             self.assertIn(needle, self.text)
 
     def test_never_touches_a_project(self):
@@ -152,10 +152,10 @@ class SkillContract(unittest.TestCase):
     def test_evals_and_tests_use_a_temporary_folder(self):
         self.assertRegex(self.text, r"temporary folder")
         evals = (ROOT / "evals" / "run.py").read_text()
-        self.assertIn("BEDROCK_HOME", evals)
+        self.assertIn("ANVIL_HOME", evals)
         for t in (ROOT / "tests").glob("test_*.py"):
             src = t.read_text()
-            self.assertFalse(re.search(r"expanduser\(['\"]~/\.bedrock|Path\.home\(\)\s*/\s*['\"]\.bedrock", src), t.name)
+            self.assertFalse(re.search(r"expanduser\(['\"]~/\.anvil|Path\.home\(\)\s*/\s*['\"]\.anvil", src), t.name)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 ---
 name: grill
-description: "Stress-test a plan or design in a bedrock workspace: loads the repo layout, then runs Pocock's grilling and domain-modeling so glossary terms and ADRs land in the right repo. Use instead of plain grilling when the project has a docs/agents/layout.md."
+description: "Stress-test a plan or design in a anvil workspace: loads the repo layout, then runs Pocock's grilling and domain-modeling so glossary terms and ADRs land in the right repo. Use instead of plain grilling when the project has a docs/agents/layout.md."
 ---
 
 # Grill
@@ -9,11 +9,11 @@ Thin wrapper. It adds the workspace layout and the presentation of each round; t
 
 ## Steps
 
-1. Invoke the `bedrock:boot` skill with the Skill tool, and do not substitute reading the files yourself: boot also checks the paths on disk, runs the standards check and loads the glossaries. Surface any mismatch it reports before interviewing, as its own `AskUserQuestion` before the first round, with one option per source; the user decides which is right. If boot reports `layout.md` missing, say so, point at `/bedrock:setup-project`, and fall back to plain `grilling`, skipping step 2.
+1. Invoke the `anvil:boot` skill with the Skill tool, and do not substitute reading the files yourself: boot also checks the paths on disk, runs the standards check and loads the glossaries. Surface any mismatch it reports before interviewing, as its own `AskUserQuestion` before the first round, with one option per source; the user decides which is right. If boot reports `layout.md` missing, say so, point at `/anvil:setup-project`, and fall back to plain `grilling`, skipping step 2.
 2. If the plan touches existing code (skip for greenfield), dispatch a sub-agent to read the repos `layout.md` names and return a short summary: boundaries, key terms, and anything that contradicts the glossary. Use the summary to shape questions; never pull raw files into this context.
 3. Invoke the `grilling` skill with the Skill tool (never improvise the interview) and run it as it defines, presenting each round as in "Presenting a round". Ask the frontier at once, at most 4 questions per round in total, whatever their format, those unblocking the most other questions first; the rest wait for the next round. Start sub-agent fact checks in parallel and do not hold back independent questions while they run; a question that needs a finding goes in the next round, with the finding cited in your recommended answer.
 4. At the end of each round, for every term settled or hard-to-reverse decision made in it, invoke `domain-modeling` to write it. Choose the destination by the repo or context the term or decision belongs to, from `layout.md`: that context's `glossary` file and `adr` folder, never a single root file in multi-repo or monorepo. A term or decision spanning several repos goes to the repo that owns it, with a one-line pointer in the others; ask the user when ownership is unclear.
-5. If the user gave an existing spec issue, link each ADR, research note or prototype written during the grill from it with the optional operation "link artifact" (gated as in `skills/setup-project/trackers/README.md`, "Optional operations"). With no spec, link nothing; `/bedrock:specify` links them once the spec exists.
+5. If the user gave an existing spec issue, link each ADR, research note or prototype written during the grill from it with the optional operation "link artifact" (gated as in `skills/setup-project/trackers/README.md`, "Optional operations"). With no spec, link nothing; `/anvil:specify` links them once the spec exists.
 
 ## Presenting a round
 

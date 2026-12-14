@@ -1,6 +1,6 @@
 # Tracker adapter: other
 
-For a tracker bedrock has no adapter for. Required: `tracker_description` in `docs/agents/issue-tracker.md`, the user's own prose on how to do each operation. Follow it exactly. When an operation is not covered by it, ask the user how to do it; do not guess a tool or an API.
+For a tracker anvil has no adapter for. Required: `tracker_description` in `docs/agents/issue-tracker.md`, the user's own prose on how to do each operation. Follow it exactly. When an operation is not covered by it, ask the user how to do it; do not guess a tool or an API.
 
 ## Operations
 

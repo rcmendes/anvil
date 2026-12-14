@@ -8,13 +8,13 @@ disable-model-invocation: true
 
 Turn a finished spec or ticket set into a set of draft PRs, one per repo, opened in merge order with each PR linking its siblings and dependencies.
 
-Adapted from kinetic's `ship` skill. Kinetic read repos, branches, tickets, rulings and verify results from run state; bedrock has none of that, so everything comes from the tracker tickets, `layout.md` and the repos themselves.
+Adapted from kinetic's `ship` skill. Kinetic read repos, branches, tickets, rulings and verify results from run state; anvil has none of that, so everything comes from the tracker tickets, `layout.md` and the repos themselves.
 
 The deterministic steps are scripted in `scripts/ship.py`, relative to this installed SKILL.md: it parses the `origin` remote, normalizes the existing-PR lookup and computes the merge order from declared edges, printing JSON. Resolve its absolute path once as `<helper>` and call it with `python3 -B`; do not redo those steps by hand. Python 3.9+ and Git are required; the `prs` lookup also needs `gh` or `glab` matching the remote's host.
 
 ## Read first
 
-- `docs/agents/layout.md` and `docs/agents/issue-tracker.md`. If one is missing, tell the user to run `/bedrock:setup-project` and stop.
+- `docs/agents/layout.md` and `docs/agents/issue-tracker.md`. If one is missing, tell the user to run `/anvil:setup-project` and stop.
 - The spec or tickets the user names. With no argument, ask which spec or tickets to ship.
 
 ## Rules
