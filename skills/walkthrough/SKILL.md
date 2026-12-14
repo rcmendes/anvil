@@ -12,7 +12,7 @@ Inspired by the supplied `ticket-history` skill's separation of evidence, author
 
 ## 1. Resolve scope
 
-Read `docs/agents/layout.md`, `docs/agents/domain.md` and `docs/agents/issue-tracker.md`. If one is missing, point at `/bedrock:setup` and stop. Read the configured glossaries and ADRs for the affected area.
+Read `docs/agents/layout.md`, `docs/agents/domain.md` and `docs/agents/issue-tracker.md`. If one is missing, point at `/bedrock:setup-project` and stop. Read the configured glossaries and ADRs for the affected area.
 
 Accept a ticket, spec, explicit GitHub PR URL, or explicit local base/head references. Ask when the reference or ticket-versus-spec scope is ambiguous. Fetch tickets through the adapter's `fetch`; expand specs to every ticket as `ship` step 1 does, keeping every status. If enumeration is unavailable, ask for the ticket references. A spec's blocking edges establish work scope, not runtime order. An unfinished ticket belongs in the gaps, not an invented implementation.
 

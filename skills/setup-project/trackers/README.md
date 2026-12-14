@@ -1,6 +1,6 @@
 # Tracker adapters
 
-One file per tracker. `bedrock:setup` copies the chosen adapter's operations into the project's `docs/agents/issue-tracker.md` and records its settings there (for example `github_repo`, or `jira_project`).
+One file per tracker. `bedrock:setup-project` copies the chosen adapter's operations into the project's `docs/agents/issue-tracker.md` and records its settings there (for example `github_repo`, or `jira_project`).
 
 Every adapter defines the same operations (`orbit.md` also carries the four sections Pocock's stock skills look up by heading), so skills never name a tracker: create spec, create child, link blocker, link after, link ships-with, link related, set kind, move status, assign to user, fetch, comment, ticket reference. Label and status names come from the adapter's "Default names" block.
 
@@ -14,7 +14,7 @@ Every adapter defines the same operations (`orbit.md` also carries the four sect
 | `local.md` | files under `.scratch/<feature>/` |
 | `other.md` | the user's own description |
 
-`orbit.policy-rules.md` is not an adapter: it holds the Board policy rules that setup offers once, after work tracking is accepted on Orbit.
+`orbit.policy-rules.md` is not an adapter: it holds the Board policy rules that setup-project offers once, after work tracking is accepted on Orbit.
 
 The GitLab adapter is written from the `glab` docs and untested.
 

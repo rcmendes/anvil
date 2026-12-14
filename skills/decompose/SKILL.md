@@ -12,7 +12,7 @@ Adapted from mattpocock/skills (`to-tickets`), MIT License.
 
 ## Read first
 
-- `docs/agents/layout.md`, `docs/agents/domain.md`, `docs/agents/issue-tracker.md`. If one is missing, tell the user to run `/bedrock:setup` and stop.
+- `docs/agents/layout.md`, `docs/agents/domain.md`, `docs/agents/issue-tracker.md`. If one is missing, tell the user to run `/bedrock:setup-project` and stop.
 - The spec, and its stories: every `### US-NN` heading in its `## User Stories` section (local `.scratch/<feature>/spec.md`, or the spec issue body via the tracker's fetch). Stories are not separate files or issues. Do not claim there are no stories until you have read that section. With no spec (a plain conversation or a bare issue), work from that and say so.
 - `../specify/story-format.md` (the highlight convention and the glossary check). If it cannot be read, say so and stop.
 

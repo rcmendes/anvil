@@ -14,7 +14,7 @@ Two modes: ticket mode (sections 1-5, build steps in the `implementer` skill) bu
 
 ## Read first
 
-- `docs/agents/layout.md`: topology, repos, `isolation`, `verify`. If missing, tell the user to run `/bedrock:setup` and stop.
+- `docs/agents/layout.md`: topology, repos, `isolation`, `verify`. If missing, tell the user to run `/bedrock:setup-project` and stop.
 - `docs/agents/domain.md`: the glossaries and ADRs of the area; use their vocabulary.
 - `docs/agents/issue-tracker.md`: follow its operations by name (fetch, ticket reference, and so on).
 
@@ -38,7 +38,7 @@ Read `isolation` in `layout.md`. When it is missing, ask once (this is not a set
 
 ## 3. Verify command
 
-When the context's `verify` is missing, detect one as `/bedrock:setup` question E / `layout.md` describes, show what was found and why, and confirm it with the user once. Then suggest re-running `/bedrock:setup` to record it. Never write `verify` into `layout.md` here.
+When the context's `verify` is missing, detect one as `/bedrock:setup-project` question E / `layout.md` describes, show what was found and why, and confirm it with the user once. Then suggest re-running `/bedrock:setup-project` to record it. Never write `verify` into `layout.md` here.
 
 ## 4. Build
 

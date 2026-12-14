@@ -25,7 +25,7 @@ def section(text, heading):
 specify, decompose = read("skills/specify/SKILL.md"), read("skills/decompose/SKILL.md")
 implement, implementer = read("skills/implement/SKILL.md"), read("skills/implementer/SKILL.md")
 story_format = read("skills/specify/story-format.md")
-trackers = {p.stem: p.read_text() for p in (S / "setup/trackers").glob("*.md")
+trackers = {p.stem: p.read_text() for p in (S / "setup-project/trackers").glob("*.md")
             if "." not in p.stem and p.stem not in ("README",)}
 FLOW = {"specify": specify, "decompose": decompose, "implement": implement, "implementer": implementer}
 
@@ -85,7 +85,7 @@ class Specify(unittest.TestCase):
     def test_requires_setup_files(self):
         for f in ("layout.md", "domain.md", "issue-tracker.md"):
             self.assertIn(f"docs/agents/{f}", specify)
-        self.assertIn("/bedrock:setup", specify)
+        self.assertIn("/bedrock:setup-project", specify)
 
     def test_stories_have_no_status_and_no_child_issues(self):
         self.assertIn("No status", specify)
@@ -176,7 +176,7 @@ class AdapterOperations(unittest.TestCase):
                     self.assertIn(op, heads)
 
     def test_operations_named_by_skills_exist(self):
-        orbit_wt = read("skills/setup/trackers/orbit.work-tracking.md")
+        orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
         heads = {h.lower() for h in re.findall(r"^### (.+)$", orbit_wt, re.M)}
         for op in ("claim", "claim in worktree", "heartbeat", "checkpoint", "ask", "answer",
                    "finish", "takeover", "claim without overlap", "submit", "review verdict"):
@@ -186,9 +186,9 @@ class AdapterOperations(unittest.TestCase):
 
     def test_optional_ops_are_gated(self):
         for op in ("claim without overlap", "submit", "review verdict"):
-            body = section(read("skills/setup/trackers/orbit.work-tracking.md"), "Optional operations")
+            body = section(read("skills/setup-project/trackers/orbit.work-tracking.md"), "Optional operations")
             self.assertIn(f"### {op}", body)
-        self.assertIn("Requires capability:", read("skills/setup/trackers/orbit.work-tracking.md"))
+        self.assertIn("Requires capability:", read("skills/setup-project/trackers/orbit.work-tracking.md"))
 
 
 class ImplementerProtocol(unittest.TestCase):
@@ -357,7 +357,7 @@ class KeyRules(unittest.TestCase):
         self.assertIn("rewrite only the generated table, never the whole file", decompose)
 
     def test_decompose_stops_without_setup_or_story_format(self):
-        self.assertIn("If one is missing, tell the user to run `/bedrock:setup` and stop", decompose)
+        self.assertIn("If one is missing, tell the user to run `/bedrock:setup-project` and stop", decompose)
         self.assertIn("If it cannot be read, say so and stop", decompose)
         self.assertIn("Do not claim there are no stories until you have read that section", decompose)
 
@@ -423,6 +423,27 @@ class KeyRules(unittest.TestCase):
         self.assertIn("Submit again after each re-dispatch", implementer)
         self.assertIn("Read `git log <base>..` before changing anything", implementer)
         self.assertIn("never invent one", implementer)
+
+
+class SetupProjectRename(unittest.TestCase):
+    def test_no_live_file_names_the_old_skill(self):
+        self.assertTrue((S / "setup-project/SKILL.md").exists())
+        self.assertFalse((S / "setup").exists())
+        self.assertIn("name: setup-project\n", read("skills/setup-project/SKILL.md"))
+        old = re.compile(r"bedrock:setup(?!-project)|skills/setup/")
+        for p in ROOT.rglob("*"):
+            rel = p.relative_to(ROOT).as_posix()
+            if (not p.is_file() or rel.startswith((".git/", ".worktrees/", "docs/verification/"))
+                    or re.match(r"docs/adr/000[1-5]", rel) or rel == "tests/test_flow_contracts.py" or p.suffix in (".pyc", ".png")):
+                continue
+            with self.subTest(file=rel):
+                self.assertIsNone(old.search(p.read_text(errors="ignore")))
+
+    def test_no_bare_setup_names_the_skill(self):
+        bare = re.compile(r"`setup`|\b[Ss]etup's (?:Standards|Board|refresh|review|question|new isolation)")
+        for p in [ROOT / "README.md", *(ROOT / "skills").rglob("*.md")]:
+            with self.subTest(file=p.relative_to(ROOT).as_posix()):
+                self.assertIsNone(bare.search(p.read_text()))
 
 
 if __name__ == "__main__":

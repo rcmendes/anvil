@@ -14,7 +14,7 @@ Before stating what a skill does or suggesting a step be skipped, read that skil
 
 ## 1. Is the project set up?
 
-Check that `docs/agents/layout.md` exists. If it does not, the next step is `/bedrock:setup`: say so, name no other step, and stop.
+Check that `docs/agents/layout.md` exists. If it does not, the next step is `/bedrock:setup-project`: say so, name no other step, and stop.
 
 ## 2. Given a spec, suggest the next step
 
@@ -31,7 +31,7 @@ With no spec named, show the flow below and ask which situation the user is in.
 
 The route most work travels. Where a Bedrock skill replaces a stock one, use the Bedrock one.
 
-1. **`/bedrock:setup`**, once per project (replaces `setup-matt-pocock-skills`).
+1. **`/bedrock:setup-project`**, once per project (replaces `setup-matt-pocock-skills`).
 2. **`/bedrock:boot`**, when the work spans several repos: loads each repo's glossary and ADR folder.
 3. **`/bedrock:grill`** sharpens the idea by interview (replaces `grill-with-docs`). Detour: if a question needs a runnable answer, `/prototype` (stock), then back to the grill.
 4. **`/bedrock:specify`** turns the thread into a spec (replaces `to-spec`).
