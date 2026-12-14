@@ -28,6 +28,10 @@ class ExampleLibrary(unittest.TestCase):
             lib = Path(t) / "library"
             shutil.copytree(EXAMPLES, lib)
             f = next((lib / "languages").glob("*.md"))
+            # the break must land in the copy, never in the repo's own file (no symlink, no hard link)
+            original = EXAMPLES / "languages" / f.name
+            self.assertFalse(f.is_symlink())
+            self.assertNotEqual(f.stat().st_ino, original.stat().st_ino)
             f.write_text(f.read_text().replace("applies-to:", "applies:", 1))
             problems, _ = resolve.check(ROOT / "skills" / "config" / "library", lib)
             self.assertTrue(problems)
