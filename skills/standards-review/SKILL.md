@@ -8,11 +8,11 @@ disable-model-invocation: true
 
 Review code against **standards files**, rank the **findings**, and let the user decide which become tickets. The skill never edits code.
 
-`../config/library/format.md` is the only definition of a rule, the `standards` and `design` keys in `layout.md`, overriding by id, and the decisions file. Follow it; this skill does not restate it. The decisions behind this are in bedrock's ADR 0003.
+`../config/library/format.md` is the only definition of a rule, the `standards`, `design` and `guidelines` keys in `layout.md`, overriding by id, and the decisions file. Follow it; this skill does not restate it. The decisions behind this are in bedrock's ADR 0003.
 
 ## Read first
 
-- `docs/agents/layout.md` (contexts, `standards`, `design`). If it is missing, point the user at `/bedrock:setup-project`, then continue with this skill's fallback: one context at the repo root, presets for every detected language, and no design profile; say in the report that the fallback was used because `layout.md` is missing.
+- `docs/agents/layout.md` (contexts, `standards`, `design` and `guidelines`). If it is missing, point the user at `/bedrock:setup-project`, then continue with this skill's fallback: one context at the repo root, presets for every detected language, and no design profile; say in the report that the fallback was used because `layout.md` is missing.
 - `docs/agents/issue-tracker.md` (tracker operations), needed only to file tickets. If it is missing, run the review anyway and say at step 5 that tickets cannot be filed until `/bedrock:setup-project` has run.
 - The glossary of each repo or context the review touches (`GLOSSARY.md`, or the path `layout.md` gives), so findings and tickets use the project's terms. With no `layout.md`, read `GLOSSARY.md` at the repo root when it exists.
 - `docs/agents/standards-decisions.md`, if it exists.
@@ -31,7 +31,7 @@ Make a list of the files in scope. Skip generated and vendored files (lock files
 
 ## 2. Load the standards
 
-For each file in scope, find its context from `layout.md` (the context whose `path` holds it; the workspace level in a single repo). When `layout.md` is missing, use the fallback context named above. Read that context's `standards` and `design` keys, or the workspace ones when the context has none, exactly as `format.md` defines; with no `layout.md`, both keys are absent.
+For each file in scope, find its context from `layout.md` (the context whose `path` holds it; the workspace level in a single repo). When `layout.md` is missing, use the fallback context named above. Read that context's `standards`, `design` and `guidelines` keys, or the workspace ones when the context has none, exactly as `format.md` defines; with no `layout.md`, both keys are absent.
 
 1. **Languages**: detect each file's language from its extension (the extensions `format.md` lists, or the `extensions` a custom entry gives). Files with no known language are reviewed only by `any` entries (design profiles).
 2. **Resolve, per context and language**: the rules are never merged by hand. The resolver is `../config/scripts/resolve.py`, relative to this installed SKILL.md (`skills/config/scripts/resolve.py` of this plugin), not your cwd, which is the user's repo. Resolve its absolute path once as `<resolver>`. Run it once per language found in the context, and once with no `--language` when files have no known language:

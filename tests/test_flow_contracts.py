@@ -451,7 +451,7 @@ class RuleSetHandoff(unittest.TestCase):
             "without it the resolver loads no language rules",
             "a `standards[].source` that is a path goes to `--standards`",
             "a path-valued `design` entry goes to `--standards` too",
-            "layout.md has no guidelines key yet, so pass no `--guideline`",
+            "`--guideline` from each `guidelines` entry by name",
             "entries not on this machine are skipped with a note and are not an error",
             "Only a real resolver error stops the run",
             "is never staged or committed",

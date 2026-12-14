@@ -46,7 +46,7 @@ First build the effective rule set (ADR 0005), once per context the work touches
 - `--language` from each `standards[].language`; always pass it, without it the resolver loads no language rules.
 - `standards[].source` is `preset` (no flag) or a path: a `standards[].source` that is a path goes to `--standards`.
 - `--design` from the `design` entries by name (the resolver looks them up under `design/`); a path-valued `design` entry goes to `--standards` too.
-- layout.md has no guidelines key yet, so pass no `--guideline` until setup-project is extended.
+- `--guideline` from each `guidelines` entry by name (the resolver looks them up under `guidelines/`); a name not on this machine lands in `missing`, so mention it in the report.
 
 That output path is the `rules` path. The rules file under `.scratch/standards` is never staged or committed. Review readers and worktree subagents get only this file, never the raw presets, the Library or `~/.bedrock`. The resolver's JSON lists `missing`: entries not on this machine are skipped with a note and are not an error; mention them in the report. Only a real resolver error stops the run: say why and stop.
 
