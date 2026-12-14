@@ -15,6 +15,7 @@ Report what is wrong with a anvil project and with the machine config, and where
    - `--scope machine`: the helper's validation of the machine config (`../config/scripts/resolve.py --check`): front matter, required sections, ids and `applies-to` of every Library file.
    - no `--scope`: both. Run both unless the caller asked for one.
 3. Report its output as given, grouped by scope. A line `path:line: message` is a problem and names its file; `note:` lines are not problems. Exit 1 means at least one problem. Do not fix anything and do not reword a finding into advice to edit a file by hand: name the owner (`/anvil:setup-project` or `/anvil:config`) and let the user choose.
+4. MODEL step: the script cannot know which harness it runs in, so this check is yours. List each of Pocock's skills — `grilling`, `tdd`, `domain-modeling`, `code-review` — that this harness has not made available to you, and report each as a `note:` line naming the skill and where it is installed from. A missing Pocock skill is not a problem and never changes the exit status.
 
 ## What the project scope checks
 
@@ -28,4 +29,4 @@ Report what is wrong with a anvil project and with the machine config, and where
 
 ## Notes, not problems
 
-A missing glossary or ADR folder, a missing machine config, a guideline or other Library entry that is not on this machine (a teammate, CI, a cloud session), and a missing `verify`, `standards` or `design` key. A note never makes the run fail.
+A missing glossary or ADR folder, a missing machine config, a guideline or other Library entry that is not on this machine (a teammate, CI, a cloud session), a Pocock skill the harness has not loaded, and a missing `verify`, `standards` or `design` key. A note never makes the run fail.
