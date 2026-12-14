@@ -6,7 +6,6 @@ $BEDROCK_HOME/library/<folder>/<name>.md, is validated with resolve.check, and i
 removed again if it fails. An existing entry is never overwritten. Standard library only.
 """
 import argparse
-import os
 import re
 import sys
 from pathlib import Path
@@ -30,7 +29,7 @@ def main(argv=None):
     a.add_argument("--yes", action="store_true", help="the user confirmed the draft")
     n = a.parse_args(argv)
     shipped = Path(__file__).resolve().parent.parent / "library"
-    root = Path(os.environ.get("BEDROCK_HOME") or Path.home() / ".bedrock")
+    root = resolve.root()
     text = Path(n.draft).read_text()
     fm, body = resolve.split(text)
     name = fm.get("name", "")

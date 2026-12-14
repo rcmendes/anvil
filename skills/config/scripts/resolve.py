@@ -12,7 +12,13 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+ISOLATIONS = ("worktree", "branch")  # "current" is a one-run override, never an isolation (GLOSSARY)
 HEADING = re.compile(r"^### (\S+)(?=[ \t]|$)", re.M)
+
+
+def root():
+    """The machine config folder: $BEDROCK_HOME (empty counts as unset), else ~/.bedrock. The one definition."""
+    return Path(os.environ.get("BEDROCK_HOME") or Path.home() / ".bedrock")
 
 
 class ResolveError(Exception):
@@ -174,6 +180,22 @@ def check(shipped, library):
     return problems, notes
 
 
+def check_machine(shipped, library):
+    """What `/bedrock:config` and `doctor` both validate: the Library, then `config.yaml` beside it.
+
+    A missing config.yaml is fine. Returns (problems, notes) like `check`.
+    """
+    problems, notes = check(shipped, library)
+    cfg = Path(library).parent / "config.yaml" if library else None
+    if cfg and cfg.is_file():
+        text = cfg.read_text()
+        iso = re.search(r"^isolation: *(.*?) *$", text, re.M)
+        if iso and iso[1] not in ISOLATIONS:
+            problems.append((cfg, text[:iso.start()].count("\n") + 1,
+                             f"unknown isolation `{iso[1]}`; use one of {', '.join(ISOLATIONS)}"))
+    return problems, notes
+
+
 def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__)
     a.add_argument("--check", action="store_true", help="validate the machine config (read-only)")
@@ -185,7 +207,7 @@ def main(argv=None):
     a.add_argument("--shipped", default=str(Path(__file__).resolve().parent.parent / "library"))
     a.add_argument("--library", help="default: $BEDROCK_HOME/library or ~/.bedrock/library")
     n = a.parse_args(argv)
-    lib = Path(n.library) if n.library else Path(os.environ.get("BEDROCK_HOME", Path.home() / ".bedrock")) / "library"
+    lib = Path(n.library) if n.library else root() / "library"
     if n.check:
         problems, notes = check(n.shipped, lib)
         for note in notes:

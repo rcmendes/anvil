@@ -5,7 +5,6 @@ Root: $BEDROCK_HOME, else ~/.bedrock. Never overwrites or removes an existing en
 rewrite is of config.yaml, and only when a flag changes a value. Standard library only.
 """
 import argparse
-import os
 import re
 import sys
 from pathlib import Path
@@ -13,7 +12,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import resolve  # noqa: E402
 
-ISOLATIONS = ("worktree", "branch")  # "current" is a one-run override, never an isolation (GLOSSARY)
+ISOLATIONS = resolve.ISOLATIONS
+root = resolve.root
 NAME = re.compile(r"[\w][\w.-]*")
 README = """# Bedrock machine config
 
@@ -24,10 +24,6 @@ Your bedrock preferences on this machine, kept outside any project.
 
 Run `/bedrock:config` to change either. `BEDROCK_HOME` moves this folder. Guide: `docs/config.md` in the bedrock repo.
 """
-
-
-def root():
-    return Path(os.environ.get("BEDROCK_HOME") or Path.home() / ".bedrock")
 
 
 def parse(text):
@@ -86,11 +82,7 @@ def main(argv=None):
         if text != current:
             cfg.write_text(text)
 
-    problems, notes = resolve.check(Path(resolve.__file__).resolve().parent.parent / "library", base / "library")
-    iso = re.search(r"^isolation: *(.*?) *$", cfg.read_text(), re.M)
-    if iso and iso[1] not in ISOLATIONS:
-        line = cfg.read_text()[:iso.start()].count("\n") + 1
-        problems.append((cfg, line, f"unknown isolation `{iso[1]}`; use one of {', '.join(ISOLATIONS)}"))
+    problems, notes = resolve.check_machine(Path(resolve.__file__).resolve().parent.parent / "library", base / "library")
     print(f"machine config: {base}")
     print("validation: ok" if not problems else f"validation: {len(problems)} problem{'s' * (len(problems) != 1)}")
     for path, line, msg in problems:

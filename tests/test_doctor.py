@@ -323,6 +323,38 @@ class Machine(Base):
         self.assertEqual([p for p, _, _ in problems], [bad])
 
 
+    def test_bad_isolation_in_config_yaml_is_reported_like_the_config_skill_does(self):
+        home = self.tmp / "home"
+        (home / "library").mkdir(parents=True)
+        cfg = put(home / "config.yaml", "languages: {}\nisolation: teleport\n")
+        problems, _ = doctor.check_machine(SHIPPED, home / "library")
+        self.assertEqual(problems, [(cfg, 2, "unknown isolation `teleport`; use one of worktree, branch")])
+        put(cfg, "isolation: branch\nlanguages: {}\n")
+        self.assertEqual(doctor.check_machine(SHIPPED, home / "library")[0], [])
+
+    def test_one_definition_of_the_allowed_isolations(self):
+        sys.path.insert(0, str(ROOT / "skills" / "config" / "scripts"))
+        import machine
+        import resolve
+        self.assertIs(machine.ISOLATIONS, resolve.ISOLATIONS)
+        for f in ("doctor/scripts/doctor.py", "config/scripts/machine.py"):
+            self.assertNotIn("ISOLATIONS = (", (ROOT / "skills" / f).read_text(), f)
+
+    def test_empty_bedrock_home_falls_back_to_home_dot_bedrock_in_every_script(self):
+        import subprocess
+        cwd = self.tmp / "cwd"
+        put(cwd / "library/languages/go.md", "no front matter\n")  # what a cwd-relative path would find
+        home = self.tmp / "home"
+        home.mkdir()
+        env = {**os.environ, "BEDROCK_HOME": "", "HOME": str(home)}
+        for script, extra in (("config/scripts/resolve.py", ["--check"]), ("doctor/scripts/doctor.py", ["--scope", "machine"])):
+            with self.subTest(script=script):
+                r = subprocess.run([sys.executable, "-B", str(ROOT / "skills" / script), *extra],
+                                   cwd=cwd, env=env, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse((home / ".bedrock").exists())
+
+
 class Cli(Base):
     def run_cli(self, *args):
         import contextlib
