@@ -2,6 +2,7 @@
 name: retro
 description: "Retrospective on one spec across all its repos and sessions: ranks improvements to the agent's environment under the stock retro's categories plus Spec and decomposition, using the tracker's event history when it has one. Writes nothing unless asked. Use after a spec ships, or when the user asks for a retro of a spec."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Retro

@@ -2,6 +2,7 @@
 name: walkthrough
 description: "Explain a ticket or spec's committed changes across repos, with revision-pinned evidence and explicit uncertainty. Present Markdown in the conversation; use --export to choose a destination and optionally request offline HTML."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Walkthrough

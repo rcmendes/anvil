@@ -2,6 +2,7 @@
 name: standards-review
 description: "Review code against the project's standards files (language presets, custom files and, if the project chose them, design profiles), rank the findings, and file the ones the user approves as tickets. Reviews the current change by default; never edits code. Use when the user wants a standards or design review of their work, a folder, or the whole codebase."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Standards review

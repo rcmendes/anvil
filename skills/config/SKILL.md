@@ -2,6 +2,7 @@
 name: config
 description: "Set up and change anvil's machine config: the ~/.anvil folder (or ANVIL_HOME) with your machine defaults and your own Library. Run once on a new machine, and again to change a default."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Anvil config
