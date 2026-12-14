@@ -2,6 +2,7 @@
 name: ship
 description: "Open the draft PRs for a finished spec or ticket set across the workspace's repos: merge order from the tickets' blocking edges, developer-oriented bodies, sibling PRs linked. Use after the work is done and before review."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Ship
