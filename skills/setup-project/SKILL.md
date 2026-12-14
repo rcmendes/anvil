@@ -107,7 +107,7 @@ Only when F2 was accepted. Never part of the project repo: the file is the Board
 
 - `GLOSSARY-MAP.md` (monorepo or multi-repo): one line per context, with the path to its glossary and ADR folder. Pocock's skills (`domain-modeling` and the others) follow this file to find per-context glossaries and ADR folders, so its paths must match `layout.md` exactly. Tested: they do not reliably follow `domain.md` alone.
 - `.agents/workspace.yaml` (multi-repo): repo names, paths, and one line on each repo's role.
-- An `## Agent skills` block in `CLAUDE.md` if it exists, else `AGENTS.md`; ask before creating either. The block points at the files above, nothing more, including `docs/agents/work-tracking.md` when written.
+- An `## Agent skills` block whose only home is `AGENTS.md`; ask before creating it. When `CLAUDE.md` exists it holds exactly one pointer line to `AGENTS.md`, never a copy of the block. The block points at the files above, nothing more, including `docs/agents/work-tracking.md` when written.
 
 ### Isolation extras
 
@@ -116,6 +116,8 @@ Only when F2 was accepted. Never part of the project repo: the file is the Board
 ### Re-running on an older project
 
 If `layout.md` already exists, ask only what is missing or can be improved, then show the diff and change just those keys, leaving the rest of the file untouched.
+
+A project set up before this change may still hold the `## Agent skills` block in `CLAUDE.md`: move it verbatim into `AGENTS.md` (creating `AGENTS.md` if needed) and replace it in `CLAUDE.md` with the one-line pointer. The move is idempotent — a re-run on the new layout finds `AGENTS.md` already holding the block and `CLAUDE.md` already holding the pointer, and changes nothing.
 
 1. **Diagnose with `doctor`.** Do not compare anything yourself (ADR 0006): run `anvil:doctor --scope project --root <config root>`, where `<config root>` is the folder holding `docs/agents/`, and read its findings. It names stale `issue-tracker.md` and `work-tracking.md` copies by section, repos missing from the Orbit Board, a missing `.worktrees/` entry in `.gitignore`, and sources, presets or profiles that cannot be found. It writes nothing; the fixes below are yours.
 2. **Missing keys.** Ask `isolation`, `verify` per context, and each part of question G independently when its key is absent: the standards questions when `standards` is absent, the design question when `design` is absent, the guidelines question when `guidelines` is absent.
