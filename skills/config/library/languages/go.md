@@ -1,6 +1,6 @@
 ---
 name: go
-description: Go standards: shipped rules for Go code.
+description: "Go standards: shipped rules for Go code."
 applies-to: [go]
 extensions: [go]
 ---

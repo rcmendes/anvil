@@ -4,7 +4,7 @@ The one definition of what a standards file looks like, how a project points at 
 
 ## Front matter
 
-Every shipped file starts with front matter: `name` (the file name without `.md`), `description`, and a required `applies-to`: `any`, or a list of languages such as `[kotlin]`. A missing `applies-to` never means `any`. A language file in `languages/` adds `extensions` (without the dot); a design file in `design/` adds `kind` (`style` or `pattern`). Skills read only this to decide whether to load the rest.
+Every shipped file starts with front matter: `name` (the file name without `.md`), `description`, and a required `applies-to`: `any`, or a list of languages such as `[kotlin]`. A missing `applies-to` never means `any`. A language file in `languages/` adds `extensions` (without the dot); a design file in `design/` adds `kind` (`style` or `pattern`). An optional `retired` key lists retired rule ids (see Id below). Quote `description`: it usually contains a colon.
 
 ## Rule
 

@@ -24,7 +24,8 @@ class Catalog(unittest.TestCase):
             with self.subTest(file=f.name):
                 fm = {k.strip(): v.strip() for k, v in front(f).items()}
                 self.assertEqual(fm["name"], f.stem)
-                self.assertTrue(fm["description"])
+                # no YAML parser in the stdlib: a plain scalar with ": " is invalid YAML, so require quotes
+                self.assertRegex(fm["description"], r'^"[^"]+"$')
                 if f.parent.name == "design":
                     self.assertIn(fm["kind"], ("style", "pattern"))
                     self.assertEqual(fm["applies-to"], "any")

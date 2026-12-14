@@ -1,6 +1,6 @@
 ---
 name: hexagonal
-description: Ports and adapters rules: dependencies point inward and the domain runs without its adapters.
+description: "Ports and adapters rules: dependencies point inward and the domain runs without its adapters."
 kind: style
 applies-to: any
 ---

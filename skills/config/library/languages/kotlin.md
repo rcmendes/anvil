@@ -1,6 +1,6 @@
 ---
 name: kotlin
-description: Kotlin standards: shipped rules for Kotlin code.
+description: "Kotlin standards: shipped rules for Kotlin code."
 applies-to: [kotlin]
 extensions: [kt, kts]
 ---

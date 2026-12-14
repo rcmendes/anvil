@@ -1,6 +1,6 @@
 ---
 name: typescript
-description: TypeScript standards: shipped rules for TypeScript code.
+description: "TypeScript standards: shipped rules for TypeScript code."
 applies-to: [typescript]
 extensions: [ts, tsx]
 ---

@@ -1,6 +1,6 @@
 ---
 name: rust
-description: Rust standards: shipped rules for Rust code.
+description: "Rust standards: shipped rules for Rust code."
 applies-to: [rust]
 extensions: [rs]
 ---

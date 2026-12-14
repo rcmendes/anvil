@@ -1,6 +1,6 @@
 ---
 name: ddd
-description: Domain-driven design rules: rich domain model, typed outcomes, the domain as its own model.
+description: "Domain-driven design rules: rich domain model, typed outcomes, the domain as its own model."
 kind: pattern
 applies-to: any
 ---
