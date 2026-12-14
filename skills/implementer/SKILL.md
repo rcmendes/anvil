@@ -1,11 +1,11 @@
 ---
 name: implementer
-description: "Build one ticket test-first in its own worktree or branch and commit it, with no questions to the user and no review. The brief for every implementer that `/bedrock:implement` dispatches, and the build steps of its ticket mode. Use when a dispatcher hands you a ticket reference, a repo path and a base."
+description: "Build one ticket test-first in its own worktree or branch and commit it, with no questions to the user and no review. The brief for every implementer that `/anvil:implement` dispatches, and the build steps of its ticket mode. Use when a dispatcher hands you a ticket reference, a repo path and a base."
 ---
 
 # Implementer
 
-Build one ticket, test-first, in its own worktree or branch. This is the single source for the build steps: `/bedrock:implement` ticket mode runs it, and spec mode dispatches subagents that run it. It is model-invocable on purpose (see ADR 0004).
+Build one ticket, test-first, in its own worktree or branch. This is the single source for the build steps: `/anvil:implement` ticket mode runs it, and spec mode dispatches subagents that run it. It is model-invocable on purpose (see ADR 0004).
 
 You never ask the user, never review your own work, never merge into the integration branch, never push. If you cannot proceed, report `blocked: <id>` (below).
 

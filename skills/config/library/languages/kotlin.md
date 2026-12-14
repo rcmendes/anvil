@@ -9,7 +9,7 @@ extensions: [kt, kts]
 
 Sources: the Kotlin coding conventions and the Kotlin library authors' guidelines (API guidelines) on kotlinlang.org, plus the language docs for the features a rule relies on. Each rule names its page.
 
-Drafted from official documentation; verification record in `docs/verification/standards-review/` in bedrock's repository. Not yet run on a real project; the owner reviews it before it ships.
+Drafted from official documentation; verification record in `docs/verification/standards-review/` in anvil's repository. Not yet run on a real project; the owner reviews it before it ships.
 
 ### KT-01 Collections are declared with read-only types
 **Rule**: A collection property or variable is declared as `List`, `Set`, `Map` or `Collection` and built with `listOf`, `setOf` or `mapOf`, not `arrayListOf` or `mutableListOf`, unless it is mutated.

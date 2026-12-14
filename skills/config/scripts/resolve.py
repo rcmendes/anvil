@@ -17,8 +17,8 @@ HEADING = re.compile(r"^### (\S+)(?=[ \t]|$)", re.M)
 
 
 def root():
-    """The machine config folder: $BEDROCK_HOME (empty counts as unset), else ~/.bedrock. The one definition."""
-    return Path(os.environ.get("BEDROCK_HOME") or Path.home() / ".bedrock")
+    """The machine config folder: $ANVIL_HOME (empty counts as unset), else ~/.anvil. The one definition."""
+    return Path(os.environ.get("ANVIL_HOME") or Path.home() / ".anvil")
 
 
 class ResolveError(Exception):
@@ -181,7 +181,7 @@ def check(shipped, library):
 
 
 def check_machine(shipped, library):
-    """What `/bedrock:config` and `doctor` both validate: the Library, then `config.yaml` beside it.
+    """What `/anvil:config` and `doctor` both validate: the Library, then `config.yaml` beside it.
 
     A missing config.yaml is fine. Returns (problems, notes) like `check`.
     """
@@ -205,7 +205,7 @@ def main(argv=None):
     a.add_argument("--guideline", action="append", default=[])
     a.add_argument("--standards", action="append", default=[])
     a.add_argument("--shipped", default=str(Path(__file__).resolve().parent.parent / "library"))
-    a.add_argument("--library", help="default: $BEDROCK_HOME/library or ~/.bedrock/library")
+    a.add_argument("--library", help="default: $ANVIL_HOME/library or ~/.anvil/library")
     n = a.parse_args(argv)
     lib = Path(n.library) if n.library else root() / "library"
     if n.check:

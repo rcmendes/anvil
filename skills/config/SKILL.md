@@ -1,18 +1,18 @@
 ---
 name: config
-description: "Set up and change bedrock's machine config: the ~/.bedrock folder (or BEDROCK_HOME) with your machine defaults and your own Library. Run once on a new machine, and again to change a default."
+description: "Set up and change anvil's machine config: the ~/.anvil folder (or ANVIL_HOME) with your machine defaults and your own Library. Run once on a new machine, and again to change a default."
 disable-model-invocation: true
 ---
 
-# Bedrock config
+# Anvil config
 
-Create the machine config folder and keep its machine defaults. It configures the machine and never touches a project: `/bedrock:setup-project` configures a project and reads these defaults as its recommended answers. The decisions are in ADR 0005.
+Create the machine config folder and keep its machine defaults. It configures the machine and never touches a project: `/anvil:setup-project` configures a project and reads these defaults as its recommended answers. The decisions are in ADR 0005.
 
 User-only, because it writes to the user's home. The helper does the writing, so every run behaves the same: `scripts/machine.py`, relative to this installed SKILL.md (`skills/config/scripts/machine.py` of this plugin), not your cwd. Resolve its absolute path once as `<helper>`.
 
 ## Steps
 
-1. State the root: `$BEDROCK_HOME` when it is set, else `~/.bedrock`. Say which, so the user knows where files will go.
+1. State the root: `$ANVIL_HOME` when it is set, else `~/.anvil`. Say which, so the user knows where files will go.
 2. Ask the machine defaults, one question each, leading with the recommended answer. Skip a question the user already answered, and ask nothing on a re-run unless the user wants a change:
    - **Isolation**: `worktree` (recommended) or `branch`. Working on the current branch is a one-run override, not a default.
    - **Per language**: for each language the user names, the design profiles (`ddd`, `hexagonal`, or the user's own) and the guidelines they usually pick. Only names that exist or that the user means to add.
@@ -34,4 +34,4 @@ User-only, because it writes to the user's home. The helper does the writing, so
 - Never overwrite or remove an existing entry. A second run on a finished folder changes nothing. A `config.yaml` with hand edits is left alone: say so, and tell the user to edit it by hand.
 - Never write outside the root. Never read or write a project file, `CLAUDE.md` included, except a source the user named (read) and the duplicate removal the user confirmed from its diff (step 6).
 - An `isolation` value other than `worktree` or `branch` is refused and nothing is written.
-- Tests that touch the machine config set `BEDROCK_HOME` and `HOME` to temporary folders; the eval sets only `BEDROCK_HOME`, and its grader fails if the real `~/.bedrock` changed. Never run them, or anything that writes, against the user's real folder without telling them first.
+- Tests that touch the machine config set `ANVIL_HOME` and `HOME` to temporary folders; the eval sets only `ANVIL_HOME`, and its grader fails if the real `~/.anvil` changed. Never run them, or anything that writes, against the user's real folder without telling them first.

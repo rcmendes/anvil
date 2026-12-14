@@ -50,7 +50,7 @@ class SkillStructure(unittest.TestCase):
     def test_plugin_manifest(self):
         import json
         plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())
-        self.assertEqual(plugin["name"], "bedrock")
+        self.assertEqual(plugin["name"], "anvil")
         self.assertRegex(plugin["version"], r"^\d+\.\d+\.\d+$")
 
 

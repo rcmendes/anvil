@@ -18,4 +18,4 @@ Run it over the stories and, for `decompose`, over each ticket body. It never bl
 3. Report:
    - **Undefined**: a marked term with no glossary entry. Quote the term. In a ticket body, this includes a term the ticket introduces that no story names.
    - **Alias or misuse**: a known alias (an `_Avoid_` entry) used instead of the canonical term, or a term used against its definition. Quote the sentence.
-4. Close with a suggestion to run `/bedrock:grill` or `domain-modeling` for gaps.
+4. Close with a suggestion to run `/anvil:grill` or `domain-modeling` for gaps.

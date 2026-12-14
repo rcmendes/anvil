@@ -2,7 +2,7 @@
 """Write one drafted Library entry (ADR 0005). Without --yes it only shows the draft.
 
 The draft is a Markdown file with front matter. The entry lands in
-$BEDROCK_HOME/library/<folder>/<name>.md, is validated with resolve.check, and is
+$ANVIL_HOME/library/<folder>/<name>.md, is validated with resolve.check, and is
 removed again if it fails. An existing entry is never overwritten. Standard library only.
 """
 import argparse

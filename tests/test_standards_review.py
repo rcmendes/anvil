@@ -94,7 +94,7 @@ class Resolved(unittest.TestCase):
     def run_(self, *args, library=True):
         self.n = getattr(self, "n", 0) + 1
         out = self.tmp / f"out{self.n}.md"
-        env = {**os.environ, "BEDROCK_HOME": str(self.home)}
+        env = {**os.environ, "ANVIL_HOME": str(self.home)}
         r = subprocess.run([sys.executable, str(RESOLVE), "--out", str(out), *args],
                            env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -138,7 +138,7 @@ class Resolved(unittest.TestCase):
         std = proj / "mine.md"
         std.write_text("---\nname: mine\napplies-to: [kotlin]\n---\n\n# T\n\n"
                        "### ME-01 T\n**Rule**: R.\n**Why**: W.\n**Severity**: judgement\n")
-        env = {**os.environ, "BEDROCK_HOME": str(self.home)}
+        env = {**os.environ, "ANVIL_HOME": str(self.home)}
 
         def call(path, flag):
             out = self.tmp / "o.md"

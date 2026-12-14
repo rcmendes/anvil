@@ -1,4 +1,4 @@
-# Bedrock
+# Anvil
 
 A setup layer over Matt Pocock's engineering skills that adds multi-repo workspaces, more issue trackers, and specs broken into one-repo tickets.
 
@@ -55,7 +55,7 @@ _Avoid_: test command, CI command
 ### Standards review
 
 **Standards file**:
-A document of rules for one programming language or one design profile. Bedrock ships some as presets; a project may supply its own.
+A document of rules for one programming language or one design profile. Anvil ships some as presets; a project may supply its own.
 _Avoid_: style guide, lint config
 
 **Rule**:
@@ -63,7 +63,7 @@ One entry in a standards file: a stable id, the rule in one sentence, why it exi
 _Avoid_: check, guideline
 
 **Preset**:
-A standards file for a language or a design profile that any project on the machine can use, either shipped and maintained by bedrock or added by the user to their **Library**. A project's own custom file is not a preset.
+A standards file for a language or a design profile that any project on the machine can use, either shipped and maintained by anvil or added by the user to their **Library**. A project's own custom file is not a preset.
 _Avoid_: default rules, built-in
 
 **Library**:
@@ -71,7 +71,7 @@ The user's own presets and guidelines, kept on their machine outside any project
 _Avoid_: global config, preset folder, user settings
 
 **Machine config**:
-Everything bedrock keeps on the user's machine outside any project: the machine defaults and the Library. It is optional, and nothing requires it.
+Everything anvil keeps on the user's machine outside any project: the machine defaults and the Library. It is optional, and nothing requires it.
 _Avoid_: global config, user settings
 
 **Machine default**:

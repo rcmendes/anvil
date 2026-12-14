@@ -34,7 +34,7 @@ class Handoffs(unittest.TestCase):
     def test_slash_and_skill_references_resolve(self):
         names = {p.name for p in S.iterdir() if (p / "SKILL.md").exists()}
         for owner, text in FLOW.items():
-            for ref in set(re.findall(r"bedrock:([a-z-]+)", text)):
+            for ref in set(re.findall(r"anvil:([a-z-]+)", text)):
                 with self.subTest(owner=owner, ref=ref):
                     self.assertIn(ref, names)
 
@@ -50,8 +50,8 @@ class Handoffs(unittest.TestCase):
         self.assertIn("`### US-NN`", decompose)
 
     def test_next_step_chain(self):
-        self.assertIn("/bedrock:decompose", specify)
-        self.assertIn("/bedrock:implement", specify)
+        self.assertIn("/anvil:decompose", specify)
+        self.assertIn("/anvil:implement", specify)
         self.assertIn("implementer", implement)
 
     def test_invocability_matches_adr_0004(self):
@@ -92,7 +92,7 @@ class Specify(unittest.TestCase):
     def test_requires_setup_files(self):
         for f in ("layout.md", "domain.md", "issue-tracker.md"):
             self.assertIn(f"docs/agents/{f}", specify)
-        self.assertIn("/bedrock:setup-project", specify)
+        self.assertIn("/anvil:setup-project", specify)
 
     def test_stories_have_no_status_and_no_child_issues(self):
         self.assertIn("No status", specify)
@@ -364,7 +364,7 @@ class KeyRules(unittest.TestCase):
         self.assertIn("rewrite only the generated table, never the whole file", decompose)
 
     def test_decompose_stops_without_setup_or_story_format(self):
-        self.assertIn("If one is missing, tell the user to run `/bedrock:setup-project` and stop", decompose)
+        self.assertIn("If one is missing, tell the user to run `/anvil:setup-project` and stop", decompose)
         self.assertIn("If it cannot be read, say so and stop", decompose)
         self.assertIn("Do not claim there are no stories until you have read that section", decompose)
 
@@ -398,7 +398,7 @@ class KeyRules(unittest.TestCase):
     def test_implement_loop_and_summary(self):
         self.assertIn("Stop when nothing is runnable", implement)
         self.assertIn("waiting on you", implement)
-        self.assertIn("link them as `/bedrock:ship` does", implement)
+        self.assertIn("link them as `/anvil:ship` does", implement)
         self.assertIn("`git branch -d` refuses them", implement)
         self.assertIn("tickets waiting on the user, tickets not done and why, and any unmet acceptance criteria", implement)
 
@@ -491,10 +491,10 @@ class SetupProjectRename(unittest.TestCase):
         self.assertTrue((S / "setup-project/SKILL.md").exists())
         self.assertFalse((S / "setup").exists())
         self.assertIn("name: setup-project\n", read("skills/setup-project/SKILL.md"))
-        old = re.compile(r"bedrock:setup(?!-project)|skills/setup/")
+        old = re.compile(r"anvil:setup(?!-project)|skills/setup/")
         for p in ROOT.rglob("*"):
             rel = p.relative_to(ROOT).as_posix()
-            if (not p.is_file() or rel.startswith((".git/", ".worktrees/", "docs/verification/"))
+            if (not p.is_file() or rel.startswith((".git/", ".worktrees/", "issues/", "docs/verification/"))
                     or re.match(r"docs/adr/000[1-5]", rel) or rel == "tests/test_flow_contracts.py" or p.suffix in (".pyc", ".png")):
                 continue
             with self.subTest(file=rel):

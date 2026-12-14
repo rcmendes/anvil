@@ -1,14 +1,14 @@
 {
-  "name": "bedrock",
+  "name": "anvil",
   "metadata": {
-    "description": "Bedrock: a sturdier setup layer for Matt Pocock's engineering skills"
+    "description": "Anvil: a sturdier setup layer for Matt Pocock's engineering skills"
   },
   "owner": {
     "name": "Rodrigo Mendes"
   },
   "plugins": [
     {
-      "name": "bedrock",
+      "name": "anvil",
       "source": "./",
       "description": "A sturdier setup layer for Matt Pocock's engineering skills: more trackers, multi-repo awareness, configurable doc layout, richer specs and tickets"
     }

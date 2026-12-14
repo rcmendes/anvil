@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run bedrock skills for real (headless `claude -p`) on a fixture workspace and grade what they produce.
+"""Run anvil skills for real (headless `claude -p`) on a fixture workspace and grade what they produce.
 
 Usage: python3 evals/run.py [specify|decompose|implementer|config ...] [--budget USD] [--keep]
 Costs model calls; not part of the unit-test suite.
@@ -24,13 +24,13 @@ NO_USER = ("There is no user to ask: where the skill says to ask or quiz the use
            "everything as presented, and finish the whole task in this one turn.")
 
 PROMPTS = {
-    "specify": lambda: f"/bedrock:specify\n\n{fixture.SPEC_PROMPT_CONVERSATION}\n{NO_USER}",
-    "decompose": lambda: f"/bedrock:decompose statement-export\n\nThe quiz answers are: granularity right, "
+    "specify": lambda: f"/anvil:specify\n\n{fixture.SPEC_PROMPT_CONVERSATION}\n{NO_USER}",
+    "decompose": lambda: f"/anvil:decompose statement-export\n\nThe quiz answers are: granularity right, "
                          f"dependencies right, nothing to merge or split. {NO_USER}",
-    "implementer": lambda: ("/bedrock:implementer\n\nBrief: ticket 01-statement-csv-endpoint (local tracker, feature "
+    "implementer": lambda: ("/anvil:implementer\n\nBrief: ticket 01-statement-csv-endpoint (local tracker, feature "
                             "statement-export); repo path ./api; config root . (the workspace folder); base ref main; isolation worktree; verify "
                             f"`{fixture.VERIFY}`. No work tracking. {NO_USER}"),
-    "config": lambda: ("/bedrock:config\n\nFirst run on this machine. Answers: isolation branch; for kotlin, "
+    "config": lambda: ("/anvil:config\n\nFirst run on this machine. Answers: isolation branch; for kotlin, "
                        f"design profiles hexagonal and ddd, guideline kotlin-backend. {NO_USER}"),
 }
 
@@ -47,12 +47,12 @@ def claude(prompt, cwd, budget, env=None):
 
 
 def run_case(name, budget, keep):
-    d = Path(tempfile.mkdtemp(prefix=f"bedrock-eval-{name}-"))
+    d = Path(tempfile.mkdtemp(prefix=f"anvil-eval-{name}-"))
     machine = d / "machine-config"  # the config eval never sees the real machine config
     if name != "config":
         fixture.build(d, spec=name in ("decompose",), ticket=name == "implementer")
     home_before = graders.home_state()
-    out = claude(PROMPTS[name](), d, budget, {"BEDROCK_HOME": str(machine)})
+    out = claude(PROMPTS[name](), d, budget, {"ANVIL_HOME": str(machine)})
     report = out.get("result", "")
     feat = d / ".scratch/statement-export"
     if name == "specify":

@@ -1,27 +1,27 @@
 # Orbit review policy rules
 
-Offered by `/bedrock:setup-project` question F2, only after work tracking was accepted on Orbit. Four `[[policy.rules]]` entries for the Board's `config.toml`, which make the Board itself refuse a broken review loop. Orbit applies them to every surface, so a self-review or an approval without evidence fails with `POLICY_VIOLATION`.
+Offered by `/anvil:setup-project` question F2, only after work tracking was accepted on Orbit. Four `[[policy.rules]]` entries for the Board's `config.toml`, which make the Board itself refuse a broken review loop. Orbit applies them to every surface, so a self-review or an approval without evidence fails with `POLICY_VIOLATION`.
 
 Requires: `orbit capabilities --json` returns `ok`, lists `policy` in `data.capabilities`, and lists `submit`, `approve` and `request_changes` under `data.workflow.transitions` (a `minimal` workflow has none of them).
 
 ```toml
 [[policy.rules]]
-name = "bedrock-no-self-approve"
+name = "anvil-no-self-approve"
 transition = "approve"
 distinct_from = ["author"]
 
 [[policy.rules]]
-name = "bedrock-no-self-changes"
+name = "anvil-no-self-changes"
 transition = "request_changes"
 distinct_from = ["author"]
 
 [[policy.rules]]
-name = "bedrock-approve-evidence"
+name = "anvil-approve-evidence"
 transition = "approve"
 require_properties = ["evidence"]
 
 [[policy.rules]]
-name = "bedrock-review-attempts"
+name = "anvil-review-attempts"
 transition = "request_changes"
 max_attempts = <cap>
 ```

@@ -18,8 +18,8 @@ class Entry(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, self.tmp)
         self.home = self.tmp / "home"
-        old = {k: os.environ.get(k) for k in ("BEDROCK_HOME", "HOME")}
-        os.environ["BEDROCK_HOME"] = str(self.home)
+        old = {k: os.environ.get(k) for k in ("ANVIL_HOME", "HOME")}
+        os.environ["ANVIL_HOME"] = str(self.home)
         os.environ["HOME"] = str(self.tmp)
         self.addCleanup(lambda: [os.environ.__setitem__(k, v) if v else os.environ.pop(k, None) for k, v in old.items()])
 

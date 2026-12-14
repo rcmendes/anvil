@@ -51,10 +51,10 @@ class Guide(unittest.TestCase):
         self.assertEqual(heads, SECTIONS)
 
     def test_commands_use_the_current_names(self):
-        self.assertIn("/bedrock:setup-project", self.text)
-        self.assertIn("/bedrock:config", self.text)
+        self.assertIn("/anvil:setup-project", self.text)
+        self.assertIn("/anvil:config", self.text)
         # built in two pieces so this file itself does not trip the old-skill-name scan in test_flow_contracts
-        self.assertNotRegex(self.text, "/bedrock:" + "setup" + r"\b(?!-)")
+        self.assertNotRegex(self.text, "/anvil:" + "setup" + r"\b(?!-)")
 
     def test_readme_and_generated_readme_point_to_the_guide(self):
         self.assertIn("docs/config.md", (ROOT / "README.md").read_text())

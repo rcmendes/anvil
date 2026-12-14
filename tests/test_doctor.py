@@ -1,7 +1,7 @@
 """`doctor` diagnoses the project and the machine config and writes nothing.
 
 Every test builds its project and its Library in a temp folder and passes the Library path
-explicitly: nothing here reads or writes the real machine config (`~/.bedrock`, `BEDROCK_HOME`).
+explicitly: nothing here reads or writes the real machine config (`~/.anvil`, `ANVIL_HOME`).
 """
 import os
 import shutil
@@ -118,7 +118,7 @@ class Layout(Base):
     def test_missing_layout_stops_with_a_pointer(self):
         problems, _ = doctor.check_project(self.proj, SHIPPED, self.lib)
         self.assertEqual([(p.relative_to(self.proj).as_posix(), m) for p, _, m in problems],
-                         [("docs/agents/layout.md", "missing; run /bedrock:setup-project")])
+                         [("docs/agents/layout.md", "missing; run /anvil:setup-project")])
 
     def test_unknown_topology(self):
         self.single(SINGLE.replace("topology: single", "topology: mono"))
@@ -340,19 +340,19 @@ class Machine(Base):
         for f in ("doctor/scripts/doctor.py", "config/scripts/machine.py"):
             self.assertNotIn("ISOLATIONS = (", (ROOT / "skills" / f).read_text(), f)
 
-    def test_empty_bedrock_home_falls_back_to_home_dot_bedrock_in_every_script(self):
+    def test_empty_anvil_home_falls_back_to_home_dot_anvil_in_every_script(self):
         import subprocess
         cwd = self.tmp / "cwd"
         put(cwd / "library/languages/go.md", "no front matter\n")  # what a cwd-relative path would find
         home = self.tmp / "home"
         home.mkdir()
-        env = {**os.environ, "BEDROCK_HOME": "", "HOME": str(home)}
+        env = {**os.environ, "ANVIL_HOME": "", "HOME": str(home)}
         for script, extra in (("config/scripts/resolve.py", ["--check"]), ("doctor/scripts/doctor.py", ["--scope", "machine"])):
             with self.subTest(script=script):
                 r = subprocess.run([sys.executable, "-B", str(ROOT / "skills" / script), *extra],
                                    cwd=cwd, env=env, capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertFalse((home / ".bedrock").exists())
+        self.assertFalse((home / ".anvil").exists())
 
 
 class Cli(Base):
@@ -388,13 +388,13 @@ class Cli(Base):
             self.run_cli("--scope", scope)
         self.assertEqual((snapshot(self.proj), snapshot(self.lib), snapshot(SHIPPED)), before)
 
-    def test_the_default_library_follows_bedrock_home(self):
+    def test_the_default_library_follows_anvil_home(self):
         self.multi()
         home = self.tmp / "home"
         put(home / "library/languages/go.md", "no front matter\n")
-        old = os.environ.get("BEDROCK_HOME")
-        os.environ["BEDROCK_HOME"] = str(home)
-        self.addCleanup(lambda: os.environ.pop("BEDROCK_HOME") if old is None else os.environ.update(BEDROCK_HOME=old))
+        old = os.environ.get("ANVIL_HOME")
+        os.environ["ANVIL_HOME"] = str(home)
+        self.addCleanup(lambda: os.environ.pop("ANVIL_HOME") if old is None else os.environ.update(ANVIL_HOME=old))
         import contextlib
         import io
         out = io.StringIO()
@@ -429,13 +429,13 @@ class Contract(unittest.TestCase):
 
     def test_boot_delegates_its_project_checks(self):
         text = (SKILLS / "boot" / "SKILL.md").read_text()
-        self.assertIn("bedrock:doctor", text)
+        self.assertIn("anvil:doctor", text)
         self.assertIn("--scope project", text)
         self.assertNotIn("disable-model-invocation", head("boot"))
 
     def test_boot_holds_no_validation_of_its_own(self):
         text = (SKILLS / "boot" / "SKILL.md").read_text()
-        for rule in ("differs from `layout.md`", "contradicts what is required", "no file under the bedrock skills directory",
+        for rule in ("differs from `layout.md`", "contradicts what is required", "no file under the anvil skills directory",
                      "has no shipped preset", "needs both", "needs `GLOSSARY-MAP.md`"):
             self.assertNotIn(rule, text)
         self.assertNotIn("format.md", text)

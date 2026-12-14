@@ -1,6 +1,6 @@
 # Standards format
 
-The one definition of what a standards file looks like, how a project points at them in `layout.md`, and how rejected findings are remembered. `standards-review`, `setup-project` and `boot` point here and do not restate it. It lives in the `config` skill's catalog, next to the shipped files. The decisions behind this are in bedrock's ADRs 0003 and 0005.
+The one definition of what a standards file looks like, how a project points at them in `layout.md`, and how rejected findings are remembered. `standards-review`, `setup-project` and `boot` point here and do not restate it. It lives in the `config` skill's catalog, next to the shipped files. The decisions behind this are in anvil's ADRs 0003 and 0005.
 
 ## Front matter
 

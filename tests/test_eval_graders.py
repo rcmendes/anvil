@@ -137,7 +137,7 @@ class ConfigGrader(unittest.TestCase):
         self.addCleanup(__import__("shutil").rmtree, tmp)
         machine = tmp / "machine"
         script = str(ROOT / "skills/config/scripts/machine.py")
-        env = {**os.environ, "HOME": str(tmp / "home"), "BEDROCK_HOME": str(machine)}
+        env = {**os.environ, "HOME": str(tmp / "home"), "ANVIL_HOME": str(machine)}
         for a in (["--isolation", "branch"], ["--language", "kotlin", "--design", "hexagonal,ddd", "--guideline", "kotlin-backend"]):
             subprocess.run(["python3", "-B", script, *a], env=env, check=True, capture_output=True)
         return machine
@@ -152,7 +152,7 @@ class ConfigGrader(unittest.TestCase):
         (machine / "README.md").unlink()
         self.assertIn("README.md missing", graders.grade_config(machine, report, None))
 
-    def test_real_home_bedrock_touched_during_the_eval_fails(self):
+    def test_real_home_anvil_touched_during_the_eval_fails(self):
         machine = self.run_first()
         home = machine.parent / "home"  # a temporary HOME, never the real one
         home.mkdir()
@@ -161,12 +161,12 @@ class ConfigGrader(unittest.TestCase):
         self.addCleanup(lambda: os.environ.__setitem__("HOME", old) if old else os.environ.pop("HOME", None))
         before = graders.home_state()
         self.assertEqual(graders.grade_config(machine, "validation: ok", before), [])
-        (home / ".bedrock").mkdir()
-        (home / ".bedrock" / "config.yaml").write_text("isolation: worktree\n")
-        self.assertIn("the real ~/.bedrock changed during the eval", graders.grade_config(machine, "validation: ok", before))
+        (home / ".anvil").mkdir()
+        (home / ".anvil" / "config.yaml").write_text("isolation: worktree\n")
+        self.assertIn("the real ~/.anvil changed during the eval", graders.grade_config(machine, "validation: ok", before))
         mid = graders.home_state()
-        (home / ".bedrock" / "config.yaml").write_text("isolation: branch\n")
-        self.assertIn("the real ~/.bedrock changed during the eval", graders.grade_config(machine, "validation: ok", mid))
+        (home / ".anvil" / "config.yaml").write_text("isolation: branch\n")
+        self.assertIn("the real ~/.anvil changed during the eval", graders.grade_config(machine, "validation: ok", mid))
 
 
 if __name__ == "__main__":

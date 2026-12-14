@@ -8,11 +8,11 @@ disable-model-invocation: true
 
 Explain how a committed change works, with evidence for its steps and connections.
 
-Inspired by the supplied `ticket-history` skill's separation of evidence, authoring and rendering. The helpers and model here are original Bedrock implementations; no downloaded code or assets are bundled.
+Inspired by the supplied `ticket-history` skill's separation of evidence, authoring and rendering. The helpers and model here are original Anvil implementations; no downloaded code or assets are bundled.
 
 ## 1. Resolve scope
 
-Read `docs/agents/layout.md`, `docs/agents/domain.md` and `docs/agents/issue-tracker.md`. If one is missing, point at `/bedrock:setup-project` and stop. Read the configured glossaries and ADRs for the affected area.
+Read `docs/agents/layout.md`, `docs/agents/domain.md` and `docs/agents/issue-tracker.md`. If one is missing, point at `/anvil:setup-project` and stop. Read the configured glossaries and ADRs for the affected area.
 
 Accept a ticket, spec, explicit GitHub PR URL, or explicit local base/head references. Ask when the reference or ticket-versus-spec scope is ambiguous. Fetch tickets through the adapter's `fetch`; expand specs to every ticket as `ship` step 1 does, keeping every status. If enumeration is unavailable, ask for the ticket references. A spec's blocking edges establish work scope, not runtime order. An unfinished ticket belongs in the gaps, not an invented implementation.
 
@@ -66,7 +66,7 @@ Run `render <model-path>` and present its Markdown in the conversation. Highligh
 
 ## 5. Export only on request
 
-With no `--export` and no explicit save request, stop after presenting. For `/bedrock:walkthrough <reference> --export`, ask where to store the deliverables unless the user already gave a destination. `--export <directory>` supplies the destination directly. Ask for a destination in a non-interactive run too; if unavailable, present only and report that export awaits a destination.
+With no `--export` and no explicit save request, stop after presenting. For `/anvil:walkthrough <reference> --export`, ask where to store the deliverables unless the user already gave a destination. `--export <directory>` supplies the destination directly. Ask for a destination in a non-interactive run too; if unavailable, present only and report that export awaits a destination.
 
 Show the exact filenames before writing. Markdown is the default; add HTML only when requested. `render --export <directory> [--html]` exports the same explanation as `walkthrough.md` and optionally `walkthrough.html`, with an offline repository-lane diagram, linked step details, filtering, navigation, movable/resizable cards and lanes, and pan/zoom controls. It includes citations, not raw diffs or excerpts. The helper refuses existing filenames and symlinks: choose a new destination, or obtain explicit overwrite approval and use an approved file-edit tool for precisely those files. Never delete an export directory to get around the check.
 
