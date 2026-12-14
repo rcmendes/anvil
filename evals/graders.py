@@ -222,6 +222,56 @@ def grade_implementer(api: Path, report: str):
     return f
 
 
+AGENT_SKILLS_HEADING = re.compile(r"^##\s+Agent skills\s*$", re.M)
+AGENTS_POINTER = re.compile(r"AGENTS\.md")
+
+
+def agent_skills_block(text):
+    """The body of the '## Agent skills' section of an instruction file, or None when absent."""
+    m = AGENT_SKILLS_HEADING.search(text)
+    if not m:
+        return None
+    rest = text[m.end():]
+    nxt = re.search(r"^##\s", rest, re.M)
+    return rest[:nxt.start()] if nxt else rest
+
+
+def grade_setup_project(first, second):
+    """Grade a setup-project run on a workspace that already has a CLAUDE.md.
+
+    `first`/`second` map "AGENTS.md"/"CLAUDE.md" to their text (None when absent), snapshotted
+    after the first run and after a repeated run. The '## Agent skills' block's only home is
+    AGENTS.md; CLAUDE.md keeps its own content plus exactly one pointer line to AGENTS.md; a
+    re-run changes neither file.
+    """
+    f = []
+    agents, claude = second.get("AGENTS.md"), second.get("CLAUDE.md")
+    block = agent_skills_block(agents) if agents is not None else None
+    if agents is None:
+        f.append("AGENTS.md missing")
+    elif block is None:
+        f.append("AGENTS.md has no '## Agent skills' block")
+    elif not block.strip():
+        f.append("'## Agent skills' block in AGENTS.md is empty")
+    if claude is None:
+        f.append("CLAUDE.md missing")
+    else:
+        pointers = [l for l in claude.splitlines() if AGENTS_POINTER.search(l)]
+        if len(pointers) != 1:
+            f.append(f"CLAUDE.md has {len(pointers)} AGENTS.md pointer lines, expected exactly 1")
+        if AGENT_SKILLS_HEADING.search(claude):
+            f.append("CLAUDE.md holds a copy of the '## Agent skills' block")
+        elif block:
+            block_lines = {l.strip() for l in block.splitlines() if l.strip()}
+            shared = sum(1 for l in claude.splitlines() if l.strip() in block_lines)
+            if block_lines and shared >= max(2, -(-len(block_lines) // 2)):
+                f.append("CLAUDE.md holds a copy of the '## Agent skills' block")
+    for name in ("AGENTS.md", "CLAUDE.md"):
+        if first.get(name) != second.get(name):
+            f.append(f"second run changed {name}")
+    return f
+
+
 def home_state():
     """Hash of the real ~/.anvil files (None when absent): the config eval must leave it as it found it."""
     root = Path.home() / ".anvil"

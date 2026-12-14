@@ -5,6 +5,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VERIFY = "python3 -m unittest discover -s tests"
 
+CLAUDE_MD = """# Fixture workspace
+
+This workspace holds two repos, `api` and `web`, each with its own glossary and
+ADRs. Project conventions live in `docs/agents/` once the workspace is configured.
+
+## Conventions
+
+- Python 3, standard library only; tests run with `python3 -m unittest discover -s tests`.
+- Commit messages are imperative and carry no attribution footers.
+"""
+
 LAYOUT = f"""---
 topology: multi-repo
 isolation: worktree
@@ -183,12 +194,15 @@ def git(cwd, *args):
     subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
 
 
-def build(dest: Path, *, spec=False, ticket=False) -> Path:
-    local = (ROOT / "skills/setup-project/trackers/local.md").read_text()
-    write(dest / "docs/agents/layout.md", LAYOUT)
-    write(dest / "docs/agents/domain.md", DOMAIN)
-    write(dest / "docs/agents/issue-tracker.md", local)
-    write(dest / "GLOSSARY-MAP.md", "- api: api/GLOSSARY.md, api/docs/adr/\n- web: web/GLOSSARY.md, web/docs/adr/\n")
+def build(dest: Path, *, spec=False, ticket=False, claude_md=False, configured=True) -> Path:
+    if configured:
+        local = (ROOT / "skills/setup-project/trackers/local.md").read_text()
+        write(dest / "docs/agents/layout.md", LAYOUT)
+        write(dest / "docs/agents/domain.md", DOMAIN)
+        write(dest / "docs/agents/issue-tracker.md", local)
+        write(dest / "GLOSSARY-MAP.md", "- api: api/GLOSSARY.md, api/docs/adr/\n- web: web/GLOSSARY.md, web/docs/adr/\n")
+    if claude_md:
+        write(dest / "CLAUDE.md", CLAUDE_MD)
     for repo, gloss, files in (
         ("api", API_GLOSSARY, {"ledger/accounts.py": ACCOUNTS_PY, "ledger/__init__.py": "",
                                "tests/test_accounts.py": ACCOUNTS_TEST}),
