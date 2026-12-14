@@ -2,6 +2,7 @@
 name: specify
 description: "Turn the current conversation into one spec with its user stories inline, check it against the glossary and the tracker's size limit, and publish it to the project's issue tracker. No interview, only synthesis."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Specify

@@ -30,6 +30,29 @@ class SkillStructure(unittest.TestCase):
     def test_skills_found(self):
         self.assertGreaterEqual(len(SKILLS), 10)
 
+    def test_user_only_flags_match_across_harnesses(self):
+        # ADR 0007: a user-only skill carries every harness's user-only flag at once —
+        # Claude's disable-model-invocation, Devin's triggers: [user], and a Codex
+        # agents/openai.yaml sidecar that turns implicit invocation off.
+        for s in SKILLS:
+            fm = frontmatter(s)
+            user_only = fm.get("disable-model-invocation") == "true"
+            sidecar = s / "agents" / "openai.yaml"
+            triggers = fm.get("triggers", "")
+            with self.subTest(skill=s.name):
+                if user_only:
+                    self.assertIn("user", triggers)
+                    self.assertNotIn("model", triggers)
+                    self.assertTrue(sidecar.exists(), f"{s.name}: missing agents/openai.yaml")
+                    self.assertIn("allow_implicit_invocation: false",
+                                  sidecar.read_text())
+                else:
+                    self.assertNotIn("disable-model-invocation", fm,
+                                     f"{s.name}: model-invocable skill has Claude's flag")
+                    self.assertNotIn("triggers", fm, f"{s.name}: model-invocable skill has triggers")
+                    self.assertFalse(sidecar.exists(),
+                                     f"{s.name}: model-invocable skill has agents/openai.yaml")
+
     def test_frontmatter(self):
         for s in SKILLS:
             with self.subTest(skill=s.name):

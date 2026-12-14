@@ -2,6 +2,7 @@
 name: decompose
 description: "Break a spec and its user stories into tracer-bullet tickets, one repo per ticket, each declaring typed blocking edges, and publish them to the project's issue tracker."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Decompose

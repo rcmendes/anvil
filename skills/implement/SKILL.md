@@ -2,6 +2,7 @@
 name: implement
 description: "Implement one ticket, or a piece of work from the conversation, in an isolated worktree or branch: test-first, verified, committed, then reviewed. Or implement a whole spec across its tickets and repos. Use when the user gives a ticket or spec reference or describes work to build."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Implement
