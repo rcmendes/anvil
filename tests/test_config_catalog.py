@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 S = ROOT / "skills"
 LIB = S / "config" / "library"
-READERS = ("standards-review", "setup-project", "boot")
+READERS = ("standards-review", "setup-project", "doctor")
 CROSS = re.compile(r"`(\.\./config/library/[\w./<>-]+)`")
 
 
