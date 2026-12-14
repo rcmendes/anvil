@@ -60,6 +60,13 @@ class Handoffs(unittest.TestCase):
         self.assertNotIn("disable-model-invocation", implementer.split("\n---\n")[0])
         self.assertIn("never this skill, which is user-only", implement)
 
+    def test_skills_invoked_by_skills_are_model_invocable_and_documented(self):
+        # boot invokes doctor with the Skill tool, so doctor must stay model-invocable and be named.
+        self.assertNotIn("disable-model-invocation", read("skills/doctor/SKILL.md").split("\n---\n")[0])
+        self.assertIn("`doctor` (called by `boot`)", read("CODING_STANDARDS.md"))
+        self.assertIn("`doctor`, called by `boot`", read("CONTRIBUTING.md"))
+        self.assertIn("`--root`", read("skills/boot/SKILL.md"))
+
 
 class Specify(unittest.TestCase):
     def test_template_sections_in_order(self):

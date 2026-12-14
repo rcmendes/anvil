@@ -1,26 +1,18 @@
 ---
 name: boot
-description: "Load the workspace map at session start: every repo's glossary and ADR folder, and any mismatch between layout.md, workspace.yaml and GLOSSARY-MAP.md. Use before working across repos, or when the user says boot, orient or load the workspace."
+description: "Load the workspace map at session start: every repo's glossary and ADR folder, and any mismatch between layout.md, workspace.yaml and GLOSSARY-MAP.md (found by doctor). Use before working across repos, or when the user says boot, orient or load the workspace."
 ---
 
 # Boot
 
-Read the three config files once, report what the workspace looks like, and flag where they disagree. Read-only: it changes no file.
+Read `layout.md` once, report what the workspace looks like, and list the mismatches `/bedrock:doctor` finds. Read-only: it changes no file.
 
 ## Steps
 
 1. Read `docs/agents/layout.md` (front matter: `topology`, `glossary`, `adr`, `contexts`). If it is missing, say so and point at `/bedrock:setup-project`; stop.
-2. Read `.agents/workspace.yaml` and `GLOSSARY-MAP.md` when they exist. `single` needs neither; `monorepo` needs `GLOSSARY-MAP.md`; `multi-repo` needs both.
-3. Build one table from `layout.md`, one row per context (single: one row, the root). Resolve each `path` against the folder holding `docs/agents/`, then check on disk:
-   - glossary file: `<path>/<glossary>` exists?
-   - ADR folder: `<path>/<adr>` exists?
-   - repo path exists (multi-repo: and has `.git`)?
-4. Compare the sources and list mismatches:
-   - a context in one of `layout.md`, `workspace.yaml`, `GLOSSARY-MAP.md` but not another (by name or path);
-   - a glossary or ADR path in `GLOSSARY-MAP.md` that differs from `layout.md`;
-   - `topology` that contradicts what is required in step 2;
-   - a `standards` or `design` entry (top level or per context) whose file does not exist: a path source, resolved like a context `path`, or a preset or profile name with no file under the bedrock skills directory that holds this `boot` skill (`../config/library/languages/<language>.md`, `../config/library/design/<profile>.md`; these are bedrock's files, not files in the booted project), or a `standards` entry whose language has no shipped preset and no `extensions`. Keys are defined in `../config/library/format.md`, also shipped with bedrock.
-5. Read each existing glossary, so its terms are in context for the rest of the session. Do not read ADR bodies; list the titles (file names) only.
+2. Build one table from `layout.md`, one row per context (single: one row, the root). Resolve each `path` against the folder holding `docs/agents/`, then check on disk whether `<path>/<glossary>` and `<path>/<adr>` exist. This is display only; a missing one is marked `missing`, never a mismatch.
+3. Run `/bedrock:doctor` with `--scope project` (Skill tool, skill `bedrock:doctor`) against that folder (it passes the folder holding `docs/agents/` as `--root`; `--scope project` leaves the machine config out), and take its problems as the mismatches, each with its file. Its `note:` lines are notes, not mismatches (for example a preset or guideline that is not on this machine). Boot checks nothing else: what is valid, and what disagrees with what, is doctor's to say (ADR 0006).
+4. Read each existing glossary, so its terms are in context for the rest of the session. Do not read ADR bodies; list the titles (file names) only.
 
 ## Output
 
@@ -33,4 +25,4 @@ Mismatches:
 - <one line each>   (or "none")
 ```
 
-Mismatches are reported, never fixed: the user decides which source is right, then edits it or reruns `/bedrock:setup-project`. A missing glossary or ADR folder is not a mismatch (Pocock's skills proceed silently); mark it `missing`.
+Mismatches are reported, never fixed: the user decides which source is right, then edits it or reruns `/bedrock:setup-project`. A missing glossary or ADR folder is not a mismatch (Pocock's skills proceed silently); mark it `missing`. Notes from doctor are listed after the mismatches under `Notes:`.

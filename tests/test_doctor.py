@@ -1,0 +1,413 @@
+"""`doctor` diagnoses the project and the machine config and writes nothing.
+
+Every test builds its project and its Library in a temp folder and passes the Library path
+explicitly: nothing here reads or writes the real machine config (`~/.bedrock`, `BEDROCK_HOME`).
+"""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "skills" / "doctor" / "scripts"))
+import doctor  # noqa: E402
+
+TRACKERS = ROOT / "skills" / "setup-project" / "trackers"
+SHIPPED = ROOT / "skills" / "config" / "library"
+
+SINGLE = """---
+topology: single
+isolation: worktree
+verify: python3 -m unittest discover -s tests
+glossary: GLOSSARY.md
+adr: docs/adr/
+standards:
+  - language: kotlin
+    source: preset
+design: [hexagonal]   # a comment
+---
+One repo.
+"""
+MULTI = """---
+topology: multi-repo
+isolation: worktree
+glossary: GLOSSARY.md
+adr: docs/adr/
+contexts:
+  - name: api
+    path: ./api
+    verify: make test
+  - name: web
+    path: ./web
+    verify: pnpm test
+standards: []
+design: []
+---
+Two repos.
+"""
+WORKSPACE = "repos:\n  - name: api\n    path: ./api\n    role: backend\n  - name: web\n    path: ./web\n    role: ui\n"
+MAP = "- api: api/GLOSSARY.md, api/docs/adr/\n- web: web/GLOSSARY.md, web/docs/adr/\n"
+
+
+def put(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def snapshot(folder: Path) -> dict:
+    return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.proj, self.lib = self.tmp / "proj", self.tmp / "lib"
+        self.proj.mkdir()
+        self.lib.mkdir()
+
+    def single(self, layout=SINGLE):
+        put(self.proj / "docs/agents/layout.md", layout)
+        put(self.proj / "docs/agents/domain.md", "# Domain docs\n")
+        put(self.proj / "docs/agents/issue-tracker.md", "github_repo: a/b\n\n" + (TRACKERS / "github.md").read_text())
+        put(self.proj / ".gitignore", ".worktrees/\n")
+        return self.proj
+
+    def multi(self, layout=MULTI):
+        put(self.proj / "docs/agents/layout.md", layout)
+        put(self.proj / "docs/agents/domain.md", "# Domain docs\n")
+        put(self.proj / "docs/agents/issue-tracker.md", (TRACKERS / "local.md").read_text())
+        put(self.proj / ".agents/workspace.yaml", WORKSPACE)
+        put(self.proj / "GLOSSARY-MAP.md", MAP)
+        for repo in ("api", "web"):
+            (self.proj / repo / ".git").mkdir(parents=True, exist_ok=True)
+            put(self.proj / repo / ".gitignore", "node_modules\n.worktrees/\n")
+        return self.proj
+
+    def check(self, library="lib", **kw):
+        problems, notes = doctor.check_project(self.proj, SHIPPED, self.lib if library == "lib" else library, **kw)
+        return [(p.relative_to(self.proj).as_posix(), m) for p, _, m in problems], notes
+
+    def faults(self, **kw):
+        return self.check(**kw)[0]
+
+    def assertFault(self, file, fragment, **kw):
+        found = self.faults(**kw)
+        self.assertTrue(any(f == file and fragment in m for f, m in found), f"{file}: {fragment!r} not in {found}")
+
+
+class Layout(Base):
+    def test_healthy_single_is_clean(self):
+        self.single()
+        self.assertEqual(self.check(), ([], []))
+
+    def test_healthy_multi_repo_is_clean(self):
+        self.multi()
+        self.assertEqual(self.check(), ([], []))
+
+    def test_front_matter_reader_handles_nested_lists_inline_lists_and_comments(self):
+        fm = doctor.front_matter(MULTI)
+        self.assertEqual(fm["contexts"], [{"name": "api", "path": "./api", "verify": "make test"},
+                                          {"name": "web", "path": "./web", "verify": "pnpm test"}])
+        self.assertEqual(doctor.front_matter(SINGLE)["design"], ["hexagonal"])
+        self.assertEqual(doctor.front_matter(SINGLE)["standards"], [{"language": "kotlin", "source": "preset"}])
+
+    def test_missing_layout_stops_with_a_pointer(self):
+        problems, _ = doctor.check_project(self.proj, SHIPPED, self.lib)
+        self.assertEqual([(p.relative_to(self.proj).as_posix(), m) for p, _, m in problems],
+                         [("docs/agents/layout.md", "missing; run /bedrock:setup-project")])
+
+    def test_unknown_topology(self):
+        self.single(SINGLE.replace("topology: single", "topology: mono"))
+        self.assertFault("docs/agents/layout.md", "topology")
+
+    def test_isolation_missing_or_unknown(self):
+        self.single(SINGLE.replace("isolation: worktree\n", ""))
+        self.assertFault("docs/agents/layout.md", "isolation")
+        self.single(SINGLE.replace("worktree", "clone"))
+        self.assertFault("docs/agents/layout.md", "isolation")
+
+    def test_missing_verify_is_a_note(self):
+        self.single(SINGLE.replace("verify: python3 -m unittest discover -s tests\n", ""))
+        faults, notes = self.check()
+        self.assertEqual(faults, [])
+        self.assertTrue(any("verify" in n for n in notes), notes)
+
+    def test_missing_sibling_files(self):
+        self.single()
+        (self.proj / "docs/agents/domain.md").unlink()
+        (self.proj / "docs/agents/issue-tracker.md").unlink()
+        self.assertFault("docs/agents/domain.md", "missing")
+        self.assertFault("docs/agents/issue-tracker.md", "missing")
+
+    def test_multi_repo_context_path_missing_or_not_a_repo(self):
+        self.multi()
+        shutil.rmtree(self.proj / "web")
+        shutil.rmtree(self.proj / "api/.git")
+        self.assertFault("docs/agents/layout.md", "web")
+        self.assertFault("docs/agents/layout.md", "api")
+
+    def test_multi_repo_without_contexts(self):
+        self.multi(MULTI.split("contexts:")[0] + "---\n")
+        self.assertFault("docs/agents/layout.md", "contexts")
+
+
+class Maps(Base):
+    def test_multi_repo_needs_both_maps_and_monorepo_the_glossary_map(self):
+        self.multi()
+        (self.proj / ".agents/workspace.yaml").unlink()
+        (self.proj / "GLOSSARY-MAP.md").unlink()
+        self.assertFault(".agents/workspace.yaml", "missing")
+        self.assertFault("GLOSSARY-MAP.md", "missing")
+        self.multi(MULTI.replace("multi-repo", "monorepo"))
+        (self.proj / ".agents/workspace.yaml").unlink()
+        self.assertEqual([f for f, _ in self.faults() if f == ".agents/workspace.yaml"], [])
+
+    def test_context_in_one_source_but_not_another(self):
+        self.multi()
+        put(self.proj / ".agents/workspace.yaml", WORKSPACE.split("  - name: web")[0])
+        put(self.proj / "GLOSSARY-MAP.md", MAP + "- ghost: ghost/GLOSSARY.md, ghost/docs/adr/\n")
+        self.assertFault(".agents/workspace.yaml", "web")
+        self.assertFault("GLOSSARY-MAP.md", "ghost")
+
+    def test_workspace_path_differs_from_layout(self):
+        self.multi()
+        put(self.proj / ".agents/workspace.yaml", WORKSPACE.replace("./web", "./frontend"))
+        self.assertFault(".agents/workspace.yaml", "web")
+
+    def test_map_paths_differ_from_layout(self):
+        self.multi()
+        put(self.proj / "GLOSSARY-MAP.md", MAP.replace("web/GLOSSARY.md", "web/docs/GLOSSARY.md")
+            .replace("api/docs/adr/", "api/adr/"))
+        found = self.faults()
+        self.assertIn("GLOSSARY-MAP.md", [f for f, _ in found])
+        self.assertEqual(len([1 for f, _ in found if f == "GLOSSARY-MAP.md"]), 2)
+
+    def test_missing_glossary_or_adr_folder_is_not_a_fault(self):
+        self.multi()
+        self.assertEqual(self.check(), ([], []))
+        self.assertFalse((self.proj / "api/GLOSSARY.md").exists())
+
+
+class Names(Base):
+    """The presets, design profiles and guidelines the layout names."""
+
+    def test_missing_standards_path(self):
+        self.single(SINGLE.replace("source: preset", "source: docs/standards/kotlin.md"))
+        self.assertFault("docs/agents/layout.md", "docs/standards/kotlin.md")
+        put(self.proj / "docs/standards/kotlin.md", "# Kotlin\n")
+        self.assertEqual(self.check(), ([], []))
+
+    def test_language_with_no_preset_needs_extensions(self):
+        self.single(SINGLE.replace("kotlin", "elixir"))
+        self.assertFault("docs/agents/layout.md", "elixir")
+        self.single(SINGLE.replace("kotlin", "elixir").replace("source: preset", "source: preset\n    extensions: [ex]"))
+        self.assertEqual(self.check(), ([], []))
+
+    def test_library_language_counts_as_a_preset(self):
+        self.single(SINGLE.replace("kotlin", "elixir"))
+        put(self.lib / "languages/elixir.md", "---\nname: elixir\n---\n")
+        self.assertEqual(self.check(), ([], []))
+
+    def test_unknown_design_profile(self):
+        self.single(SINGLE.replace("[hexagonal]", "[hexagonal, onion]"))
+        self.assertFault("docs/agents/layout.md", "onion")
+
+    def test_library_design_profile_is_found_and_a_path_must_exist(self):
+        self.single(SINGLE.replace("[hexagonal]", "[mine, docs/design.md]"))
+        put(self.lib / "design/mine.md", "---\nname: mine\n---\n")
+        self.assertFault("docs/agents/layout.md", "docs/design.md")
+        self.assertEqual(len(self.faults()), 1)
+
+    def test_context_level_keys_are_checked(self):
+        self.multi(MULTI.replace("    verify: pnpm test", "    verify: pnpm test\n    design: [onion]"))
+        self.assertFault("docs/agents/layout.md", "onion")
+
+    def test_guideline_not_on_this_machine_is_a_note(self):
+        self.single(SINGLE.replace("design:", "guidelines: [kotlin-backend]\ndesign:"))
+        faults, notes = self.check()
+        self.assertEqual(faults, [])
+        self.assertTrue(any("kotlin-backend" in n for n in notes), notes)
+        put(self.lib / "guidelines/kotlin-backend.md", "---\nname: kotlin-backend\n---\n")
+        self.assertEqual(self.check(), ([], []))
+
+    def test_no_library_on_this_machine_still_checks_shipped_names(self):
+        self.single()
+        self.assertEqual(self.check(library=None), ([], []))
+
+
+class Adapters(Base):
+    def test_stale_adapter_copy_names_what_differs(self):
+        self.single()
+        f = self.proj / "docs/agents/issue-tracker.md"
+        f.write_text(f.read_text().replace("### comment", "### remark", 1))
+        found = self.faults()
+        self.assertEqual([x for x, _ in found], ["docs/agents/issue-tracker.md"])
+        self.assertIn("comment", found[0][1])
+
+    def test_edited_adapter_section_is_stale(self):
+        self.single()
+        f = self.proj / "docs/agents/issue-tracker.md"
+        f.write_text(f.read_text().replace("### fetch\n", "### fetch\nEdited line.\n", 1))
+        self.assertFault("docs/agents/issue-tracker.md", "fetch")
+
+    def test_project_settings_before_the_adapter_are_not_a_difference(self):
+        self.single()
+        f = self.proj / "docs/agents/issue-tracker.md"
+        f.write_text("github_repo: other/repo\nextra: 1\n\n" + f.read_text().split("\n\n", 1)[1])
+        self.assertEqual(self.check(), ([], []))
+
+    def test_other_tracker_and_unknown_tracker_are_not_compared(self):
+        self.single()
+        (self.proj / "docs/agents/issue-tracker.md").write_text("# Tracker adapter: other\n\nWe use a spreadsheet.\n")
+        self.assertEqual(self.check(), ([], []))
+        (self.proj / "docs/agents/issue-tracker.md").write_text("# Tracker adapter: Trello\n")
+        faults, notes = self.check()
+        self.assertEqual(faults, [])
+        self.assertTrue(any("Trello" in n for n in notes), notes)
+
+    def test_work_tracking_copy_is_compared_with_the_adapters(self):
+        self.single()
+        put(self.proj / "docs/agents/issue-tracker.md", (TRACKERS / "orbit.md").read_text())
+        put(self.proj / "docs/agents/work-tracking.md", (TRACKERS / "orbit.work-tracking.md").read_text())
+        self.assertEqual(self.faults(board=[self.proj]), [])
+        f = self.proj / "docs/agents/work-tracking.md"
+        f.write_text(f.read_text().replace("### heartbeat", "### pulse"))
+        self.assertFault("docs/agents/work-tracking.md", "heartbeat", board=[self.proj])
+
+
+class Environment(Base):
+    def test_worktree_isolation_needs_the_gitignore_entry_in_every_repo(self):
+        self.single()
+        (self.proj / ".gitignore").write_text("node_modules\n")
+        self.assertFault(".gitignore", ".worktrees")
+        self.multi()
+        (self.proj / "web/.gitignore").unlink()
+        (self.proj / "api/.gitignore").write_text("/.worktrees\n")
+        self.assertEqual([f for f, _ in self.faults()], ["web/.gitignore"])
+
+    def test_branch_isolation_needs_no_gitignore_entry(self):
+        self.single(SINGLE.replace("worktree", "branch"))
+        (self.proj / ".gitignore").unlink()
+        self.assertEqual(self.check(), ([], []))
+
+    def _tracked(self):
+        self.multi()
+        put(self.proj / "docs/agents/issue-tracker.md", (TRACKERS / "orbit.md").read_text())
+        put(self.proj / "docs/agents/work-tracking.md", (TRACKERS / "orbit.work-tracking.md").read_text())
+
+    def test_repo_missing_from_the_board(self):
+        self._tracked()
+        self.assertFault("docs/agents/layout.md", "web", board=[self.proj / "api"])
+        self.assertEqual(self.faults(board=[self.proj / "api", self.proj / "web"]), [])
+
+    def test_board_is_not_checked_without_work_tracking_or_without_members(self):
+        self.multi()
+        self.assertEqual(self.faults(board=[]), [])
+        self._tracked()
+        self.assertEqual(self.faults(board=None), [])
+
+
+class Machine(Base):
+    def test_missing_machine_config_is_a_note(self):
+        problems, notes = doctor.check_machine(SHIPPED, self.tmp / "nowhere")
+        self.assertEqual(problems, [])
+        self.assertEqual(len(notes), 1)
+
+    def test_library_fault_is_reported_with_its_file(self):
+        bad = put(self.lib / "languages/go.md", "no front matter\n")
+        problems, _ = doctor.check_machine(SHIPPED, self.lib)
+        self.assertEqual([p for p, _, _ in problems], [bad])
+
+
+class Cli(Base):
+    def run_cli(self, *args):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = doctor.main(["--root", str(self.proj), "--library", str(self.lib), *args])
+        return code, out.getvalue()
+
+    def test_reports_each_fault_with_its_file_and_exits_1(self):
+        self.multi()
+        (self.proj / "docs/agents/domain.md").unlink()
+        put(self.lib / "languages/go.md", "no front matter\n")
+        code, out = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("docs/agents/domain.md: missing", out)
+        self.assertIn(str(self.lib / "languages/go.md"), out)
+
+    def test_scopes(self):
+        self.multi()
+        put(self.lib / "languages/go.md", "no front matter\n")
+        self.assertEqual(self.run_cli("--scope", "project")[0], 0)
+        self.assertEqual(self.run_cli("--scope", "machine")[0], 1)
+
+    def test_changes_no_file_in_either_scope(self):
+        self.multi()
+        put(self.lib / "languages/go.md", "no front matter\n")
+        (self.proj / "docs/agents/domain.md").unlink()
+        before = (snapshot(self.proj), snapshot(self.lib), snapshot(SHIPPED))
+        for scope in ("project", "machine", "all"):
+            self.run_cli("--scope", scope)
+        self.assertEqual((snapshot(self.proj), snapshot(self.lib), snapshot(SHIPPED)), before)
+
+    def test_the_default_library_follows_bedrock_home(self):
+        self.multi()
+        home = self.tmp / "home"
+        put(home / "library/languages/go.md", "no front matter\n")
+        old = os.environ.get("BEDROCK_HOME")
+        os.environ["BEDROCK_HOME"] = str(home)
+        self.addCleanup(lambda: os.environ.pop("BEDROCK_HOME") if old is None else os.environ.update(BEDROCK_HOME=old))
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = doctor.main(["--root", str(self.proj)])
+        self.assertEqual(code, 1)
+        self.assertIn(str(home / "library/languages/go.md"), out.getvalue())
+
+
+SKILLS = ROOT / "skills"
+
+
+def head(skill):
+    return (SKILLS / skill / "SKILL.md").read_text().split("\n---\n")[0]
+
+
+class Contract(unittest.TestCase):
+    """The skills are prompts: pin what breaks silently when one file is edited without the other."""
+
+    def test_doctor_is_model_invocable(self):
+        self.assertTrue((SKILLS / "doctor" / "SKILL.md").is_file())
+        self.assertIn("name: doctor", head("doctor"))
+        self.assertNotIn("disable-model-invocation", head("doctor"))
+
+    def test_doctor_names_its_helper_and_both_scopes(self):
+        text = (SKILLS / "doctor" / "SKILL.md").read_text()
+        self.assertIn("scripts/doctor.py", text)
+        self.assertIn("python3 -B", text)
+        for scope in ("--scope project", "--scope machine"):
+            self.assertIn(scope, text)
+        self.assertIn("changes no file", text)
+
+    def test_boot_delegates_its_project_checks(self):
+        text = (SKILLS / "boot" / "SKILL.md").read_text()
+        self.assertIn("bedrock:doctor", text)
+        self.assertIn("--scope project", text)
+        self.assertNotIn("disable-model-invocation", head("boot"))
+
+    def test_boot_holds_no_validation_of_its_own(self):
+        text = (SKILLS / "boot" / "SKILL.md").read_text()
+        for rule in ("differs from `layout.md`", "contradicts what is required", "no file under the bedrock skills directory",
+                     "has no shipped preset", "needs both", "needs `GLOSSARY-MAP.md`"):
+            self.assertNotIn(rule, text)
+        self.assertNotIn("format.md", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
