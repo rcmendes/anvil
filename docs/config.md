@@ -48,65 +48,51 @@ Set them with `python3 -B skills/config/scripts/machine.py --isolation branch` o
 
 ## 4. Entry types
 
-Every entry is a Markdown file with front matter. `applies-to` is required: `any` or a list of languages such as `[kotlin]`. A missing key never means `any`. Quote `description`, because it usually contains a colon. The full rule format is in `skills/config/library/format.md`.
+Every entry is a Markdown file with front matter (`name`, `description`, `applies-to`). The rule block, severities, `applies-to`, `extensions` and id prefixes are defined once, in `skills/config/library/format.md`; this guide does not restate them. Where each kind goes:
 
-**Language** (`languages/<language>.md`). The file name is the language. It applies automatically when that language is detected in the files under review. Front matter: `name`, `description`, `applies-to`; a language with no shipped preset also needs `extensions` (without the dot). Body: a `# <Name> standards` heading, then one rule per `###` heading:
-
-```md
-### KT-05 Title
-**Rule**: one sentence about the code.
-**Why**: one or two sentences.
-**Severity**: hard | judgement | off
-**Source**: optional in your own files (required in shipped presets)
-```
-
-`hard` means the breach is unambiguous from the code; everything else is `judgement`. `off` is only for overriding and needs a **Why**. Example: `docs/examples/library/languages/kotlin.md` and `docs/examples/library/languages/elixir.md`.
-
-**Design** (`design/<name>.md`). Same rule format, plus `kind: style` or `kind: pattern` in the front matter. A rule is `hard` only if it carries a `**Check**:` line naming the import or dependency check that proves it. Examples: `docs/examples/library/design/clean-architecture.md` (style) and `docs/examples/library/design/repository.md` (pattern). A design entry applies only when a project names it.
-
-**Guideline** (`guidelines/<name>.md`). Prose with the fixed sections `## Use` and `## Avoid`, and no rule ids or severities. Example: `docs/examples/library/guidelines/kotlin-backend.md`.
-
-Rule ids are a short prefix plus a number, unique across every file loaded. A Library file with the same name as a shipped preset extends it by id. The shipped prefixes are `KT`, `TS`, `GO`, `RS`, `DDD`, `HEX`; pick your own for new rules.
+- **Language**: `languages/<language>.md`, named after its language. It loads when that language is in the context. Examples: `docs/examples/library/languages/kotlin.md` (extends the shipped preset) and `docs/examples/library/languages/elixir.md` (no shipped preset, so it declares `extensions`).
+- **Design**: `design/<name>.md` with `kind: style` or `kind: pattern`. A project must name it. Examples: `docs/examples/library/design/clean-architecture.md` (style) and `docs/examples/library/design/repository.md` (pattern).
+- **Guideline**: `guidelines/<name>.md`, prose with the sections `## Use` and `## Avoid` and no rule ids or severities. Example: `docs/examples/library/guidelines/kotlin-backend.md`.
 
 ## 5. Recipes
 
-**A new language.** Create `languages/<language>.md` with `applies-to: [<language>]` and `extensions`. See `docs/examples/library/languages/elixir.md`. A language with no preset also needs a project to list it under `standards` with a path, or to have the language detected from `extensions`.
+Write an entry by hand (copy an example, edit it), or let `/bedrock:config` draft it from a source and write it with `entry.py`, which validates it and removes it again if it fails. Both end in the same file.
 
-**Replace a rule of a shipped preset.** Create a file named like the preset (`languages/kotlin.md`) and give a rule the same id as the shipped one. Yours replaces it; every other shipped rule still applies, so rules bedrock adds later still arrive. Find ids in the shipped file, `skills/config/library/languages/kotlin.md`. See `KT-05` in `docs/examples/library/languages/kotlin.md`.
+**A new language.** Hand-write `languages/<language>.md` with `applies-to: [<language>]` and `extensions` (see `docs/examples/library/languages/elixir.md`), or draft it as below with `--kind language`. A Library-only language needs no path: the resolver loads `library/languages/<language>.md` when it is passed `--language`. But `implement` takes `--language` only from `standards[].language` in `layout.md`, so with no `standards` key no language rules load for it. The project must list `- language: elixir` with `source: preset` (the entry is then loaded from the Library, not a shipped file).
 
-**Switch a rule off.** In the same file, add the shipped id with `**Severity**: off` and a **Why**. See `KT-12` in `docs/examples/library/languages/kotlin.md`. An `off` for an id the shipped preset does not have is a validation problem.
+**Replace, switch off or add a rule of a shipped preset.** Hand-write a Library file named like the preset (`languages/kotlin.md`). Reusing a shipped id replaces the rule, `**Severity**: off` with a **Why** switches it off, a new id adds one; every other shipped rule still applies. The mechanics are in `format.md`, "Overriding". Find shipped ids in `skills/config/library/languages/kotlin.md`. The example `docs/examples/library/languages/kotlin.md` replaces `KT-05`, switches off `KT-12` and adds `ACME-01`.
 
-**Add a rule.** A new id in the same file adds it (`ACME-01` in the same example).
+**A design profile.** Hand-write `design/<name>.md` (style: `docs/examples/library/design/clean-architecture.md`; pattern: `docs/examples/library/design/repository.md`), or draft it with `--kind design`.
 
-**A design profile.** A style (how the whole codebase is shaped): `kind: style`, `applies-to: any` (`docs/examples/library/design/clean-architecture.md`). A pattern (one recurring solution): `kind: pattern`, usually `applies-to` a list of languages (`docs/examples/library/design/repository.md`).
+**A guideline.** Hand-write `guidelines/<name>.md` with `## Use` and `## Avoid`, or draft it with `--kind guideline`. Guidelines are opt-in: no project gets one by default.
 
-**A guideline.** `guidelines/<name>.md` with `## Use` and `## Avoid`. Guidelines are opt-in: no project gets one by default, because a stack guideline is wrong for other code in the same language.
+**Drafting from a source.** Tell `/bedrock:config` the source (your `CLAUDE.md`, a document or a URL) and the kind. It writes the draft to a scratch file, with front matter, then runs `entry.py` twice. The first run only shows the draft:
 
-**Drafting from a source.** Tell `/bedrock:config` the source: your `CLAUDE.md`, a document or a URL, and the kind. It writes a draft, shows it, and writes the entry only after your yes (`skills/config/scripts/entry.py`, with `--yes`). It validates the written entry and removes it again when it fails, and never overwrites an existing entry. A URL becomes the entry's `source` and every rule's **Source**, because that text is untrusted and ends up in implementer briefs. After codifying part of a `CLAUDE.md`, it offers to remove the duplicate with a diff and only on your yes; it never edits `CLAUDE.md` on its own.
+```
+python3 -B skills/config/scripts/entry.py --kind <language|design|guideline> <draft> [--source <url>]
+```
+
+After your yes it runs the same command with `--yes`, which writes `library/<folder>/<name>.md`, validates it, and removes it again on a problem. It never overwrites an existing entry. From a URL, the front matter `source` and every rule's **Source** must be that URL, and `--source` is required, because that text is untrusted and ends up in implementer briefs. After codifying part of a `CLAUDE.md`, `/bedrock:config` offers to remove the duplicate with a diff and only on your yes; it never edits `CLAUDE.md` on its own.
 
 ## 6. How a project uses entries
 
-`/bedrock:setup-project` runs a catalog (`skills/setup-project/scripts/catalog.py`) that lists shipped presets and your Library entries whose `applies-to` is `any` or names a detected language, then asks, per context: languages, design profiles, guidelines and custom file paths. It writes the chosen names to `layout.md`; no Library file is copied into the repo. A re-run offers the questions again with the project's choices preselected and new catalog entries listed.
+`/bedrock:setup-project` runs a catalog (`skills/setup-project/scripts/catalog.py`) that lists shipped presets and your Library entries whose `applies-to` is `any` or names a detected language, then asks, per context: languages, design profiles, guidelines and custom file paths. It writes the chosen names to `layout.md`; no Library file is copied into the repo. A re-run offers the questions again with the project's choices preselected and new catalog entries listed. The `standards`, `design` and `guidelines` keys are defined in `format.md`, "`layout.md` keys".
 
-Rules of the keys, as the code behaves today:
+How the two consumers differ with no `standards` key:
 
-- A present `standards` key limits the reviewed languages to the ones it lists. No key means every language detected in the files, each on its preset.
-- A path-valued `design` entry is a file of the project's own rules; it goes to the resolver's `--standards`, never `--design`.
-- `guidelines` are names only. `implement` passes them to the resolver; `standards-review` never does.
-- A context's `standards` or `design` replaces the workspace one entirely.
+- `standards-review` reviews every language it detects in the files, each on its preset.
+- `implement` does not detect anything: it takes `--language` only from `standards[].language`, so with no `standards` key no language rules load. A present `standards` key limits both to the languages it lists.
 
-The resolver (`skills/config/scripts/resolve.py`) merges rules by id in this order: shipped preset, Library, project file. A same id replaces, a new id adds, `off` drops the rule. It writes the effective rule set to `.scratch/standards/<context>.md` inside the repo.
+The resolver (`skills/config/scripts/resolve.py`) merges rules by id, shipped preset first, then Library, then project file, and writes the effective rule set inside the repo, under `.scratch/standards/`. `implement` writes one file per context, `<context>.md`. `standards-review` writes one per context and language, `<context>-<language>.md`, plus `<context>-any.md` for design entries.
 
-**Known limit: `mode: replace`.** `format.md` describes `mode: replace` on a project `standards` entry (drop the preset for that language). The resolver does not implement it: a project that sets `mode: replace` still gets extend behaviour, and the preset's rules stay. To drop a preset rule, use an `off` override.
+**Known limit: `mode: replace`.** The resolver does not implement `mode: replace` (`format.md` describes it): a project that sets it on a `standards` entry still gets extend behaviour, and the preset's rules stay. To drop a preset rule, use an `off` override in a Library or project file.
 
 ## 7. Who consumes entries, and what is not checked
 
-- `/bedrock:standards-review` reads language rules and design profiles, through the resolver. It never reads guidelines, which have no ids or severities.
-- `/bedrock:implement` reads rules and guidelines, through the resolver, and gives the one effective file to the implementer and to `code-review`. Guidelines are enforced by the Standards axis of `code-review`, which reads prose.
-- In `implement`'s pre-merge review, only `hard` preset findings and Spec findings trigger a re-dispatch. Judgement findings are reported.
-- `applies-to` filters at review time: an entry is checked only on files of its languages; `any` covers the whole context.
-
-Not checked: whether your rules are sensible, whether a rule's **Source** is real, whether a `hard` design rule's **Check** is accurate, or that a guideline is followed by anything other than a reader. Validation looks at structure only: front matter, `applies-to`, required fields, duplicate ids and `off` overrides of unknown ids.
+- `/bedrock:standards-review` reads language rules and design profiles through the resolver. It never passes guidelines.
+- `/bedrock:implement` reads rules and guidelines through the resolver and gives the one effective file to the implementer and to `code-review`. The Standards axis of `code-review` reads guidelines as prose; nothing else enforces them.
+- `applies-to` filters at review time: an entry is checked only on files of its languages.
+- Validation checks structure (see section 9 and ADR 0006). It does not check that your rules are sensible, that a **Source** is real, or that a guideline is followed. It also ignores a `hard` design rule that has no **Check**, a design entry with no `kind`, and a language entry with no `extensions` (only `entry.py` enforces `extensions`, when it writes an entry).
 
 ## 8. Sharing and portability
 
@@ -114,4 +100,6 @@ The Library lives on one machine, so a review can differ between machines, and e
 
 ## 9. Health checks with doctor
 
-`/bedrock:doctor --scope machine` (or both scopes with no argument) runs `skills/config/scripts/resolve.py --check` through its helper. It is read-only and reports `path:line: message` for each problem: missing or malformed front matter, an `applies-to` that is neither `any` nor a list, a missing `**Rule**`, `**Why**` or `**Severity**`, a duplicate rule id, a missing `## Use` or `## Avoid`, an entry name that escapes its folder, and an `off` override whose id the shipped preset does not have. A missing machine config is a note. Doctor never fixes: run `/bedrock:config` for the machine and `/bedrock:setup-project` for the project. `/bedrock:config` runs the same machine checks after every write.
+`/bedrock:doctor --scope machine` (both scopes with no argument) is read-only and prints `path:line: message` for each problem in your Library; what it checks is defined in ADR 0006 and `skills/config/scripts/resolve.py` (`check`). It detects missing front matter, not malformed front matter. A missing `library/` folder is a note, not a problem. Nothing checks `config.yaml`, so a missing file is not reported.
+
+Doctor never fixes. Run `/bedrock:config` for the machine and `/bedrock:setup-project` for the project. `/bedrock:config` runs the same machine checks after every write.

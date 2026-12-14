@@ -55,7 +55,7 @@ guidelines: [kotlin-backend]  # guideline names; names only, never paths
 ```
 
 - **Languages and extensions**: presets exist for `kotlin` (`.kt`, `.kts`), `typescript` (`.ts`, `.tsx`), `go` (`.go`) and `rust` (`.rs`). A language without a preset must give `extensions`.
-- **Sources**: `preset` loads the shipped file. A path loads your own file. Both may be listed for one language. `mode` applies to the path entry: `extend` keeps the preset and adds the custom rules, `replace` drops the preset for that language.
+- **Sources**: `preset` loads the shipped file. A path loads your own file. Both may be listed for one language. `mode` applies to the path entry: `extend` keeps the preset and adds the custom rules, `replace` drops the preset for that language. Known limit: the resolver does not implement `replace` yet, so it behaves as `extend` (`docs/config.md`, section 6).
 - **`standards` scope**: a present `standards` key limits the reviewed languages to the ones it lists; a language found in the files and absent from it is skipped. No key means every language detected in the files under review, each on its preset.
 - **A path-valued `design` entry** is a file of the project's own rules: `implement` and `standards-review` give it to the resolver's `--standards`, never `--design` (which looks names up in the catalog).
 - **`guidelines`**: names of Library or shipped guidelines the project opted into; `setup-project` writes them, and `implement` passes them to the resolver as `--guideline`. `standards-review` never does, because guidelines have no ids or severities. A name not on this machine is skipped with a note. `guidelines: []` or no key: none apply, with no default.

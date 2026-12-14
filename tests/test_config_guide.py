@@ -1,5 +1,6 @@
 """The config guide (docs/config.md) and its example Library stay true (ISSUES-94)."""
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -25,7 +26,7 @@ class ExampleLibrary(unittest.TestCase):
     def test_check_fails_when_an_example_breaks(self):
         with tempfile.TemporaryDirectory() as t:
             lib = Path(t) / "library"
-            __import__("shutil").copytree(EXAMPLES, lib)
+            shutil.copytree(EXAMPLES, lib)
             f = next((lib / "languages").glob("*.md"))
             f.write_text(f.read_text().replace("applies-to:", "applies:", 1))
             problems, _ = resolve.check(ROOT / "skills" / "config" / "library", lib)
@@ -48,6 +49,7 @@ class Guide(unittest.TestCase):
     def test_commands_use_the_current_names(self):
         self.assertIn("/bedrock:setup-project", self.text)
         self.assertIn("/bedrock:config", self.text)
+        # built in two pieces so this file itself does not trip the old-skill-name scan in test_flow_contracts
         self.assertNotRegex(self.text, "/bedrock:" + "setup" + r"\b(?!-)")
 
     def test_readme_and_generated_readme_point_to_the_guide(self):
