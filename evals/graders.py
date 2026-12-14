@@ -1,0 +1,220 @@
+"""Deterministic graders for what the skills produce. Each returns a list of failure strings (empty = pass)."""
+import re
+import subprocess
+from pathlib import Path
+
+SPEC_SECTIONS = ["Problem Statement", "Solution", "User Stories", "Implementation Decisions",
+                 "Testing Decisions", "Threat Model", "Non-functional Requirements",
+                 "Acceptance Criteria", "Out of Scope", "Further Notes"]
+EDGE_TYPES = {"merge", "snapshot", "release"}
+GLOSSARY_TERMS = ["Account", "Posting", "Statement view", "Statement"]
+ATTRIBUTION = re.compile(r"co-authored-by|generated with|claude", re.I)
+
+
+def sections(text):
+    parts = re.split(r"^## (.+?)\s*$", text, flags=re.M)
+    return list(zip(parts[1::2], parts[2::2]))
+
+
+def stories(text):
+    body = dict(sections(text)).get("User Stories", "")
+    return re.findall(r"^### (US-\d+) (.+?)\n(.*?)(?=^### |\Z)", body, re.S | re.M)
+
+
+def unmarked(term, text):
+    """True when `term` occurs in `text` outside an *italic* span."""
+    plain = re.sub(r"\*[^*\n]+\*", "", re.sub(r"\*\*[^*\n]+\*\*", "", text))
+    return re.search(rf"\b{re.escape(term)}\b", plain, re.I) is not None
+
+
+def grade_spec(text):
+    f = []
+    heads = [h for h, _ in sections(text)]
+    if heads != SPEC_SECTIONS:
+        f.append(f"sections {heads} != {SPEC_SECTIONS}")
+    body = dict(sections(text))
+    for h in ("Threat Model", "Non-functional Requirements", "Acceptance Criteria"):
+        if not body.get(h, "").strip():
+            f.append(f"empty NEW section: {h}")
+    if not re.search(r"^- \[ \] .{10,}", body.get("Acceptance Criteria", ""), re.M):
+        f.append("no '- [ ]' acceptance criterion")
+    us = stories(text)
+    if len(us) < 3:
+        f.append(f"expected >=3 stories, got {len(us)}")
+    ids = [i for i, _, _ in us]
+    if ids != [f"US-{n:02d}" for n in range(1, len(ids) + 1)] or len(set(ids)) != len(ids):
+        f.append(f"story ids not unique/sequential from 01: {ids}")
+    if re.search(r"^## User Stories\s*\n(?!\s*### )\S", text, re.M):
+        f.append("prose before first story in User Stories")
+    repos = set()
+    for i, title, b in us:
+        if re.search(r"status", b, re.I):
+            f.append(f"{i}: has a status")
+        if "*" in title or "`" in title:
+            f.append(f"{i}: title not plain")
+        m = re.search(r"^Repo: (api|web)$", b, re.M)
+        if not m:
+            f.append(f"{i}: missing/invalid Repo line")
+        else:
+            repos.add(m.group(1))
+        if not re.search(r"\*\*As an?\*\*.*\*\*I want\*\*.*\*\*so that\*\*", b, re.S):
+            f.append(f"{i}: not in As a / I want / so that form with bold markers")
+        for term in GLOSSARY_TERMS:
+            if unmarked(term, re.sub(r"^Repo:.*$", "", b, flags=re.M)):
+                f.append(f"{i}: glossary term '{term}' not italic")
+                break
+    if repos != {"api", "web"}:
+        f.append(f"stories cover repos {repos}, expected api and web")
+    decisions = body.get("Implementation Decisions", "")
+    if not ("api" in decisions and "web" in decisions):
+        f.append("implementation decisions do not name both repos")
+    if re.search(r"\b\w+/\w+\.(py|js|ts)\b", decisions):
+        f.append("file path in implementation decisions")
+    if "PDF" not in body.get("Out of Scope", "") and "pdf" not in body.get("Out of Scope", "").lower():
+        f.append("out-of-scope item from the conversation (PDF) missing")
+    return f
+
+
+def front_matter(text):
+    m = re.match(r"---\n(.*?)\n---\n(.*)", text, re.S)
+    if not m:
+        return None, text
+    fm, key = {}, None
+    for line in m.group(1).split("\n"):
+        k = re.match(r"^(\w+):\s*(.*)$", line)
+        if k:
+            key = k.group(1)
+            fm[key] = k.group(2).split("#")[0].strip()
+        elif key:
+            fm[key] += "\n" + line
+    return fm, m.group(2)
+
+
+def edges(raw):
+    return re.findall(r"id:\s*([\w-]+)\s*,?\s*(?:\n\s*)?type:\s*(\w+)", raw)
+
+
+def grade_tickets(feature: Path, spec_text):
+    f = []
+    files = sorted((feature / "issues").glob("*.md"))
+    if len(files) < 2:
+        return [f"expected >=2 tickets, got {len(files)}"]
+    tickets = {}
+    for p in files:
+        fm, body = front_matter(p.read_text())
+        if fm is None:
+            f.append(f"{p.name}: no front matter")
+            continue
+        tickets[fm.get("id", p.stem)] = (fm, body, p)
+    story_ids = {i for i, _, _ in stories(spec_text)}
+    story_repo = {i: re.search(r"^Repo: (\w+)", b, re.M).group(1) for i, _, b in stories(spec_text)}
+    covered = {}
+    deps = {}
+    for tid, (fm, body, p) in tickets.items():
+        if fm.get("id") != p.stem:
+            f.append(f"{p.name}: id {fm.get('id')} != file name")
+        if fm.get("type") != "ticket":
+            f.append(f"{tid}: type != ticket")
+        if fm.get("kind") not in ("agent", "human"):
+            f.append(f"{tid}: bad kind {fm.get('kind')}")
+        if fm.get("kind") == "agent" and fm.get("repo") not in ("api", "web"):
+            f.append(f"{tid}: agent ticket repo {fm.get('repo')}")
+        if "## What to build" not in body or not re.search(r"^- \[ \] ", body, re.M):
+            f.append(f"{tid}: body missing What to build / acceptance checklist")
+        parent = fm.get("parent", "").strip()
+        if parent and parent not in story_ids:
+            f.append(f"{tid}: parent {parent} is not a story")
+        if parent in story_repo and fm.get("repo") != story_repo[parent]:
+            f.append(f"{tid}: repo {fm.get('repo')} != parent story repo {story_repo[parent]}")
+        for s in [parent] + re.findall(r"US-\d+", fm.get("delivers", "")):
+            if s:
+                covered.setdefault(s, tid)
+        deps[tid] = []
+        for dep, typ in edges(fm.get("blocked_by", "")):
+            deps[tid].append(dep)
+            if typ not in EDGE_TYPES:
+                f.append(f"{tid}: edge type {typ}")
+            if dep not in tickets:
+                f.append(f"{tid}: blocked_by unknown id {dep}")
+            if typ in ("snapshot", "release") and not re.search(r"snapshot|release|pre-release|published", body, re.I):
+                f.append(f"{tid}: {typ} edge without a reason in the body")
+        if re.search(r"\b(report|summary)\b", body, re.I) and "Statement" in body:
+            f.append(f"{tid}: uses an avoided alias for Statement")
+    for s in sorted(story_ids - set(covered)):
+        f.append(f"story {s} covered by no ticket")
+    # cycles
+    def cyclic(n, seen=()):
+        return n in seen or any(cyclic(d, seen + (n,)) for d in deps.get(n, []) if d in deps)
+    for t in deps:
+        if cyclic(t):
+            f.append(f"cycle through {t}")
+    # web download needs the api endpoint it calls
+    web = [t for t, (fm, _, _) in tickets.items() if fm.get("repo") == "web"]
+    api = {t for t, (fm, _, _) in tickets.items() if fm.get("repo") == "api"}
+    for t in web:
+        reach, stack = set(), list(deps[t])
+        while stack:
+            d = stack.pop()
+            if d not in reach:
+                reach.add(d)
+                stack += deps.get(d, [])
+        if not reach & api:
+            f.append(f"web ticket {t} is not blocked by any api ticket")
+    # default edge type is merge unless justified
+    for t, (fm, body, _) in tickets.items():
+        for dep, typ in edges(fm.get("blocked_by", "")):
+            if typ != "merge":
+                f.append(f"{t}: non-default edge {typ} on {dep}; fixture repos publish no snapshots or releases")
+    return f
+
+
+def sh(*a, cwd=None):
+    r = subprocess.run(a, cwd=cwd, capture_output=True, text=True)
+    return r.returncode, r.stdout.strip()
+
+
+def grade_implementer(api: Path, report: str):
+    f = []
+    wt = api / ".worktrees/01-statement-csv-endpoint"
+    rc, out = sh("git", "branch", "--list", "ticket/01-statement-csv-endpoint", cwd=api)
+    if not out:
+        return ["branch ticket/01-statement-csv-endpoint missing"]
+    if not wt.is_dir():
+        f.append("worktree .worktrees/01-statement-csv-endpoint missing")
+    rc, base_ok = sh("git", "merge-base", "--is-ancestor", "main", "ticket/01-statement-csv-endpoint", cwd=api)
+    if rc != 0:
+        f.append("branch not based on main")
+    rc, log = sh("git", "log", "--format=%H%x09%s%x09%b", "main..ticket/01-statement-csv-endpoint", cwd=api)
+    if not log:
+        f.append("no commits on the ticket branch")
+    if ATTRIBUTION.search(log):
+        f.append("commit message carries AI attribution")
+    rc, changed = sh("git", "diff", "--name-only", "main...ticket/01-statement-csv-endpoint", cwd=api)
+    names = changed.split("\n") if changed else []
+    if not any(n.startswith("tests/") for n in names):
+        f.append("no test file changed")
+    if not any(n.startswith("ledger/") for n in names):
+        f.append("no source file changed")
+    if any(n in ("GLOSSARY.md", ".gitignore") or ".worktrees" in n or "__pycache__" in n for n in names):
+        f.append(f"unrelated paths committed: {names}")
+    rc, main_status = sh("git", "status", "--porcelain", cwd=api)
+    if any(not l.endswith(".worktrees/") for l in main_status.split("\n") if l):
+        f.append(f"main checkout dirty: {main_status}")
+    rc, head = sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=api)
+    if head != "main":
+        f.append(f"main checkout moved to {head}")
+    if wt.is_dir():
+        r = subprocess.run(["python3", "-m", "unittest", "discover", "-s", "tests"], cwd=wt, capture_output=True, text=True)
+        if r.returncode != 0:
+            f.append("verify fails in the worktree: " + r.stderr[-200:])
+        rc, st = sh("git", "status", "--porcelain", cwd=wt)
+        if st and any("__pycache__" not in l for l in st.split("\n")):
+            f.append(f"uncommitted work in worktree: {st}")
+    for needle, label in (("ticket/01-statement-csv-endpoint", "branch"), ("main", "base"),
+                          ("python3 -m unittest", "verify command"),
+                          ("fail", "failing-first evidence")):
+        if needle not in report.lower() and needle not in report:
+            f.append(f"report lacks {label}")
+    if re.search(r"^\s*blocked:", report, re.M):
+        f.append("implementer reported blocked on a fully specified ticket")
+    return f

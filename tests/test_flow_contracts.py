@@ -1,0 +1,422 @@
+"""Contract tests for the specify -> decompose -> implement/implementer flow.
+
+These skills are prompts, so the tests pin the invariants that break silently when one file is
+edited without the others: shared formats, handoff protocol, tracker operations, ADR 0004.
+"""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+S = ROOT / "skills"
+
+
+def read(*p):
+    return (ROOT.joinpath(*p)).read_text()
+
+
+def section(text, heading):
+    """Body of the '## heading' section, up to the next '## '."""
+    m = re.search(rf"^## {re.escape(heading)}[^\n]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    assert m, f"no section {heading!r}"
+    return m.group(1)
+
+
+specify, decompose = read("skills/specify/SKILL.md"), read("skills/decompose/SKILL.md")
+implement, implementer = read("skills/implement/SKILL.md"), read("skills/implementer/SKILL.md")
+story_format = read("skills/specify/story-format.md")
+trackers = {p.stem: p.read_text() for p in (S / "setup/trackers").glob("*.md")
+            if "." not in p.stem and p.stem not in ("README",)}
+FLOW = {"specify": specify, "decompose": decompose, "implement": implement, "implementer": implementer}
+
+
+class Handoffs(unittest.TestCase):
+    def test_slash_and_skill_references_resolve(self):
+        names = {p.name for p in S.iterdir() if (p / "SKILL.md").exists()}
+        for owner, text in FLOW.items():
+            for ref in set(re.findall(r"bedrock:([a-z-]+)", text)):
+                with self.subTest(owner=owner, ref=ref):
+                    self.assertIn(ref, names)
+
+    def test_shared_story_format_is_reachable(self):
+        self.assertTrue((S / "decompose" / "../specify/story-format.md").resolve().exists())
+        self.assertIn("../specify/story-format.md", decompose)
+        self.assertIn("story-format.md", specify)
+
+    def test_story_id_format_consistent(self):
+        for name in ("specify", "decompose"):
+            self.assertRegex(FLOW[name], r"US-NN")
+        self.assertIn("### US-01", specify)
+        self.assertIn("`### US-NN`", decompose)
+
+    def test_next_step_chain(self):
+        self.assertIn("/bedrock:decompose", specify)
+        self.assertIn("/bedrock:implement", specify)
+        self.assertIn("implementer", implement)
+
+    def test_invocability_matches_adr_0004(self):
+        for name in ("specify", "decompose", "implement"):
+            self.assertIn("disable-model-invocation: true", FLOW[name].split("\n---\n")[0], name)
+        self.assertNotIn("disable-model-invocation", implementer.split("\n---\n")[0])
+        self.assertIn("never this skill, which is user-only", implement)
+
+
+class Specify(unittest.TestCase):
+    def test_template_sections_in_order(self):
+        tpl = re.search(r"```md\n(## Problem Statement.*?)```", specify, re.S).group(1)
+        heads = re.findall(r"^## (\w[\w -]*?)\s*(?:\(NEW\)|$)", tpl, re.M)
+        self.assertEqual([h.strip() for h in heads], [
+            "Problem Statement", "Solution", "User Stories", "Implementation Decisions",
+            "Testing Decisions", "Threat Model", "Non-functional Requirements",
+            "Acceptance Criteria", "Out of Scope", "Further Notes"])
+
+    def test_new_sections_marked_and_self_checked(self):
+        for h in ("Threat Model", "Non-functional Requirements", "Acceptance Criteria"):
+            self.assertRegex(specify, rf"## {h}\s+\(NEW\)")
+        self.assertIn("Write \"None, because <reason>\"", specify)
+
+    def test_size_check_is_blocking_and_glossary_advisory(self):
+        size = section(specify, "Size check")
+        self.assertIn("Publish nothing", size)
+        self.assertIn("never truncate", size)
+        self.assertIn("10%", size)
+        self.assertRegex(specify, r"Advisory.*never block")
+
+    def test_requires_setup_files(self):
+        for f in ("layout.md", "domain.md", "issue-tracker.md"):
+            self.assertIn(f"docs/agents/{f}", specify)
+        self.assertIn("/bedrock:setup", specify)
+
+    def test_stories_have_no_status_and_no_child_issues(self):
+        self.assertIn("No status", specify)
+        self.assertIn("tickets are the only child issues", specify)
+
+    def test_body_limit_line_matches_every_adapter(self):
+        line = re.compile(r"^Body limit: (\d+ characters|none)$", re.M)
+        for name in ("github", "gitlab", "local", "orbit"):
+            with self.subTest(adapter=name):
+                self.assertRegex(trackers[name], line)
+        # adapters that cannot know the limit must not invent one
+        for name in ("jira", "linear"):
+            self.assertNotRegex(trackers[name], r"^Body limit:", name)
+        # the exact wording specify parses must be the wording in its own text
+        self.assertIn("`Body limit: <N> characters`", specify)
+        self.assertIn("`Body limit: none`", specify)
+
+
+class StoryFormat(unittest.TestCase):
+    def test_convention(self):
+        self.assertIn("**bold**", story_format)
+        self.assertIn("*italic*", story_format)
+        self.assertIn("never blocks", story_format)
+        self.assertRegex(story_format, r"\*\*Undefined\*\*")
+        self.assertRegex(story_format, r"\*\*Alias or misuse\*\*")
+
+    def test_specify_story_template_uses_the_convention(self):
+        tpl = re.search(r"### US-01.*?```", specify, re.S).group(0)
+        self.assertIn("**As a**", tpl)
+        self.assertIn("**I want**", tpl)
+        self.assertIn("**so that**", tpl)
+
+
+class Decompose(unittest.TestCase):
+    def test_edge_types_and_default(self):
+        self.assertEqual(set(re.findall(r"^   - `(merge|snapshot|release)`", decompose, re.M)),
+                         {"merge", "snapshot", "release"})
+        self.assertIn("**Default to `merge`**", decompose)
+        self.assertIn("every edge type is `snapshot`, `merge` or `release`", decompose)
+
+    def test_soft_links_never_block(self):
+        for k in ("after", "ships_with", "related"):
+            self.assertIn(f"`{k}`", decompose)
+        self.assertIn("not a blocker", decompose)
+
+    def test_ticket_kinds(self):
+        self.assertRegex(decompose, r"`agent`.*`human`")
+        self.assertIn("every human ticket has a checklist", decompose)
+
+    def test_self_check_covers_graph_invariants(self):
+        chk = section(decompose, "Self-check before publishing")
+        for needle in ("No cycles", "Every `blocked_by` id exists", "`parent:`", "`delivers:`",
+                       "Glossary check", "read"):
+            self.assertIn(needle, chk)
+
+    def test_one_repo_per_ticket(self):
+        self.assertIn("exactly one repo", decompose)
+        self.assertIn("`Repo:` line", decompose)
+
+    def test_front_matter_fields_match_local_adapter(self):
+        fields = re.search(r"\(`type: ticket`.*?`updated_at`\)", decompose, re.S).group(0)
+        local = trackers["local"]
+        for f in re.findall(r"`(?:\w+: )?(\w+)(?::[^`]*)?`", fields):
+            if f in ("ticket", "todo"):
+                continue
+            with self.subTest(field=f):
+                self.assertIn(f, local)
+
+    def test_quiz_is_three_separate_questions(self):
+        self.assertIn("three separate questions", decompose)
+        self.assertEqual(len(re.findall(r"^   \d\. ", section(decompose, "Process"), re.M)), 3)
+
+    def test_wide_refactor_sequence(self):
+        for w in ("expand", "migrate", "contract"):
+            self.assertIn(w, decompose)
+
+
+class AdapterOperations(unittest.TestCase):
+    REQUIRED = ["create spec", "create child", "link blocker", "link after", "link ships-with",
+                "link related", "set kind", "move status", "assign to user", "fetch",
+                "comment", "ticket reference"]
+
+    def test_every_adapter_defines_required_operations(self):
+        for name, text in trackers.items():
+            heads = {h.strip().lower() for h in re.findall(r"^#{2,3} (.+)$", text, re.M)}
+            for op in self.REQUIRED:
+                with self.subTest(adapter=name, op=op):
+                    self.assertIn(op, heads)
+
+    def test_operations_named_by_skills_exist(self):
+        orbit_wt = read("skills/setup/trackers/orbit.work-tracking.md")
+        heads = {h.lower() for h in re.findall(r"^### (.+)$", orbit_wt, re.M)}
+        for op in ("claim", "claim in worktree", "heartbeat", "checkpoint", "ask", "answer",
+                   "finish", "takeover", "claim without overlap", "submit", "review verdict"):
+            with self.subTest(op=op):
+                self.assertIn(op, heads)
+                self.assertIn(f'"{op}"', implement + implementer)
+
+    def test_optional_ops_are_gated(self):
+        for op in ("claim without overlap", "submit", "review verdict"):
+            body = section(read("skills/setup/trackers/orbit.work-tracking.md"), "Optional operations")
+            self.assertIn(f"### {op}", body)
+        self.assertIn("Requires capability:", read("skills/setup/trackers/orbit.work-tracking.md"))
+
+
+class ImplementerProtocol(unittest.TestCase):
+    def test_never_clauses(self):
+        self.assertIn("You never ask the user, never review your own work, never merge into the integration branch, never push", implementer)
+        self.assertIn("never push", implementer)
+
+    def test_blocked_protocol_shared_with_dispatcher(self):
+        self.assertIn("blocked: <id>", implementer)
+        self.assertIn("blocked: <id>", implement)
+        # every reason the implementer must stop for names the blocked report
+        for reason in ("kind: human", "verify", "isolation", "wrong base"):
+            self.assertRegex(implementer, rf"(?s){reason}.*blocked: <id>|blocked: <id>.*{reason}")
+
+    def test_branch_and_worktree_naming_agree(self):
+        for text in (implement, implementer):
+            self.assertIn("ticket/<id>", text)
+        self.assertIn(".worktrees/<id>", implementer)
+        self.assertIn(".worktrees/<id>", implement)
+        self.assertIn("integration/<spec>", implement)
+
+    def test_isolation_values_agree(self):
+        for v in ("worktree", "branch", "current"):
+            self.assertIn(f"`{v}`", implementer)
+        for v in ("worktree", "branch"):
+            self.assertIn(f"`{v}`", implement)
+        # 'current' is only ever user-requested, never persisted
+        self.assertIn("only from the brief, never from `layout.md`", implementer)
+        self.assertIn("only when the user asks for it in words", implement)
+
+    def test_tdd_is_mandatory(self):
+        self.assertRegex(implementer, r'Skill tool with "tdd" before writing any code')
+        self.assertIn("It is not optional", implementer)
+        self.assertIn("a blocker", implementer)
+
+    def test_staging_is_explicit(self):
+        self.assertIn("never `git add -A`, `git add .` or `git commit -a`", implementer)
+        self.assertIn("no AI attribution", implementer)
+
+    def test_isolation_confirmed_before_writing(self):
+        self.assertIn("rev-parse --show-toplevel --abbrev-ref HEAD", implementer)
+        self.assertIn("merge-base --is-ancestor", implementer)
+        self.assertIn("never re-create or reset", implementer)
+
+    def test_report_contract(self):
+        rep = section(implementer, "Report")
+        for field in ("branch and the base", "commits", "verify command", "acceptance criterion",
+                      "test seams", "untracked", "submit", "not met", "re-dispatch"):
+            self.assertIn(field, rep)
+        self.assertIn('Never a placeholder, and never "see above"', rep)
+
+    def test_redispatch_modes_handled_on_both_sides(self):
+        rd = section(implementer, "Re-dispatch")
+        for mode in ("Review findings", "answer", "merge conflict"):
+            self.assertIn(mode, rd)
+        for needle in ("same `<name>`", "same brief"):
+            self.assertIn(needle, implement)
+
+    def test_work_tracking_claim_forms(self):
+        wt = section(implementer, "Work tracking")
+        self.assertIn('"claim in worktree" under `isolation: worktree`', wt)
+        self.assertIn('"claim" under `branch`', wt)
+        self.assertIn("docs/agents/work-tracking.md", implement)
+
+
+class ImplementDispatcher(unittest.TestCase):
+    def test_human_tickets_never_dispatched(self):
+        self.assertIn("Never give it to an agent", implement)
+        self.assertIn("never dispatched", implement)
+
+    def test_review_rules_adr_0004(self):
+        adr = read("docs/adr/0004-implementers-run-a-model-invocable-steering-skill.md")
+        self.assertIn("never the spec itself", implement)
+        self.assertIn("never the spec itself", adr)
+        self.assertIn("2 rounds", implement)
+        self.assertIn("2-round cap", adr)
+        self.assertIn("The author never reviews its own work (ADR 0004)", implement)
+        self.assertIn("never merge", implement.lower())
+
+    def test_whole_spec_review_only_at_the_end(self):
+        s7 = re.search(r"7\. \*\*Review and PRs\.\*\*.*", implement).group(0)
+        self.assertIn("and only this one, gets the whole spec", s7)
+        self.assertIn("Drafts only; never merge or mark ready", s7)
+
+    def test_edge_semantics_match_decompose(self):
+        for t in ("merge", "snapshot", "release"):
+            self.assertIn(f"`{t}`", decompose)
+            self.assertIn(f"`{t}`", implement)
+        self.assertIn("`after`, `related` and `ships_with` never block", implement)
+
+    def test_orchestrator_does_no_hands_on_work(self):
+        self.assertIn("you never do hands-on work", implement)
+        self.assertIn("code-review", implement)
+
+    def test_branches_kept_on_cleanup(self):
+        self.assertIn("Keep the `ticket/<id>` branches", implement)
+        self.assertNotRegex(implement, r"branch -D")
+
+    def test_no_pushing_without_go_ahead(self):
+        self.assertIn("do not push unless asked", implement)
+        self.assertIn("Pushing needs the user's go-ahead", implement)
+
+    def test_layout_is_never_given_verify_by_implement(self):
+        self.assertIn("Never write `verify` into `layout.md` here", implement)
+        self.assertIn("never write it into `layout.md`", implementer)
+
+
+class KeyRules(unittest.TestCase):
+    """Rules that define what each skill is for; found unprotected by line-deletion mutation."""
+
+    def test_specify_synthesizes_and_stops_when_thin(self):
+        self.assertIn("Do NOT interview the user", specify)
+        self.assertIn("say which and stop", specify)
+        self.assertIn("Check with the user that they match", specify)
+        self.assertIn("Run the self-check, fix what fails", specify)
+
+    def test_specify_story_rules(self):
+        self.assertIn("numbered from `01`, stable once published", specify)
+        self.assertIn("split into one per repo", specify)
+        self.assertIn("One behaviour per story", specify)
+        self.assertIn("contains only story headings and their bodies", specify)
+
+    def test_specify_self_check_items(self):
+        chk = section(specify, "Self-check before publishing")
+        for needle in ("unique `US-NN` heading", "every occurrence inside a story",
+                       "checked by someone who hasn't read the conversation",
+                       "names its repo", "this one blocks"):
+            self.assertIn(needle, chk)
+
+    def test_specify_does_not_touch_parent_or_glossary(self):
+        self.assertIn("Do not close or modify any pre-existing parent issue", specify)
+        self.assertIn("never edit a glossary", specify)
+
+    def test_story_format_rules(self):
+        self.assertIn("No links and no brackets", story_format)
+        self.assertIn("Titles stay plain", story_format)
+        self.assertIn("keeps the story's marking", story_format)
+        self.assertIn("Check only marked terms", story_format)
+        self.assertIn("GLOSSARY-MAP.md", story_format)
+
+    def test_decompose_slicing_rules(self):
+        self.assertIn("vertical, not a layer", decompose)
+        self.assertIn("fits one fresh context window", decompose)
+        self.assertIn("Prefactoring comes first", decompose)
+        self.assertRegex(decompose, r"`parent` story.*except pure prefactoring")
+        self.assertIn("lists them in `delivers`", decompose)
+
+    def test_decompose_edge_conditions(self):
+        self.assertIn('"Different repo" alone is not a reason', decompose)
+        self.assertIn('"Web calls the API" is not a reason', decompose)
+        self.assertIn("downstream waits for the upstream merge", decompose)
+
+    def test_decompose_publish_rules(self):
+        self.assertIn("blockers first", decompose)
+        self.assertIn("write nothing until the user approves", decompose)
+        self.assertIn("leaves the Board unchanged", decompose)
+        self.assertIn("Do not close or modify the spec", decompose)
+        self.assertIn("Keep paths and code snippets out of the body", decompose)
+        self.assertIn("rewrite only the generated table, never the whole file", decompose)
+
+    def test_decompose_stops_without_setup_or_story_format(self):
+        self.assertIn("If one is missing, tell the user to run `/bedrock:setup` and stop", decompose)
+        self.assertIn("If it cannot be read, say so and stop", decompose)
+        self.assertIn("Do not claim there are no stories until you have read that section", decompose)
+
+    def test_implement_ticket_mode_rules(self):
+        self.assertIn("State the ticket's title before doing anything else", implement)
+        self.assertIn("ticket mode does not build a spec", implement)
+        self.assertIn("Do not restate them here, and never paste them as text for a subagent", implement)
+        for opt in ("worktree + don't ask again (recommended)", "worktree, just this time",
+                    "new branch + don't ask again", "new branch, just this time"):
+            self.assertIn(opt, implement)
+        self.assertIn("Show that diff first and warn that the file is shared", implement)
+        self.assertIn("Do not merge, and do not push unless asked", implement)
+
+    def test_implement_spec_mode_orchestration(self):
+        self.assertIn("Pass context pointers only", implement)
+        self.assertIn("git -C <repo> branch integration/<spec> <base>", implement)
+        self.assertIn("Stop on a dirty tree under `branch` isolation", implement)
+        self.assertIn("a ticket is on the frontier when it is `kind: agent`, not done", implement.lower())
+        self.assertIn("never repeat ticket text to a subagent", implement.lower().replace("; never", "; never"))
+
+    def test_implement_frontier_and_merge(self):
+        self.assertIn("the upstream ticket is merged into its repo's integration branch", implement)
+        self.assertIn("the user has confirmed the artifact and the version to pin", implement)
+        self.assertIn("When two frontier tickets of one repo list the same path in `touches`".lower(), implement.lower())
+        self.assertIn("A merger subagent merges the reviewed `ticket/<id>` into `integration/<spec>`", implement)
+        self.assertIn("On a conflict it does not resolve anything: abort the merge and re-dispatch", implement)
+        self.assertIn("mark the ticket done through the adapter's \"move status\"", implement)
+        self.assertIn("not merged: report it and keep its dependents blocked", implement)
+        self.assertIn("A ticket that fails or leaves an acceptance criterion unmet", implement)
+
+    def test_implement_loop_and_summary(self):
+        self.assertIn("Stop when nothing is runnable", implement)
+        self.assertIn("waiting on you", implement)
+        self.assertIn("link them as `/bedrock:ship` does", implement)
+        self.assertIn("`git branch -d` refuses them", implement)
+        self.assertIn("tickets waiting on the user, tickets not done and why, and any unmet acceptance criteria", implement)
+
+    def test_implement_work_tracking_gate(self):
+        self.assertIn("when it is absent, ignore section 7 entirely", implement)
+        self.assertIn("`--steal`", implement)
+        self.assertIn("Surface every open ask at each status report", implement)
+        self.assertIn("`max_attempts` replaces step 5's 2-round cap", implement)
+
+    def test_implementer_brief_and_flow(self):
+        self.assertIn("the base ref (the integration branch in spec mode)", implementer)
+        self.assertIn("under work tracking: your agent `<name>`", implementer)
+        self.assertIn("Say which base you used", implementer)
+        self.assertIn("Never chain creating the worktree and writing files in one command", implementer)
+        self.assertIn("Write every file by its absolute path inside the worktree", implementer)
+        self.assertIn("Never check out the base in the main checkout first", implementer)
+        self.assertIn("refuse a dirty `git -C <repo> status --porcelain`", implementer)
+        self.assertIn("run it and see it fail", implementer)
+        self.assertIn("A skipped check is not a pass", implementer)
+        self.assertIn("merge the integration branch tip into your branch before reporting", implementer)
+        self.assertIn("Inspect `git status` and `git diff` first", implementer)
+
+    def test_implementer_blocked_and_tracking(self):
+        self.assertIn("worded so the user can answer it without reading your work", implementer)
+        self.assertIn("do not work around it by other means", implementer)
+        self.assertIn("A claim refused because someone else holds the ticket is reported, not forced", implementer)
+        self.assertIn("A failing call switches work tracking off for the rest of the run", implementer)
+        self.assertIn("progress ending `@<sha>`", implementer)
+        self.assertIn("Submit again after each re-dispatch", implementer)
+        self.assertIn("Read `git log <base>..` before changing anything", implementer)
+        self.assertIn("never invent one", implementer)
+
+
+if __name__ == "__main__":
+    unittest.main()
