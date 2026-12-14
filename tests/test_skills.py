@@ -47,11 +47,31 @@ class SkillStructure(unittest.TestCase):
                     with self.subTest(skill=s.name, ref=ref):
                         self.assertTrue((s / ref).exists())
 
-    def test_plugin_manifest(self):
+    def test_plugin_manifests(self):
         import json
-        plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())
-        self.assertEqual(plugin["name"], "anvil")
-        self.assertRegex(plugin["version"], r"^\d+\.\d+\.\d+$")
+        manifests = {
+            harness: json.loads((ROOT / folder / "plugin.json").read_text())
+            for harness, folder in {
+                "claude": ".claude-plugin",
+                "codex": ".codex-plugin",
+                "devin": ".devin-plugin",
+            }.items()
+        }
+        for field in ("name", "version", "description"):
+            values = {h: m.get(field) for h, m in manifests.items()}
+            self.assertEqual(len(set(values.values())), 1, f"{field} differs across manifests: {values}")
+        for harness, m in manifests.items():
+            with self.subTest(harness=harness):
+                self.assertEqual(m["name"], "anvil")
+                self.assertRegex(m["version"], r"^\d+\.\d+\.\d+$")
+                self.assertGreater(len(m.get("description", "")), 40)
+
+    def test_codex_marketplace(self):
+        import json
+        market = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text())
+        entry = next(p for p in market["plugins"] if p["name"] == "anvil")
+        plugin_root = (ROOT / entry["source"]["path"]).resolve()
+        self.assertTrue((plugin_root / ".codex-plugin/plugin.json").exists())
 
 
 if __name__ == "__main__":
