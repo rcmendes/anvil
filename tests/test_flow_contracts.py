@@ -425,6 +425,30 @@ class KeyRules(unittest.TestCase):
         self.assertIn("never invent one", implementer)
 
 
+class RuleSetHandoff(unittest.TestCase):
+    """ADR 0005: one effective rule set path reaches code-review and every implementer."""
+
+    def test_implement_builds_and_passes_the_rule_set(self):
+        self.assertIn("skills/config/scripts/resolve.py", implement)
+        self.assertIn(".scratch/standards/<context>.md", implement)
+        self.assertIn("`rules` path", section(implement, "4. Build"))
+        self.assertIn("same `rules` path", section(implement, "5. Review"))
+        self.assertIn("same `rules` path", section(implement, "6. Spec mode"))
+
+    def test_re_dispatch_policy(self):
+        for name in ("5. Review", "6. Spec mode"):
+            with self.subTest(section=name):
+                body = section(implement, name)
+                self.assertIn("Only `hard` findings from presets and findings against the ticket", body)
+                self.assertIn("`judgement` findings", body)
+                self.assertIn("status report", body)
+        self.assertIn("in each PR", section(implement, "6. Spec mode"))
+
+    def test_implementer_follows_the_rules(self):
+        self.assertIn("`rules`: the path of the effective rule set", implementer)
+        self.assertIn("Follow the rule set at `rules` while you build", implementer)
+
+
 class SetupProjectRename(unittest.TestCase):
     def test_no_live_file_names_the_old_skill(self):
         self.assertTrue((S / "setup-project/SKILL.md").exists())
