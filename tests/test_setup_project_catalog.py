@@ -130,3 +130,25 @@ class Contract(unittest.TestCase):
         for f in ("implement", "standards-review"):
             self.assertRegex((ROOT / "skills" / f / "SKILL.md").read_text(), r"--standards")
         self.assertIn("path-valued `design`", SKILL.read_text())
+
+
+class AgentSkillsBlock(unittest.TestCase):
+    """setup-project writes the `## Agent skills` block to AGENTS.md only; CLAUDE.md gets a pointer (ISSUES-99)."""
+
+    def setUp(self):
+        self.text = SKILL.read_text()
+
+    def test_block_lives_only_in_agents_md(self):
+        self.assertIn("`AGENTS.md`", self.text)
+        self.assertNotIn("block in `CLAUDE.md` if it exists", self.text)
+        self.assertNotRegex(self.text, r"block in `CLAUDE\.md` if it exists")
+
+    def test_claude_md_gets_one_pointer_line_not_a_copy(self):
+        self.assertIn("one-line pointer", self.text)
+        self.assertIn("never a copy of the block", self.text)
+        self.assertIn("only home is `AGENTS.md`", self.text)
+
+    def test_rerun_migrates_and_is_idempotent(self):
+        self.assertIn("idempotent", self.text)
+        self.assertIn("move it verbatim into `AGENTS.md`", self.text)
+        self.assertIn("changes nothing", self.text)
