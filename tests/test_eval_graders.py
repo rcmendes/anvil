@@ -1,14 +1,16 @@
 """The eval graders must accept a known-good output and reject known-bad ones, or the evals prove nothing."""
+import json
 import re
 import sys
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "evals"))
-import fixture, graders  # noqa: E402
+import fixture, graders, run  # noqa: E402
 
 
 class SpecGrader(unittest.TestCase):
@@ -167,6 +169,171 @@ class ConfigGrader(unittest.TestCase):
         mid = graders.home_state()
         (home / ".anvil" / "config.yaml").write_text("isolation: branch\n")
         self.assertIn("the real ~/.anvil changed during the eval", graders.grade_config(machine, "validation: ok", mid))
+
+
+class HarnessSelection(unittest.TestCase):
+    def test_harness_defaults_to_claude(self):
+        self.assertEqual(run.parse_args([]).harness, "claude")
+
+    def test_all_harnesses_accepted(self):
+        for h in ("claude", "codex", "devin"):
+            self.assertEqual(run.parse_args(["--harness", h]).harness, h)
+        with self.assertRaises(SystemExit):
+            run.parse_args(["--harness", "cursor"])
+
+    def test_skill_invocation_per_harness(self):
+        self.assertIn("/anvil:specify", run.PROMPTS["specify"]("claude"))
+        self.assertIn("/anvil:specify", run.PROMPTS["specify"]("devin"))
+        self.assertIn("$anvil:specify", run.PROMPTS["specify"]("codex"))
+        self.assertNotIn("/anvil:", run.PROMPTS["specify"]("codex"))
+        self.assertIn("$anvil:implementer", run.PROMPTS["implementer"]("codex"))
+        self.assertIn("/anvil:implementer", run.PROMPTS["implementer"]("devin"))
+
+
+class HarnessCommands(unittest.TestCase):
+    def test_claude_command_unchanged(self):
+        argv = run.claude_command("PROMPT", 3.0)
+        self.assertEqual(argv[:3], ["claude", "-p", "PROMPT"])
+        self.assertIn("--plugin-dir", argv)
+        self.assertIn("--output-format", argv)
+        self.assertIn("json", argv)
+        self.assertIn("acceptEdits", argv)
+        self.assertIn("--max-budget-usd", argv)
+
+    def test_codex_commands(self):
+        for argv in run.codex_install_commands() + run.codex_remove_commands():
+            self.assertEqual(argv[0], "codex")
+            self.assertIn("plugin", argv)
+        self.assertIn(["codex", "plugin", "marketplace", "add", str(run.ROOT), "--json"],
+                      run.codex_install_commands())
+        self.assertIn(["codex", "plugin", "add", "anvil@anvil", "--json"],
+                      run.codex_install_commands())
+        self.assertIn(["codex", "plugin", "remove", "anvil@anvil", "--json"],
+                      run.codex_remove_commands())
+        self.assertIn(["codex", "plugin", "marketplace", "remove", "anvil", "--json"],
+                      run.codex_remove_commands())
+
+    def test_codex_run_command(self):
+        argv = run.codex_command("PROMPT", "/tmp/x")
+        self.assertEqual(argv[0], "codex")
+        self.assertIn("exec", argv)
+        self.assertIn("PROMPT", argv)
+        self.assertIn("--json", argv)
+        self.assertIn("workspace-write", argv)
+        self.assertIn("--skip-git-repo-check", argv)
+        self.assertIn("--output-last-message", argv)
+
+    def test_devin_commands(self):
+        for argv in run.devin_install_commands() + run.devin_remove_commands():
+            self.assertEqual(argv[:2], ["devin", "plugins"])
+        self.assertIn(["devin", "plugins", "install", str(run.ROOT), "--local", "-y"],
+                      run.devin_install_commands())
+        self.assertIn(["devin", "plugins", "remove", "anvil", "--local", "-y"],
+                      run.devin_remove_commands())
+
+    def test_devin_run_command_smart_mode_never_dangerous(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pf = Path(tmp) / "prompt.txt"
+            pf.write_text("PROMPT")
+            argv = run.devin_command(pf, tmp)
+        self.assertEqual(argv[0], "devin")
+        self.assertIn("--print", argv)
+        self.assertIn("--prompt-file", argv)
+        self.assertIn("smart", argv)
+        joined = " ".join(argv)
+        for forbidden in ("dangerous", "autonomous", "accept-edits"):
+            self.assertNotIn(forbidden, joined)
+        i = argv.index("--permission-mode")
+        self.assertEqual(argv[i + 1], "smart")
+        self.assertIn("--respect-workspace-trust=false", argv)
+
+
+class CodexResult(unittest.TestCase):
+    def events(self, *evs):
+        return "\n".join(json.dumps(e) for e in evs)
+
+    def test_agent_message_and_clean_exit(self):
+        out = self.events({"type": "thread.started"},
+                          {"type": "item.completed", "item": {"type": "agent_message", "text": "first"}},
+                          {"type": "item.completed", "item": {"type": "agent_message", "text": "final answer"}},
+                          {"type": "turn.completed"})
+        r = run.codex_result(out, "", 0, None)
+        self.assertEqual(r["result"], "final answer")
+        self.assertFalse(r["is_error"])
+
+    def test_error_event_and_nonzero_exit(self):
+        out = self.events({"type": "error", "message": "boom"})
+        r = run.codex_result(out, "stderr", 1, None)
+        self.assertTrue(r["is_error"])
+        r = run.codex_result(out, "", 0, None)
+        self.assertTrue(r["is_error"])
+
+    def test_garbage_falls_back_to_output(self):
+        r = run.codex_result("not json at all", "err", 0, None)
+        self.assertEqual(r["result"], "not json at allerr")
+        self.assertFalse(r["is_error"])
+
+    def test_last_message_file_used_when_no_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            last = Path(tmp) / "last.txt"
+            last.write_text("from file")
+            r = run.codex_result("", "", 0, last)
+            self.assertEqual(r["result"], "from file")
+
+
+class DevinRun(unittest.TestCase):
+    def test_cost_is_unknown_and_exit_code_matters(self):
+        done = mock.Mock(returncode=0, stdout="did the thing", stderr="")
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(run, "_sh", return_value=done) as sh:
+            out = run.devin_run("PROMPT", tmp, 3.0)
+        self.assertEqual(out["result"], "did the thing")
+        self.assertFalse(out["is_error"])
+        self.assertEqual(out["cost"], "unknown")
+        argv = sh.call_args[0][0]
+        self.assertEqual(argv[0], "devin")
+        done.returncode = 2
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(run, "_sh", return_value=done):
+            self.assertTrue(run.devin_run("PROMPT", tmp, 3.0)["is_error"])
+
+
+class CleanupOnFailure(unittest.TestCase):
+    def test_failed_case_still_removes_codex_install(self):
+        calls = []
+        def fake_sh(argv, **kw):
+            calls.append(argv)
+            return mock.Mock(returncode=0, stdout="", stderr="")
+        def boom(*a, **kw):
+            raise RuntimeError("agent exploded")
+        with mock.patch.object(run, "_sh", side_effect=fake_sh), \
+                mock.patch.dict(run.HARNESS_RUNNERS, {"codex": boom}):
+            with self.assertRaises(RuntimeError):
+                run.run_case("specify", 1.0, False, "codex")
+        text = [" ".join(c) for c in calls]
+        self.assertTrue(any("marketplace add" in t for t in text))
+        self.assertTrue(any("plugin add" in t for t in text))
+        self.assertTrue(any("plugin remove" in t for t in text))
+        self.assertTrue(any("marketplace remove" in t for t in text))
+        self.assertLess([i for i, t in enumerate(text) if "marketplace remove" in t][0], len(text))
+
+    def test_errored_case_still_removes_devin_install(self):
+        calls = []
+        def fake_sh(argv, **kw):
+            calls.append(argv)
+            return mock.Mock(returncode=0, stdout="", stderr="")
+        fake_out = {"result": "", "is_error": True, "cost": "unknown"}
+        with mock.patch.object(run, "_sh", side_effect=fake_sh), \
+                mock.patch.dict(run.HARNESS_RUNNERS, {"devin": lambda *a, **kw: fake_out}):
+            ok = run.run_case("specify", 1.0, False, "devin")
+        self.assertFalse(ok)
+        text = [" ".join(c) for c in calls]
+        self.assertTrue(any("plugins install" in t for t in text))
+        self.assertTrue(any("plugins remove" in t for t in text))
+
+    def test_claude_installs_and_removes_nothing(self):
+        self.assertIsNone(run.HARNESS_INSTALL["claude"]())
+        self.assertIsNone(run.HARNESS_REMOVE["claude"]())
 
 
 if __name__ == "__main__":

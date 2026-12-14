@@ -1,8 +1,19 @@
 #!/usr/bin/env python3
-"""Run anvil skills for real (headless `claude -p`) on a fixture workspace and grade what they produce.
+"""Run anvil skills for real, headless, on a fixture workspace and grade what they produce.
 
-Usage: python3 evals/run.py [specify|decompose|implementer|config ...] [--budget USD] [--keep]
+Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|config ...] [--budget USD] [--keep]
 Costs model calls; not part of the unit-test suite.
+
+Each harness installs the checkout its own way and removes it afterwards, even when a case fails:
+- claude: `--plugin-dir` on every invocation; nothing persists to remove.
+- codex: a local plugin marketplace added from this checkout, then `codex plugin add anvil@anvil`.
+- devin: `devin plugins install <checkout> --local`, removed with `devin plugins remove anvil --local`.
+
+Skill invocation: `/anvil:<skill>` for claude and devin, `$anvil:<skill>` for codex (plugin skills
+are namespaced `$plugin:skill`). Results: claude and codex expose JSON; devin's print mode has none,
+so a devin run is graded on the files it produced plus its exit code, and its cost is "unknown".
+Devin always runs `--permission-mode smart --respect-workspace-trust=false` — never a mode that
+approves everything — inside the eval's temp dir.
 """
 import argparse
 import json
@@ -23,36 +34,169 @@ TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Skill", "Bash(git *)", "Bash(
 NO_USER = ("There is no user to ask: where the skill says to ask or quiz the user, assume they approve "
            "everything as presented, and finish the whole task in this one turn.")
 
+HARNESS_CHOICES = ["claude", "codex", "devin"]
+
+
+def skill_ref(harness, skill):
+    """How each harness names an installed plugin skill in a prompt."""
+    return f"$anvil:{skill}" if harness == "codex" else f"/anvil:{skill}"
+
+
 PROMPTS = {
-    "specify": lambda: f"/anvil:specify\n\n{fixture.SPEC_PROMPT_CONVERSATION}\n{NO_USER}",
-    "decompose": lambda: f"/anvil:decompose statement-export\n\nThe quiz answers are: granularity right, "
-                         f"dependencies right, nothing to merge or split. {NO_USER}",
-    "implementer": lambda: ("/anvil:implementer\n\nBrief: ticket 01-statement-csv-endpoint (local tracker, feature "
-                            "statement-export); repo path ./api; config root . (the workspace folder); base ref main; isolation worktree; verify "
-                            f"`{fixture.VERIFY}`. No work tracking. {NO_USER}"),
-    "config": lambda: ("/anvil:config\n\nFirst run on this machine. Answers: isolation branch; for kotlin, "
-                       f"design profiles hexagonal and ddd, guideline kotlin-backend. {NO_USER}"),
+    "specify": lambda h: f"{skill_ref(h, 'specify')}\n\n{fixture.SPEC_PROMPT_CONVERSATION}\n{NO_USER}",
+    "decompose": lambda h: (f"{skill_ref(h, 'decompose')} statement-export\n\nThe quiz answers are: "
+                            f"granularity right, dependencies right, nothing to merge or split. {NO_USER}"),
+    "implementer": lambda h: (f"{skill_ref(h, 'implementer')}\n\nBrief: ticket 01-statement-csv-endpoint "
+                              "(local tracker, feature statement-export); repo path ./api; config root . "
+                              "(the workspace folder); base ref main; isolation worktree; verify "
+                              f"`{fixture.VERIFY}`. No work tracking. {NO_USER}"),
+    "config": lambda h: (f"{skill_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
+                         f"branch; for kotlin, design profiles hexagonal and ddd, guideline "
+                         f"kotlin-backend. {NO_USER}"),
 }
 
 
-def claude(prompt, cwd, budget, env=None):
-    r = subprocess.run(
-        ["claude", "-p", prompt, "--plugin-dir", str(ROOT), "--output-format", "json",
-         "--permission-mode", "acceptEdits", "--allowedTools", *TOOLS, "--max-budget-usd", str(budget)],
-        cwd=cwd, env={**os.environ, **(env or {})}, capture_output=True, text=True, timeout=1500)
+def _sh(argv, **kw):
+    return subprocess.run(argv, capture_output=True, text=True, **kw)
+
+
+# --- claude -----------------------------------------------------------------
+
+def claude_command(prompt, budget):
+    return ["claude", "-p", prompt, "--plugin-dir", str(ROOT), "--output-format", "json",
+            "--permission-mode", "acceptEdits", "--allowedTools", *TOOLS,
+            "--max-budget-usd", str(budget)]
+
+
+def claude_install():
+    pass  # --plugin-dir scopes the install to one invocation; nothing persists
+
+
+def claude_remove():
+    pass
+
+
+def claude_run(prompt, cwd, budget, env=None):
+    r = _sh(claude_command(prompt, budget), cwd=cwd,
+            env={**os.environ, **(env or {})}, timeout=1500)
     try:
-        return json.loads(r.stdout)
+        out = json.loads(r.stdout)
     except json.JSONDecodeError:
-        return {"result": r.stdout + r.stderr, "is_error": True}
+        out = {"result": r.stdout + r.stderr, "is_error": True}
+    cost = out.get("total_cost_usd")
+    out["cost"] = f"${cost}" if cost is not None else "unknown"
+    return out
 
 
-def run_case(name, budget, keep):
+# --- codex ------------------------------------------------------------------
+
+def codex_install_commands():
+    return [["codex", "plugin", "marketplace", "add", str(ROOT), "--json"],
+            ["codex", "plugin", "add", "anvil@anvil", "--json"]]
+
+
+def codex_remove_commands():
+    return [["codex", "plugin", "remove", "anvil@anvil", "--json"],
+            ["codex", "plugin", "marketplace", "remove", "anvil", "--json"]]
+
+
+def codex_install():
+    for argv in codex_install_commands():
+        _sh(argv)
+
+
+def codex_remove():
+    for argv in codex_remove_commands():
+        _sh(argv)
+
+
+def codex_command(prompt, cwd):
+    return ["codex", "exec", prompt, "--json", "--skip-git-repo-check",
+            "-s", "workspace-write",
+            "--output-last-message", str(Path(cwd) / "codex-last-message.txt")]
+
+
+def codex_result(stdout, stderr, rc, last_path):
+    """Normalize `codex exec --json` (JSONL events) into the claude result shape."""
+    messages, errored = [], False
+    for line in stdout.splitlines():
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if ev.get("type") == "error" or ev.get("error"):
+            errored = True
+        item = ev.get("item") or {}
+        if item.get("type") == "agent_message" and item.get("text"):
+            messages.append(item["text"])
+    result = messages[-1] if messages else ""
+    if not result and last_path:
+        p = Path(last_path)
+        if p.is_file():
+            result = p.read_text().strip()
+    if not result:
+        result = stdout + stderr
+    return {"result": result, "is_error": rc != 0 or errored, "cost": "unknown"}
+
+
+def codex_run(prompt, cwd, budget, env=None):
+    r = _sh(codex_command(prompt, cwd), cwd=cwd,
+            env={**os.environ, **(env or {})}, timeout=1500)
+    return codex_result(r.stdout, r.stderr, r.returncode,
+                        Path(cwd) / "codex-last-message.txt")
+
+
+# --- devin ------------------------------------------------------------------
+
+def devin_install_commands():
+    return [["devin", "plugins", "install", str(ROOT), "--local", "-y"]]
+
+
+def devin_remove_commands():
+    return [["devin", "plugins", "remove", "anvil", "--local", "-y"]]
+
+
+def devin_install():
+    for argv in devin_install_commands():
+        _sh(argv)
+
+
+def devin_remove():
+    for argv in devin_remove_commands():
+        _sh(argv)
+
+
+def devin_command(prompt_file, cwd):
+    return ["devin", "--print", "--prompt-file", str(prompt_file),
+            "--permission-mode", "smart", "--respect-workspace-trust=false"]
+
+
+def devin_run(prompt, cwd, budget, env=None):
+    prompt_file = Path(cwd) / "devin-prompt.txt"
+    prompt_file.write_text(prompt)
+    r = _sh(devin_command(prompt_file, cwd), cwd=cwd,
+            env={**os.environ, **(env or {})}, timeout=1500)
+    # no JSON output in print mode: graded on produced files + exit code; cost unknown
+    return {"result": r.stdout, "is_error": r.returncode != 0, "cost": "unknown"}
+
+
+HARNESS_INSTALL = {"claude": claude_install, "codex": codex_install, "devin": devin_install}
+HARNESS_REMOVE = {"claude": claude_remove, "codex": codex_remove, "devin": devin_remove}
+HARNESS_RUNNERS = {"claude": claude_run, "codex": codex_run, "devin": devin_run}
+
+
+def run_case(name, budget, keep, harness="claude"):
     d = Path(tempfile.mkdtemp(prefix=f"anvil-eval-{name}-"))
     machine = d / "machine-config"  # the config eval never sees the real machine config
     if name != "config":
         fixture.build(d, spec=name in ("decompose",), ticket=name == "implementer")
     home_before = graders.home_state()
-    out = claude(PROMPTS[name](), d, budget, {"ANVIL_HOME": str(machine)})
+    try:
+        HARNESS_INSTALL[harness]()
+        out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget,
+                                       {"ANVIL_HOME": str(machine)})
+    finally:
+        HARNESS_REMOVE[harness]()
     report = out.get("result", "")
     feat = d / ".scratch/statement-export"
     if name == "specify":
@@ -65,8 +209,9 @@ def run_case(name, budget, keep):
     else:
         fails = graders.grade_implementer(d / "api", report)
     if out.get("is_error"):
-        fails.insert(0, "claude run errored: " + report[:300])
-    print(f"\n== {name}: {'PASS' if not fails else 'FAIL'}  (cost ${out.get('total_cost_usd', '?')}, dir {d})")
+        fails.insert(0, f"{harness} run errored: " + report[:300])
+    print(f"\n== {name} ({harness}): {'PASS' if not fails else 'FAIL'}  "
+          f"(cost {out.get('cost', 'unknown')}, dir {d})")
     for x in fails:
         print("  -", x)
     if name != "implementer" or fails:
@@ -74,10 +219,15 @@ def run_case(name, budget, keep):
     return not fails
 
 
-if __name__ == "__main__":
+def parse_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("cases", nargs="*", default=list(PROMPTS))
     ap.add_argument("--budget", type=float, default=3.0)
     ap.add_argument("--keep", action="store_true")
-    a = ap.parse_args()
-    sys.exit(0 if all([run_case(c, a.budget, a.keep) for c in a.cases]) else 1)
+    ap.add_argument("--harness", choices=HARNESS_CHOICES, default="claude")
+    return ap.parse_args(argv)
+
+
+if __name__ == "__main__":
+    a = parse_args()
+    sys.exit(0 if all([run_case(c, a.budget, a.keep, a.harness) for c in a.cases]) else 1)
