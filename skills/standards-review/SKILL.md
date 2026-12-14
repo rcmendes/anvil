@@ -12,8 +12,8 @@ Review code against **standards files**, rank the **findings**, and let the user
 
 ## Read first
 
-- `docs/agents/layout.md` (contexts, `standards`, `design`). If it is missing, point the user at `/bedrock:setup`, then continue with this skill's fallback: one context at the repo root, presets for every detected language, and no design profile; say in the report that the fallback was used because `layout.md` is missing.
-- `docs/agents/issue-tracker.md` (tracker operations), needed only to file tickets. If it is missing, run the review anyway and say at step 5 that tickets cannot be filed until `/bedrock:setup` has run.
+- `docs/agents/layout.md` (contexts, `standards`, `design`). If it is missing, point the user at `/bedrock:setup-project`, then continue with this skill's fallback: one context at the repo root, presets for every detected language, and no design profile; say in the report that the fallback was used because `layout.md` is missing.
+- `docs/agents/issue-tracker.md` (tracker operations), needed only to file tickets. If it is missing, run the review anyway and say at step 5 that tickets cannot be filed until `/bedrock:setup-project` has run.
 - The glossary of each repo or context the review touches (`GLOSSARY.md`, or the path `layout.md` gives), so findings and tickets use the project's terms. With no `layout.md`, read `GLOSSARY.md` at the repo root when it exists.
 - `docs/agents/standards-decisions.md`, if it exists.
 - `format.md`. If it cannot be read, say so and stop.
@@ -77,7 +77,7 @@ Also in the report: scope and file count, whether `layout.md` was missing and th
 
 Ask for a decision on each finding in the ranked list, never in bulk without a say: the user approves or rejects every number, or says "approve all" or "reject the rest" explicitly. Wait. For `all`, decide over the top 30 and offer the next 30 on request.
 
-- **Approved**: if `docs/agents/issue-tracker.md` is missing, say tickets cannot be filed until `/bedrock:setup` has run, and stop here. Otherwise file one ticket per finding (or per grouped number) through the operations in `docs/agents/issue-tracker.md`, by name: `create child` with the finding's title, a body of the rule id and its rule, the places with quoted lines, the recommended fix and an acceptance checklist ("the rule no longer breaks at these places"), then `set kind` to `agent`. There is no spec, so omit the parent unless the adapter requires one and the user names it. Never move code or change status. Report each ticket's reference.
+- **Approved**: if `docs/agents/issue-tracker.md` is missing, say tickets cannot be filed until `/bedrock:setup-project` has run, and stop here. Otherwise file one ticket per finding (or per grouped number) through the operations in `docs/agents/issue-tracker.md`, by name: `create child` with the finding's title, a body of the rule id and its rule, the places with quoted lines, the recommended fix and an acceptance checklist ("the rule no longer breaks at these places"), then `set kind` to `agent`. There is no spec, so omit the parent unless the adapter requires one and the user names it. Never move code or change status. Report each ticket's reference.
 - **Rejected**: ask once, as one batched question for all rejected findings, listing them by number. For each, the user picks:
   1. **Not now** (the default): do nothing; it can come up again.
   2. **Remember here**: add an entry to `docs/agents/standards-decisions.md`, in `format.md`'s entry format, with the date and the user's reason. Ask for the reason; do not write one for them.

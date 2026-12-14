@@ -184,7 +184,7 @@ def git(cwd, *args):
 
 
 def build(dest: Path, *, spec=False, ticket=False) -> Path:
-    local = (ROOT / "skills/setup/trackers/local.md").read_text()
+    local = (ROOT / "skills/setup-project/trackers/local.md").read_text()
     write(dest / "docs/agents/layout.md", LAYOUT)
     write(dest / "docs/agents/domain.md", DOMAIN)
     write(dest / "docs/agents/issue-tracker.md", local)

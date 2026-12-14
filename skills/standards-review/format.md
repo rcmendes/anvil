@@ -1,6 +1,6 @@
 # Standards format
 
-The one definition of what a standards file looks like, how a project points at them in `layout.md`, and how rejected findings are remembered. `standards-review`, `setup` and `boot` point here and do not restate it. The decisions behind this are in bedrock's ADR 0003.
+The one definition of what a standards file looks like, how a project points at them in `layout.md`, and how rejected findings are remembered. `standards-review`, `setup-project` and `boot` point here and do not restate it. The decisions behind this are in bedrock's ADR 0003.
 
 ## Rule
 
@@ -52,7 +52,7 @@ design: [ddd, hexagonal]    # profile names, or paths to your own files
 - **Languages and extensions**: presets exist for `kotlin` (`.kt`, `.kts`), `typescript` (`.ts`, `.tsx`), `go` (`.go`) and `rust` (`.rs`). A language without a preset must give `extensions`.
 - **Sources**: `preset` loads the shipped file. A path loads your own file. Both may be listed for one language. `mode` applies to the path entry: `extend` keeps the preset and adds the custom rules, `replace` drops the preset for that language.
 - **No `standards` key**: presets for every language detected in the files under review.
-- **No `design` key**: no design profile applies. There is no default. `design: []` means the project chose no design profile, with the same effect as no key, and is how `setup` records the answer.
+- **No `design` key**: no design profile applies. There is no default. `design: []` means the project chose no design profile, with the same effect as no key, and is how `setup-project` records the answer.
 - **Per context**: a context's `standards` or `design` replaces the workspace one entirely; it is not merged. A context without its own key uses the workspace one.
 
 ## Overriding

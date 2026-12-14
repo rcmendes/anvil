@@ -9,7 +9,7 @@ Read the three config files once, report what the workspace looks like, and flag
 
 ## Steps
 
-1. Read `docs/agents/layout.md` (front matter: `topology`, `glossary`, `adr`, `contexts`). If it is missing, say so and point at `/bedrock:setup`; stop.
+1. Read `docs/agents/layout.md` (front matter: `topology`, `glossary`, `adr`, `contexts`). If it is missing, say so and point at `/bedrock:setup-project`; stop.
 2. Read `.agents/workspace.yaml` and `GLOSSARY-MAP.md` when they exist. `single` needs neither; `monorepo` needs `GLOSSARY-MAP.md`; `multi-repo` needs both.
 3. Build one table from `layout.md`, one row per context (single: one row, the root). Resolve each `path` against the folder holding `docs/agents/`, then check on disk:
    - glossary file: `<path>/<glossary>` exists?
@@ -33,4 +33,4 @@ Mismatches:
 - <one line each>   (or "none")
 ```
 
-Mismatches are reported, never fixed: the user decides which source is right, then edits it or reruns `/bedrock:setup`. A missing glossary or ADR folder is not a mismatch (Pocock's skills proceed silently); mark it `missing`.
+Mismatches are reported, never fixed: the user decides which source is right, then edits it or reruns `/bedrock:setup-project`. A missing glossary or ADR folder is not a mismatch (Pocock's skills proceed silently); mark it `missing`.

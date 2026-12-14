@@ -1,10 +1,10 @@
 ---
-name: setup
+name: setup-project
 description: "Configure a repo or multi-repo workspace for bedrock and Matt Pocock's engineering skills: issue tracker, where GLOSSARY and ADRs live, and how repos relate. Run once before first use."
 disable-model-invocation: true
 ---
 
-# Bedrock setup
+# Bedrock setup-project
 
 Writes the per-project configuration the engineering skills read. It keeps Pocock's file names (`docs/agents/issue-tracker.md`, `docs/agents/domain.md`) so his skills keep working, and adds `docs/agents/layout.md` and, for several repos, `.agents/workspace.yaml`.
 
