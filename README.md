@@ -37,6 +37,10 @@ claude --plugin-dir /path/to/bedrock
 | `/bedrock:retro` | Retro of one spec across its repos and sessions: ranks improvements to the agent's environment under the stock `retro`'s categories plus Spec and decomposition. Reads Orbit's event history per ticket when the Board has it, otherwise comments and session logs. Writes nothing unless you ask. |
 | `/bedrock:ask` | Router. Shows Bedrock's main flow and where a Bedrock skill replaces a stock one, sends no-layout projects to `/bedrock:setup-project`, and given a spec suggests the next step from its progress (no tickets: decompose; open frontier: implement; all done: ship, then retro). Reroutes `wayfinder` to specify and `triage` and `diagnosing-bugs` to implement; `/ask-matt` covers the rest. |
 
+## Your own standards and defaults
+
+Put your own language rules, design profiles and guidelines in a Library on your machine with `/bedrock:config`, and `/bedrock:setup-project` offers them next to the shipped presets. The guide, `docs/config.md`, covers every key, entry type and recipe; `docs/examples/library/` is a working example.
+
 ## Change walkthroughs
 
 `/bedrock:walkthrough <ticket-or-spec>` explains committed changes in the conversation, with Observed, Inferred and Unknown claims, independent flows, exact per-repo revisions, evidence citations and explicit gaps. It also accepts explicit GitHub PR URLs or local Git comparison references. It is optional, does not change tracker status, and is not a review gate or deployment snapshot.
