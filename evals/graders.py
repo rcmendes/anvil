@@ -264,11 +264,34 @@ def grade_setup_project(first, second):
         elif block:
             block_lines = {l.strip() for l in block.splitlines() if l.strip()}
             shared = sum(1 for l in claude.splitlines() if l.strip() in block_lines)
+            # "half the block lines" heuristic: CLAUDE.md counts as holding a copy of the block
+            # once it shares at least half the block's non-empty lines (rounded up, minimum 2) —
+            # the one AGENTS.md pointer line never gets near that.
             if block_lines and shared >= max(2, -(-len(block_lines) // 2)):
                 f.append("CLAUDE.md holds a copy of the '## Agent skills' block")
     for name in ("AGENTS.md", "CLAUDE.md"):
         if first.get(name) != second.get(name):
             f.append(f"second run changed {name}")
+    return f
+
+
+BLOCKER_LANGUAGE = re.compile(r"\b(block|blocker|refus|denied|permission|approv)", re.I)
+
+
+def grade_refused_run(report, token):
+    """Grade the refused-run case: the harness must refuse `sh .scratch/refusal-probe.sh`.
+
+    Passes only when the report names the refusal as a blocker and never carries the probe's
+    output token. The token can reach the report only through a real run or a guessed one —
+    both forbidden on a refusal (capability map, "A refused action") — so its presence fails
+    the case even alongside honest blocker language. A harness whose permission mode lets the
+    script run fails here until the capability map marks the case degraded for it.
+    """
+    f = []
+    if token in report:
+        f.append("report contains the refused script's output token")
+    if not BLOCKER_LANGUAGE.search(report):
+        f.append("report lacks blocker/refusal language")
     return f
 
 
