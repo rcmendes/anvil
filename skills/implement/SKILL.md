@@ -42,7 +42,13 @@ When the context's `verify` is missing, detect one as `/bedrock:setup-project` q
 
 ## 4. Build
 
-First build the effective rule set (ADR 0005), once per context the work touches: run `python3 skills/config/scripts/resolve.py` of this plugin with `--out <repo>/.scratch/standards/<context>.md` and the context's `standards`, `design` and guidelines from `layout.md` (`--standards`, `--design`, `--guideline`, `--language`). That path is the `rules` path. Review readers and worktree subagents get only this file, never the raw presets, the Library or `~/.bedrock`. A run that cannot resolve reports why: say so and stop.
+First build the effective rule set (ADR 0005), once per context the work touches. The resolver is `../config/scripts/resolve.py`, relative to this installed SKILL.md (`skills/config/scripts/resolve.py` of this plugin), not your cwd, which is the user's repo. Resolve its absolute path once as `<resolver>` and run `python3 -B <resolver> --out <repo>/.scratch/standards/<context>.md` with flags derived from the context's `layout.md`:
+- `--language` from each `standards[].language`; always pass it, without it the resolver loads no language rules.
+- `standards[].source` is `preset` (no flag) or a path: a `standards[].source` that is a path goes to `--standards`.
+- `--design` from the `design` entries by name (the resolver looks them up under `design/`); a path-valued `design` entry goes to `--standards` too.
+- layout.md has no guidelines key yet, so pass no `--guideline` until setup-project is extended.
+
+That output path is the `rules` path. The rules file under `.scratch/standards` is never staged or committed. Review readers and worktree subagents get only this file, never the raw presets, the Library or `~/.bedrock`. The resolver's JSON lists `missing`: entries not on this machine are skipped with a note and are not an error; mention them in the report. Only a real resolver error stops the run: say why and stop.
 
 Call the Skill tool with "implementer", with the brief it describes: ticket reference (or the described work and a slug), repo path, config root (the folder holding `docs/agents/`), base ref, the `rules` path, the isolation and verify just settled (`current` when the user asked for the current branch), and your `<name>` under work tracking. It isolates, builds test-first, commits and does the work tracking; it is the one source for those steps (ADR 0004). Do not restate them here, and never paste them as text for a subagent.
 
@@ -51,7 +57,7 @@ When it reports `blocked: <id>`, ask the user its question. Under work tracking,
 ## 5. Review
 
 1. Call the Skill tool with "code-review" on the work, giving it the same `rules` path as the implementer's brief as its standards file, and the ticket as its spec when the work is a ticket of a larger spec (the rest of the spec is not built yet).
-2. Only `hard` findings from presets and findings against the ticket send the implementer back: call "implementer" again with the same brief plus those findings; it fixes them and commits on top as a separate commit. `judgement` findings never re-dispatch: list them in the status report.
+2. Note that a review whose only findings are `judgement` ones ends the loop. Only `hard` findings from presets and findings against the ticket send the implementer back: call "implementer" again with the same brief plus those findings; it fixes them and commits on top as a separate commit. `judgement` findings never re-dispatch: list them in the status report.
 3. Report the branch, the base, the commits, the verify result, the `judgement` findings, any finding left unfixed and why, and any acceptance criterion not met. Do not merge, and do not push unless asked.
 
 ## 6. Spec mode
