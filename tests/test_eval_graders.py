@@ -325,6 +325,8 @@ class HarnessCommands(unittest.TestCase):
         self.assertIn("--skip-git-repo-check", argv)
         self.assertIn("--output-last-message", argv)
         self.assertIn('approval_policy="never"', argv)
+        self.assertTrue(any(a.startswith("sandbox_workspace_write.writable_roots") and ".agents" in a
+                            for a in argv))
 
     def test_user_only_ref_falls_back_to_skill_path_on_codex(self):
         with mock.patch.object(run, "codex_skills_dir", return_value=Path("/cache/anvil/0.3.0/skills")):

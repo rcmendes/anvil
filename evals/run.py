@@ -170,11 +170,14 @@ def codex_last_message(cwd):
 
 
 def codex_command(prompt, cwd):
-    # approval_policy=never: codex exec rejects approval requests it cannot show anyone;
-    # never keeps escalations as clean sandbox denials the model can see and route around
-    # inside workspace-write, instead of "approval request failed" stalls.
+    # approval_policy=never keeps escalations as clean sandbox denials the model can see
+    # and route around inside workspace-write, instead of "approval request failed" stalls.
+    # workspace-write protects <root>/.agents as read-only (agent-instruction guard), which
+    # setup-project must write; writable_roots re-allows it inside this disposable eval dir.
+    agents = Path(cwd).resolve() / ".agents"
     return ["codex", "exec", prompt, "--json", "--skip-git-repo-check",
             "-s", "workspace-write", "-c", 'approval_policy="never"',
+            "-c", f'sandbox_workspace_write.writable_roots=["{agents}"]',
             "--output-last-message", str(codex_last_message(cwd))]
 
 
