@@ -28,6 +28,10 @@ class ExampleLibrary(unittest.TestCase):
             lib = Path(t) / "library"
             shutil.copytree(EXAMPLES, lib)
             f = next((lib / "languages").glob("*.md"))
+            # the break must land in the copy, never in the repo's own file (no symlink, no hard link)
+            original = EXAMPLES / "languages" / f.name
+            self.assertFalse(f.is_symlink())
+            self.assertNotEqual(f.stat().st_ino, original.stat().st_ino)
             f.write_text(f.read_text().replace("applies-to:", "applies:", 1))
             problems, _ = resolve.check(ROOT / "skills" / "config" / "library", lib)
             self.assertTrue(problems)
@@ -56,6 +60,19 @@ class Guide(unittest.TestCase):
         self.assertIn("docs/config.md", (ROOT / "README.md").read_text())
         self.assertIn("docs/config.md", machine.README)
         self.assertLessEqual(len(machine.README.splitlines()), 10)
+
+    def test_no_mode_replace_anywhere_the_resolver_ignores_it(self):
+        fmt = (ROOT / "skills" / "config" / "library" / "format.md").read_text()
+        for text in (fmt, self.text):
+            self.assertNotIn("mode: replace", text)
+            self.assertNotIn("`mode`", text)
+        self.assertIn("**Severity**: off", self.text.split("Dropping a shipped rule")[1])
+
+    def test_format_md_separates_the_two_no_key_behaviours(self):
+        fmt = (ROOT / "skills" / "config" / "library" / "format.md").read_text()
+        line = next(l for l in fmt.splitlines() if l.startswith("- **`standards` scope**"))
+        self.assertIn("`standards-review` reviews every language it detects", line)
+        self.assertIn("`implement` detects nothing", line)
 
     def test_every_example_file_is_named_in_the_guide(self):
         for p in EXAMPLES.rglob("*.md"):

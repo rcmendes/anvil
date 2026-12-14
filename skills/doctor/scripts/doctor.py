@@ -18,7 +18,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TOPOLOGIES = ("single", "monorepo", "multi-repo")
-ISOLATIONS = ("worktree", "branch")
 LAYOUT = "docs/agents/layout.md"
 
 
@@ -27,6 +26,9 @@ def _resolver():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+RESOLVE = _resolver()
 
 
 def scalar(v):
@@ -115,7 +117,7 @@ def check_project(root, shipped, library, board=None):
     topology, isolation = fm.get("topology"), fm.get("isolation")
     if topology not in TOPOLOGIES:
         bad(layout_path, f"topology must be one of {', '.join(TOPOLOGIES)}, got `{topology}`")
-    if isolation not in ISOLATIONS:
+    if isolation not in RESOLVE.ISOLATIONS:
         bad(layout_path, f"isolation must be `worktree` or `branch`, got `{isolation}`; run /bedrock:setup-project")
 
     for name in ("domain.md", "issue-tracker.md"):
@@ -267,7 +269,7 @@ def board_members():
 
 
 def check_machine(shipped, library):
-    return _resolver().check(shipped, library)
+    return RESOLVE.check_machine(shipped, library)
 
 
 def main(argv=None):
@@ -277,7 +279,7 @@ def main(argv=None):
     a.add_argument("--library", help="default: $BEDROCK_HOME/library or ~/.bedrock/library")
     a.add_argument("--shipped", default=str(HERE.parent.parent / "config/library"))
     n = a.parse_args(argv)
-    lib = Path(n.library) if n.library else Path(os.environ.get("BEDROCK_HOME", Path.home() / ".bedrock")) / "library"
+    lib = Path(n.library) if n.library else RESOLVE.root() / "library"
     root = Path(n.root).resolve()
     problems, notes = [], []
     if n.scope in ("project", "all"):

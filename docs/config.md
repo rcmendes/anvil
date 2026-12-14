@@ -85,7 +85,7 @@ How the two consumers differ with no `standards` key:
 
 The resolver (`skills/config/scripts/resolve.py`) merges rules by id, shipped preset first, then Library, then project file, and writes the effective rule set inside the repo, under `.scratch/standards/`. `implement` writes one file per context, `<context>.md`. `standards-review` writes one per context and language, `<context>-<language>.md`, plus `<context>-any.md` for design entries.
 
-**Known limit: `mode: replace`.** The resolver does not implement `mode: replace` (`format.md` describes it): a project that sets it on a `standards` entry still gets extend behaviour, and the preset's rules stay. To drop a preset rule, use an `off` override in a Library or project file.
+**Dropping a shipped rule.** A project or Library file always extends the preset; there is no mode that replaces it. To drop a shipped rule, give its id `**Severity**: off` with a **Why** in a Library or project file (see `skills/config/library/format.md`, "Overriding").
 
 ## 7. Who consumes entries, and what is not checked
 
@@ -100,6 +100,6 @@ The Library lives on one machine, so a review can differ between machines, and e
 
 ## 9. Health checks with doctor
 
-`/bedrock:doctor --scope machine` (both scopes with no argument) is read-only and prints `path:line: message` for each problem in your Library; what it checks is defined in ADR 0006 and `skills/config/scripts/resolve.py` (`check`). It detects missing front matter, not malformed front matter. A missing `library/` folder is a note, not a problem. Nothing checks `config.yaml`, so a missing file is not reported.
+`/bedrock:doctor --scope machine` (both scopes with no argument) is read-only and prints `path:line: message` for each problem in your Library; what it checks is defined in ADR 0006 and `skills/config/scripts/resolve.py` (`check_machine`, the same check `/bedrock:config` runs). It detects missing front matter, not malformed front matter. A missing `library/` folder is a note, not a problem. It also checks the `isolation` value in `config.yaml` (`worktree` or `branch`); a missing `config.yaml` is fine.
 
 Doctor never fixes. Run `/bedrock:config` for the machine and `/bedrock:setup-project` for the project. `/bedrock:config` runs the same machine checks after every write.

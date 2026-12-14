@@ -20,6 +20,13 @@ def frontmatter(skill: Path) -> dict:
 
 
 class SkillStructure(unittest.TestCase):
+    def test_user_only_lists_name_every_user_only_skill(self):
+        user_only = {s.name for s in SKILLS if frontmatter(s).get("disable-model-invocation") == "true"}
+        for doc in ("CODING_STANDARDS.md", "CONTRIBUTING.md"):
+            line = next(l for l in (ROOT / doc).read_text().splitlines() if "`setup-project`" in l and "`ask`" in l)
+            listed = set(re.findall(r"`([\w-]+)`", line.split("(", 1)[1].split(")", 1)[0]))
+            self.assertEqual(listed, user_only, doc)
+
     def test_skills_found(self):
         self.assertGreaterEqual(len(SKILLS), 10)
 

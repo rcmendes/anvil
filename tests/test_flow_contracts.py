@@ -449,6 +449,8 @@ class RuleSetHandoff(unittest.TestCase):
             "Resolve its absolute path once as `<resolver>`",
             "`--language` from each `standards[].language`",
             "without it the resolver loads no language rules",
+            "in neither the shipped catalog nor the machine Library",
+            "name it in your report as a skipped language",
             "a `standards[].source` that is a path goes to `--standards`",
             "a path-valued `design` entry goes to `--standards` too",
             "`--guideline` from each `guidelines` entry by name",
@@ -458,6 +460,14 @@ class RuleSetHandoff(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertIn(text, build)
+
+    def test_spec_mode_builds_one_rules_file_per_context(self):
+        spec = section(implement, "6. Spec mode")
+        self.assertIn("one rules file per context, so a repo with several contexts gets several", spec)
+        self.assertIn("the `rules` path of the ticket's context", spec)
+        self.assertNotIn("each repo's `rules` path", spec)
+        self.assertNotIn("Fix all findings", spec)
+        self.assertIn("Fix the findings that policy selects", spec)
 
     def test_judgement_only_review_ends_the_loop(self):
         self.assertIn("a review whose only findings are `judgement` ones ends the loop", section(implement, "5. Review"))
