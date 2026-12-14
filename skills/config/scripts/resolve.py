@@ -12,7 +12,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-HEADING = re.compile(r"^### (\S+) ", re.M)
+HEADING = re.compile(r"^### (\S+)(?=[ \t]|$)", re.M)
 
 
 class ResolveError(Exception):
@@ -48,11 +48,11 @@ def rules(body, label):
     for rid, block in zip(parts[1::2], parts[2::2]):
         sev = re.search(r"\*\*Severity\*\*:\s*(\w+)", block)
         if sev and sev.group(1) == "off":
-            if not re.search(r"\*\*Why\*\*:\s*\S", block):
+            if not re.search(r"\*\*Why\*\*:[ \t]*\S", block):
                 raise ResolveError(f"{label}: rule {rid} is switched off without a reason")
             yield rid, None
         else:
-            yield rid, f"### {rid} " + block.strip() + "\n"
+            yield rid, f"### {rid}" + block.rstrip() + "\n"
 
 
 def resolve(shipped, library, languages, standards, design, guidelines, out):

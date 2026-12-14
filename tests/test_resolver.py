@@ -50,6 +50,18 @@ class Resolver(unittest.TestCase):
         with self.assertRaisesRegex(resolve.ResolveError, "KT-02"):
             self.run_()
 
+    def test_off_with_empty_why_names_rule(self):
+        write(self.lib / "languages/kotlin.md", "name: kotlin\napplies-to: [kotlin]",
+              "### KT-02 T\n**Why**:\n**Severity**: off\n")
+        with self.assertRaisesRegex(resolve.ResolveError, "KT-02"):
+            self.run_()
+
+    def test_off_on_untitled_heading_is_honoured(self):
+        write(self.lib / "languages/kotlin.md", "name: kotlin\napplies-to: [kotlin]",
+              rule("KT-01") + "### KT-03\n**Why**: Team.\n**Severity**: off\n")
+        self.run_()
+        self.assertEqual(self.ids(), ["KT-01", "KT-02"])
+
     def test_missing_named_entries_skipped_and_reported(self):
         rep = self.run_(design=["hexagonal", "nope"], guidelines=["ghost"], standards=[self.proj / "gone.md"])
         self.assertEqual(rep.missing, ["design/nope", "guidelines/ghost", "project:gone.md"])
