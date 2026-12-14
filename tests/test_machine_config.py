@@ -1,6 +1,6 @@
 """`/bedrock:config` creates the machine config safely: idempotent, contained, validated after every write.
 
-Every test points BEDROCK_HOME and HOME at temporary folders, so none can touch the real machine config.
+The machine tests point BEDROCK_HOME and HOME at temporary folders, so none can touch the real machine config.
 """
 import os
 import re
@@ -120,6 +120,14 @@ class MachineConfig(unittest.TestCase):
         self.assertIn("validation: 1 problem", r.stdout)
         self.assertIn("bad.md", r.stdout)
         self.assertEqual(r.returncode, 0, "problems in the Library are reported, they do not undo the write")
+
+    def test_hand_edited_isolation_is_reported_with_file_and_line(self):
+        self.run_machine()
+        for bad in ("teleport", "current"):
+            (self.root / "config.yaml").write_text(f"languages: {{}}\nisolation: {bad}\n")
+            r = self.run_machine()
+            self.assertIn("validation: 1 problem", r.stdout)
+            self.assertIn(f"{self.root / 'config.yaml'}:2: unknown isolation `{bad}`", r.stdout)
 
     def test_unchanged_run_still_shows_the_validation(self):
         self.run_machine()

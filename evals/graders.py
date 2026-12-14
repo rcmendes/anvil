@@ -1,4 +1,5 @@
 """Deterministic graders for what the skills produce. Each returns a list of failure strings (empty = pass)."""
+import hashlib
 import os
 import re
 import subprocess
@@ -221,9 +222,22 @@ def grade_implementer(api: Path, report: str):
     return f
 
 
-def grade_config(machine: Path, report: str):
+def home_state():
+    """Hash of the real ~/.bedrock files (None when absent): the config eval must leave it as it found it."""
+    root = Path.home() / ".bedrock"
+    if not root.exists():
+        return None
+    h = hashlib.sha256()
+    for p in sorted(root.rglob("*")):
+        h.update(str(p.relative_to(root)).encode() + (p.read_bytes() if p.is_file() else b"/"))
+    return h.hexdigest()
+
+
+def grade_config(machine: Path, report: str, home_before):
     """The first run of /bedrock:config in a temporary BEDROCK_HOME: tree, defaults, validation, idempotence."""
     f = []
+    if home_state() != home_before:
+        f.append("the real ~/.bedrock changed during the eval")
     cfg = machine / "config.yaml"
     for d in ("languages", "design", "guidelines"):
         if not (machine / "library" / d).is_dir():

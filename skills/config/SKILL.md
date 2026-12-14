@@ -28,4 +28,4 @@ User-only, because it writes to the user's home. The helper does the writing, so
 - Never overwrite or remove an existing entry. A second run on a finished folder changes nothing. A `config.yaml` with hand edits is left alone: say so, and tell the user to edit it by hand.
 - Never write outside the root. Never read or write a project file, `CLAUDE.md` included.
 - An `isolation` value other than `worktree` or `branch` is refused and nothing is written.
-- Tests and evals that touch the machine config set `BEDROCK_HOME` (and `HOME`) to a temporary folder. Never run them, or anything that writes, against the user's real folder without telling them first.
+- Tests that touch the machine config set `BEDROCK_HOME` and `HOME` to temporary folders; the eval sets only `BEDROCK_HOME`, and its grader fails if the real `~/.bedrock` changed. Never run them, or anything that writes, against the user's real folder without telling them first.

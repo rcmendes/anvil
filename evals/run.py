@@ -51,6 +51,7 @@ def run_case(name, budget, keep):
     machine = d / "machine-config"  # the config eval never sees the real machine config
     if name != "config":
         fixture.build(d, spec=name in ("decompose",), ticket=name == "implementer")
+    home_before = graders.home_state()
     out = claude(PROMPTS[name](), d, budget, {"BEDROCK_HOME": str(machine)})
     report = out.get("result", "")
     feat = d / ".scratch/statement-export"
@@ -60,7 +61,7 @@ def run_case(name, budget, keep):
     elif name == "decompose":
         fails = graders.grade_tickets(feat, fixture.SPEC)
     elif name == "config":
-        fails = graders.grade_config(machine, report)
+        fails = graders.grade_config(machine, report, home_before)
     else:
         fails = graders.grade_implementer(d / "api", report)
     if out.get("is_error"):

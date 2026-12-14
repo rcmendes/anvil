@@ -87,6 +87,10 @@ def main(argv=None):
             cfg.write_text(text)
 
     problems, notes = resolve.check(Path(resolve.__file__).resolve().parent.parent / "library", base / "library")
+    iso = re.search(r"^isolation: *(.*?) *$", cfg.read_text(), re.M)
+    if iso and iso[1] not in ISOLATIONS:
+        line = cfg.read_text()[:iso.start()].count("\n") + 1
+        problems.append((cfg, line, f"unknown isolation `{iso[1]}`; use one of {', '.join(ISOLATIONS)}"))
     print(f"machine config: {base}")
     print("validation: ok" if not problems else f"validation: {len(problems)} problem{'s' * (len(problems) != 1)}")
     for path, line, msg in problems:
