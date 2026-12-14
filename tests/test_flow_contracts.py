@@ -439,6 +439,12 @@ class SetupProjectRename(unittest.TestCase):
             with self.subTest(file=rel):
                 self.assertIsNone(old.search(p.read_text(errors="ignore")))
 
+    def test_no_bare_setup_names_the_skill(self):
+        bare = re.compile(r"`setup`|\b[Ss]etup's (?:Standards|Board|refresh|review|question|new isolation)")
+        for p in [ROOT / "README.md", *(ROOT / "skills").rglob("*.md")]:
+            with self.subTest(file=p.relative_to(ROOT).as_posix()):
+                self.assertIsNone(bare.search(p.read_text()))
+
 
 if __name__ == "__main__":
     unittest.main()
