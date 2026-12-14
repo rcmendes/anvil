@@ -9,3 +9,6 @@
 /AGENTS.md
 /.claude/CLAUDE.md
 /opencode.json
+
+# bedrock's own setup-project output: this checkout's config, per machine
+/docs/agents/
