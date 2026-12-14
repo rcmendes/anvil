@@ -36,10 +36,17 @@ def main(argv=None):
     name = fm.get("name", "")
     if not re.fullmatch(r"[\w.-]+", name) or ".." in name:
         return fail("the draft needs a plain `name` in its front matter")
+    kind = fm.get("kind")
+    if n.kind == "design" and kind not in ("style", "pattern"):
+        return fail("a design entry needs `kind: style` or `kind: pattern` in its front matter")
+    if n.kind != "design" and kind not in (None, n.kind):
+        return fail(f"front matter `kind: {kind}` does not match --kind {n.kind}")
     if n.kind == "language" and not (shipped / "languages" / f"{name}.md").is_file() and not fm.get("extensions"):
         return fail(f"`{name}` has no shipped preset: its front matter needs `extensions`")
     if n.kind == "guideline" and re.search(r"^### |\*\*Severity\*\*", body, re.M):
         return fail("a guideline has fixed sections, no rule ids or severities")
+    if not n.source and fm.get("source", "").startswith(("http://", "https://")):
+        return fail("front matter `source` is a URL: pass it as --source so every rule is checked against it")
     if n.source:
         if fm.get("source") != n.source:
             return fail("front matter `source` must be the URL")
@@ -47,15 +54,21 @@ def main(argv=None):
         if n.kind != "guideline" and (not cites or any(c.strip() != n.source for c in cites) or len(cites) != len(re.findall(r"^### ", body, re.M))):
             return fail("every rule's **Source** must be the URL")
     target = root / "library" / FOLDER[n.kind] / f"{name}.md"
-    if target.exists():
-        return fail(f"{target} already exists; entries are never overwritten")
     if not n.yes:
+        if target.exists():
+            return fail(f"{target} already exists; entries are never overwritten")
         print(f"Draft for {target} (nothing written; confirm to write):\n\n{text}")
         return 0
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text)
+    try:
+        with open(target, "x") as f:  # exclusive: never overwrites
+            f.write(text)
+    except FileExistsError:
+        return fail(f"{target} already exists; entries are never overwritten")
     problems, _ = resolve.check(shipped, root / "library")
-    mine = [p for p in problems if p[0] == target]
+    ids = re.findall(r"^### (\S+)", body, re.M)
+    # a duplicate id is reported on the later file, so also claim problems that name our ids
+    mine = [p for p in problems if p[0] == target or any(re.search(rf"(?<!\S){re.escape(i)}(?!\S)", p[2]) for i in ids)]
     if mine:
         target.unlink()
         for _, line, msg in mine:
