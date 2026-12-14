@@ -12,3 +12,4 @@
 
 # anvil's own setup-project output: this checkout's config, per machine
 /docs/agents/
+/.worktrees/
