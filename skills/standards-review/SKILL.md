@@ -31,7 +31,7 @@ Make a list of the files in scope. Skip generated and vendored files (lock files
 
 ## 2. Load the standards
 
-For each file in scope, find its context from `layout.md` (the context whose `path` holds it; the workspace level in a single repo). When `layout.md` is missing, use the fallback context named above. Read that context's `standards`, `design` and `guidelines` keys, or the workspace ones when the context has none, exactly as `format.md` defines; with no `layout.md`, both keys are absent.
+For each file in scope, find its context from `layout.md` (the context whose `path` holds it; the workspace level in a single repo). When `layout.md` is missing, use the fallback context named above. Read that context's `standards`, `design` and `guidelines` keys, or the workspace ones when the context has none, exactly as `format.md` defines; with no `layout.md`, all three keys (`standards`, `design`, `guidelines`) are absent.
 
 1. **Languages**: detect each file's language from its extension (the extensions `format.md` lists, or the `extensions` a custom entry gives). Files with no known language are reviewed only by `any` entries (design profiles).
 2. **Resolve, per context and language**: the rules are never merged by hand. The resolver is `../config/scripts/resolve.py`, relative to this installed SKILL.md (`skills/config/scripts/resolve.py` of this plugin), not your cwd, which is the user's repo. Resolve its absolute path once as `<resolver>`. Run it once per language found in the context, and once with no `--language` when files have no known language:
