@@ -39,6 +39,48 @@ class Skill(unittest.TestCase):
     def test_does_not_merge_by_hand(self):
         self.assertNotIn("combine them by id", SKILL)
 
+    def test_resolver_is_located_from_the_skill_and_run_absolute(self):
+        for text in (
+            "`../config/scripts/resolve.py`, relative to this installed SKILL.md",
+            "not your cwd, which is the user's repo",
+            "Resolve its absolute path once as `<resolver>`",
+            "python3 -B <resolver>",
+        ):
+            with self.subTest(text=text):
+                self.assertIn(text, SKILL)
+        self.assertNotIn("python3 ../config", SKILL)
+
+    def test_out_is_absolute_under_the_repo_and_never_committed(self):
+        self.assertIn("--out <repo>/.scratch/standards/<context>-<language>.md", SKILL)
+        self.assertRegex(SKILL, r"never staged or committed")
+
+    def test_standards_paths_are_absolute(self):
+        self.assertRegex(SKILL, r"(?i)absolute path[^.]*config root[^.]*joined")
+        self.assertRegex(SKILL, r"(?i)relative to cwd[^.]*missing")
+
+    def test_flags_come_from_layout_keys_like_implement(self):
+        for text in (
+            "`--language` from each `standards[].language`",
+            "a `standards[].source` that is a path goes to `--standards`",
+            "a path-valued `design` entry goes to `--standards`, never `--design`",
+            "`standards[].source` is `preset` (no flag)",
+        ):
+            with self.subTest(text=text):
+                self.assertIn(text, SKILL)
+
+    def test_standards_key_limits_the_languages(self):
+        self.assertRegex(SKILL, r"(?i)with a `standards` key[^.]*only the languages it lists")
+        self.assertRegex(SKILL, r"(?i)no `standards` key[^.]*every detected language")
+
+    def test_run_with_no_language_is_named_and_skipped_without_design(self):
+        self.assertIn("<context>-any.md", SKILL)
+        self.assertRegex(SKILL, r"(?i)skip (that|this) run when[^.]*no `design`")
+
+    def test_resolver_semantics_are_not_restated(self):
+        self.assertNotIn("drops `off` rules", SKILL)
+        self.assertNotIn("`applies-to`", SKILL)
+        self.assertNotIn("merges preset", SKILL)
+
 
 class Resolved(unittest.TestCase):
     """What the skill's resolver call returns, against a throwaway home (never the real one)."""
@@ -89,6 +131,31 @@ class Resolved(unittest.TestCase):
         go, _ = self.run_("--language", "go", "--design", "kt-only")
         self.assertIn("ME-01", ids(kt))
         self.assertNotIn("ME-01", ids(go))
+
+    def test_relative_standards_path_is_dropped_from_another_cwd_absolute_is_not(self):
+        proj = self.tmp / "repo"
+        proj.mkdir()
+        std = proj / "mine.md"
+        std.write_text("---\nname: mine\napplies-to: [kotlin]\n---\n\n# T\n\n"
+                       "### ME-01 T\n**Rule**: R.\n**Why**: W.\n**Severity**: judgement\n")
+        env = {**os.environ, "BEDROCK_HOME": str(self.home)}
+
+        def call(path, flag):
+            out = self.tmp / "o.md"
+            r = subprocess.run([sys.executable, "-B", str(RESOLVE), "--out", str(out), "--language", "kotlin",
+                                flag, path], cwd=self.tmp, env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return out, json.loads(r.stdout)
+
+        out, rep = call("mine.md", "--standards")
+        self.assertNotIn("ME-01", ids(out))
+        self.assertTrue(rep["missing"])
+        out, rep = call(str(std), "--standards")
+        self.assertIn("ME-01", ids(out))
+        self.assertEqual(rep["missing"], [])
+        out, rep = call(str(std), "--design")
+        self.assertNotIn("ME-01", ids(out))
+        self.assertTrue(rep["missing"])
 
     def test_guidelines_not_passed_gives_no_rules(self):
         self.lib("guidelines/kotlin-backend.md", "name: kotlin-backend\napplies-to: [kotlin]",
