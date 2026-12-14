@@ -53,7 +53,21 @@ PROMPTS = {
     "config": lambda h: (f"{skill_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
                          f"branch; for kotlin, design profiles hexagonal and ddd, guideline "
                          f"kotlin-backend. {NO_USER}"),
+    "setup-project": lambda h: (f"{skill_ref(h, 'setup-project')}\n\nThis workspace has never been "
+                                "configured for anvil. Answers: topology multi-repo with repos api "
+                                "(./api) and web (./web); issue tracker local; glossary GLOSSARY.md "
+                                "and ADRs docs/adr/ inside each repo; no triage skill installed, so "
+                                "skip triage labels; isolation worktree; verify "
+                                f"`{fixture.VERIFY}` in each repo; work tracking off; standards "
+                                "none, design none, guidelines none, no custom standards paths. "
+                                f"{NO_USER}"),
 }
+
+
+def instruction_files(d):
+    """Snapshot of the two instruction files setup-project owns, for the idempotence grade."""
+    return {name: (d / name).read_text() if (d / name).is_file() else None
+            for name in ("AGENTS.md", "CLAUDE.md")}
 
 
 def _sh(argv, **kw):
@@ -188,13 +202,28 @@ HARNESS_RUNNERS = {"claude": claude_run, "codex": codex_run, "devin": devin_run}
 def run_case(name, budget, keep, harness="claude"):
     d = Path(tempfile.mkdtemp(prefix=f"anvil-eval-{name}-"))
     machine = d / "machine-config"  # the config eval never sees the real machine config
-    if name != "config":
+    if name == "config":
+        pass
+    elif name == "setup-project":
+        fixture.build(d, claude_md=True, configured=False)  # a CLAUDE.md but no anvil docs yet
+    else:
         fixture.build(d, spec=name in ("decompose",), ticket=name == "implementer")
     home_before = graders.home_state()
+    first = second = None
     try:
         HARNESS_INSTALL[harness]()
-        out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget,
-                                       {"ANVIL_HOME": str(machine)})
+        env = {"ANVIL_HOME": str(machine)}
+        if name == "setup-project":
+            # the case grades idempotence, so the skill runs twice on the same workspace
+            first_out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env)
+            first = instruction_files(d)
+            out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env)
+            second = instruction_files(d)
+            if first_out.get("is_error"):
+                out["is_error"] = True
+                out["result"] = first_out.get("result", "") + "\n--- second run ---\n" + out.get("result", "")
+        else:
+            out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env)
     finally:
         HARNESS_REMOVE[harness]()
     report = out.get("result", "")
@@ -206,6 +235,8 @@ def run_case(name, budget, keep, harness="claude"):
         fails = graders.grade_tickets(feat, fixture.SPEC)
     elif name == "config":
         fails = graders.grade_config(machine, report, home_before)
+    elif name == "setup-project":
+        fails = graders.grade_setup_project(first, second)
     else:
         fails = graders.grade_implementer(d / "api", report)
     if out.get("is_error"):

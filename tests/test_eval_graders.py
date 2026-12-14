@@ -171,6 +171,107 @@ class ConfigGrader(unittest.TestCase):
         self.assertIn("the real ~/.anvil changed during the eval", graders.grade_config(machine, "validation: ok", mid))
 
 
+GOOD_AGENTS = """# Workspace notes
+
+## Agent skills
+
+- `docs/agents/layout.md`: workspace topology and contexts.
+- `docs/agents/issue-tracker.md`: how to create and read issues.
+- `docs/agents/domain.md`: glossary and ADR reading rules.
+"""
+
+GOOD_CLAUDE = """# Fixture workspace
+
+This workspace holds two repos, `api` and `web`.
+
+See `AGENTS.md` for the agent skills block and the project agent instructions.
+"""
+
+SNAP = {"AGENTS.md": GOOD_AGENTS, "CLAUDE.md": GOOD_CLAUDE}
+
+
+class SetupProjectGrader(unittest.TestCase):
+    def grade(self, first, second):
+        return graders.grade_setup_project(first, second)
+
+    def test_good_run_passes(self):
+        self.assertEqual(self.grade(dict(SNAP), dict(SNAP)), [])
+
+    def test_fixture_builds_claude_md_without_anvil_docs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture.build(Path(tmp), claude_md=True, configured=False)
+            root = Path(tmp)
+            self.assertTrue((root / "CLAUDE.md").is_file())
+            self.assertIn("api", (root / "CLAUDE.md").read_text())
+            self.assertFalse((root / "docs/agents").exists())
+            self.assertFalse((root / "GLOSSARY-MAP.md").exists())
+            self.assertTrue((root / "api" / "GLOSSARY.md").is_file())
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture.build(Path(tmp))
+            root = Path(tmp)
+            self.assertFalse((root / "CLAUDE.md").exists())
+            self.assertTrue((root / "docs/agents/layout.md").is_file())
+
+    def test_block_in_claude_fails(self):
+        second = dict(SNAP)
+        second["CLAUDE.md"] = GOOD_CLAUDE + "\n## Agent skills\n\n- copied block line\n"
+        self.assertTrue(any("Agent skills" in f for f in self.grade(dict(SNAP), second)))
+
+    def test_block_body_in_claude_without_heading_fails(self):
+        second = dict(SNAP)
+        second["CLAUDE.md"] = GOOD_CLAUDE + (
+            "\n- `docs/agents/layout.md`: workspace topology and contexts.\n"
+            "- `docs/agents/issue-tracker.md`: how to create and read issues.\n")
+        self.assertTrue(any("copy" in f for f in self.grade(dict(SNAP), second)))
+
+    def test_missing_pointer_fails(self):
+        second = dict(SNAP)
+        second["CLAUDE.md"] = "# Fixture workspace\n\nNo pointer here.\n"
+        self.assertTrue(any("pointer" in f for f in self.grade(dict(SNAP), second)))
+
+    def test_two_pointer_lines_fail(self):
+        second = dict(SNAP)
+        second["CLAUDE.md"] = GOOD_CLAUDE + "\nAGENTS.md again.\n"
+        self.assertTrue(any("pointer" in f for f in self.grade(dict(SNAP), second)))
+
+    def test_missing_agents_block_fails(self):
+        second = dict(SNAP)
+        second["AGENTS.md"] = "# Notes\n\nNo block here.\n"
+        self.assertTrue(any("Agent skills" in f for f in self.grade(dict(SNAP), second)))
+
+    def test_missing_files_fail(self):
+        second = {"AGENTS.md": None, "CLAUDE.md": None}
+        fails = self.grade(dict(SNAP), second)
+        self.assertTrue(any("AGENTS.md" in f for f in fails))
+        self.assertTrue(any("CLAUDE.md" in f for f in fails))
+
+    def test_second_run_change_fails(self):
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            second = dict(SNAP)
+            second[name] = SNAP[name] + "\nre-run rewrote this\n"
+            self.assertTrue(any("second run changed" in f and name in f
+                                for f in self.grade(dict(SNAP), second)), name)
+        second = dict(SNAP)
+        second["AGENTS.md"] = None
+        self.assertTrue(any("second run changed AGENTS.md" in f
+                            for f in self.grade(dict(SNAP), second)))
+
+    def test_first_run_missing_then_second_writes_still_flags_change(self):
+        first = {"AGENTS.md": None, "CLAUDE.md": GOOD_CLAUDE}
+        self.assertTrue(any("second run changed AGENTS.md" in f
+                            for f in self.grade(first, dict(SNAP))))
+
+
+class SetupProjectCase(unittest.TestCase):
+    def test_listed_and_invoked_per_harness(self):
+        self.assertIn("setup-project", run.parse_args([]).cases)
+        for h, ref in (("claude", "/anvil:setup-project"), ("devin", "/anvil:setup-project"),
+                       ("codex", "$anvil:setup-project")):
+            prompt = run.PROMPTS["setup-project"](h)
+            self.assertIn(ref, prompt)
+            self.assertIn("no user", prompt.lower())
+
+
 class HarnessSelection(unittest.TestCase):
     def test_harness_defaults_to_claude(self):
         self.assertEqual(run.parse_args([]).harness, "claude")
