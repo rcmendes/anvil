@@ -326,6 +326,16 @@ class HarnessCommands(unittest.TestCase):
         self.assertIn("--output-last-message", argv)
         self.assertIn('approval_policy="never"', argv)
 
+    def test_user_only_ref_falls_back_to_skill_path_on_codex(self):
+        with mock.patch.object(run, "codex_skills_dir", return_value=Path("/cache/anvil/0.3.0/skills")):
+            ref = run.user_only_ref("codex", "setup-project")
+            self.assertIn("$anvil:setup-project", ref)
+            self.assertIn("/cache/anvil/0.3.0/skills/setup-project/SKILL.md", ref)
+        with mock.patch.object(run, "codex_skills_dir", return_value=None):
+            self.assertEqual(run.user_only_ref("codex", "setup-project"), "$anvil:setup-project")
+        for h in ("claude", "devin"):
+            self.assertEqual(run.user_only_ref(h, "setup-project"), f"/anvil:setup-project")
+
     def test_devin_commands(self):
         for argv in run.devin_install_commands() + run.devin_remove_commands():
             self.assertEqual(argv[:2], ["devin", "plugins"])

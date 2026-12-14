@@ -48,18 +48,44 @@ def skill_ref(harness, skill):
     return f"$anvil:{skill}" if harness == "codex" else f"/anvil:{skill}"
 
 
+def codex_skills_dir():
+    """The installed anvil skills dir in codex's plugin cache (None when absent)."""
+    root = Path.home() / ".codex/plugins/cache/anvil/anvil"
+    versions = sorted(root.glob("*/skills"), key=lambda p: p.parent.name)
+    return versions[-1] if versions else None
+
+
+def user_only_ref(harness, skill):
+    """skill_ref for a user-only skill, with a file-path fallback on codex.
+
+    codex exec cannot expand `$skill` for explicit-only skills
+    (policy.allow_implicit_invocation: false): they are excluded from the advertised
+    skill list and the mention never resolves (openai/codex#40600, #23454). The TUI
+    picker works, so this is an exec-only gap; the eval points at the installed
+    SKILL.md instead. Model-invocable skills need no fallback.
+    """
+    ref = skill_ref(harness, skill)
+    if harness != "codex":
+        return ref
+    d = codex_skills_dir()
+    if not d:
+        return ref
+    return (f"{ref} — if that mention does not resolve, read `{d}/{skill}/SKILL.md` "
+            "and follow it instead")
+
+
 PROMPTS = {
-    "specify": lambda h: f"{skill_ref(h, 'specify')}\n\n{fixture.SPEC_PROMPT_CONVERSATION}\n{NO_USER}",
-    "decompose": lambda h: (f"{skill_ref(h, 'decompose')} statement-export\n\nThe quiz answers are: "
+    "specify": lambda h: f"{user_only_ref(h, 'specify')}\n\n{fixture.SPEC_PROMPT_CONVERSATION}\n{NO_USER}",
+    "decompose": lambda h: (f"{user_only_ref(h, 'decompose')} statement-export\n\nThe quiz answers are: "
                             f"granularity right, dependencies right, nothing to merge or split. {NO_USER}"),
     "implementer": lambda h: (f"{skill_ref(h, 'implementer')}\n\nBrief: ticket 01-statement-csv-endpoint "
                               "(local tracker, feature statement-export); repo path ./api; config root . "
                               "(the workspace folder); base ref main; isolation worktree; verify "
                               f"`{fixture.VERIFY}`. No work tracking. {NO_USER}"),
-    "config": lambda h: (f"{skill_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
+    "config": lambda h: (f"{user_only_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
                          f"branch; for kotlin, design profiles hexagonal and ddd, guideline "
                          f"kotlin-backend. {NO_USER}"),
-    "setup-project": lambda h: (f"{skill_ref(h, 'setup-project')}\n\nThis workspace has never been "
+    "setup-project": lambda h: (f"{user_only_ref(h, 'setup-project')}\n\nThis workspace has never been "
                                 "configured for anvil. Answers: topology multi-repo with repos api "
                                 "(./api) and web (./web); issue tracker local; glossary GLOSSARY.md "
                                 "and ADRs docs/adr/ inside each repo; no triage skill installed, so "
