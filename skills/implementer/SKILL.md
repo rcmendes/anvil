@@ -27,7 +27,7 @@ The dispatcher gives you:
 
 ## Isolate
 
-`<id>` is the ticket key as orbit names `.worktrees/<id>`, or the brief's slug for work with no ticket. If `ticket/<id>` already exists (a re-dispatch), reuse it and its worktree; never re-create or reset it.
+`<id>` names the worktree `.worktrees/<id>` and the branch `ticket/<id>`. Under Orbit it is the ticket's lowercase `id` from "fetch" (what "claim in worktree" uses), not its key. With another tracker it is the ticket key, and for work with no ticket the brief's slug. If `ticket/<id>` already exists (a re-dispatch), reuse it and its worktree; never re-create or reset it.
 
 - `worktree`: `git -C <repo> worktree add <repo>/.worktrees/<id> -b ticket/<id> <base>`, and work only inside it. Never check out the base in the main checkout first: it may be checked out elsewhere, and the main checkout is not yours.
 - `branch`: refuse a dirty `git -C <repo> status --porcelain`; otherwise `git -C <repo> switch -c ticket/<id> <base>`.
@@ -80,6 +80,7 @@ Your final message to the dispatcher (the hand-back itself) is the report. Never
 - per acceptance criterion: the check that failed first, and whether it now passes;
 - the test seams you picked that the ticket or spec did not name;
 - each check that skipped or could not run for want of untracked material;
+- under work tracking with "submit": its result (the ticket is now `in_review`), or the error that stopped it. A report without it is not finished;
 - any criterion not met, and why;
 - on a re-dispatch, what changed since the last report.
 
