@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""Diagnose a bedrock project and the machine config (ADR 0006). Read-only; standard library only.
+
+Project scope: `docs/agents/layout.md` and its sibling files, the workspace and glossary maps, the
+tracker adapter copies, the Board's members, `.gitignore`, and the presets, design profiles and
+guidelines the layout names. Machine scope: the helper's `--check` (skills/config/scripts/resolve.py).
+A problem is (path, line or None, message); a note is a string.
+"""
+import argparse
+import importlib.util
+import json
+import os
+import posixpath
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TOPOLOGIES = ("single", "monorepo", "multi-repo")
+LAYOUT = "docs/agents/layout.md"
+
+
+def _resolver():
+    spec = importlib.util.spec_from_file_location("resolve", HERE.parent.parent / "config/scripts/resolve.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+RESOLVE = _resolver()
+
+
+def scalar(v):
+    v = v.strip()
+    if v.startswith("[") and v.endswith("]"):
+        return [x.strip().strip("\"'") for x in v[1:-1].split(",") if x.strip()]
+    return v.strip("\"'")
+
+
+def parse(lines):
+    """Read the YAML subset bedrock writes: scalars, inline lists, and lists of flat mappings.
+
+    shortcut: no multi-line scalars, anchors or nested mappings; fix here if `layout.md` ever needs them.
+    """
+    out, key, cur = {}, None, None
+    for raw in lines:
+        line = re.sub(r"(^|\s)#.*$", "", raw).rstrip()
+        if not line.strip() or line.strip() == "---":
+            continue
+        s = line.strip()
+        if not line[0].isspace():
+            k, _, v = line.partition(":")
+            key, cur = k.strip(), None
+            out[key] = scalar(v) if v.strip() else None
+        elif s.startswith("- "):
+            s = s[2:].strip()
+            if out.get(key) is None:
+                out[key] = []
+            if re.match(r"[\w-]+:(\s|$)", s):
+                k, _, v = s.partition(":")
+                cur = {k.strip(): scalar(v)}
+                out[key].append(cur)
+            else:
+                cur = None
+                out[key].append(scalar(s))
+        elif cur is not None and ":" in s:
+            k, _, v = s.partition(":")
+            cur[k.strip()] = scalar(v)
+    return out
+
+
+def front_matter(text):
+    m = re.match(r"---\n(.*?)\n---", text, re.S)
+    return parse(m.group(1).splitlines()) if m else {}
+
+
+def norm(p):
+    return posixpath.normpath(p.strip().replace("\\", "/")) if p else ""
+
+
+def map_entries(text):
+    """`- name: glossary/path.md, adr/path/` lines of GLOSSARY-MAP.md -> {name: (glossary, adr)}.
+
+    shortcut: only bullet or table lines of that shape; a freer prose map is read as having no entries.
+    """
+    out = {}
+    for line in text.splitlines():
+        m = re.match(r"^\s*(?:[-*|]\s*)?[*`]*([\w.-]+)[*`]*\s*[:|]\s*(.*)$", line)
+        if not m:
+            continue
+        toks = [t.strip("`()*|") for t in re.split(r"[,\s|]+", m.group(2))]
+        paths = [t for t in toks if "/" in t or t.endswith(".md")]
+        out[m.group(1)] = (next((norm(t) for t in paths if t.endswith(".md")), None),
+                           next((norm(t) for t in paths if not t.endswith(".md")), None))
+    return out
+
+
+def check_project(root, shipped, library, board=None):
+    """Return (problems, notes) for the project whose `docs/agents/` lives under `root`.
+
+    `library` is the machine Library folder or None; `board` the Board's member paths or None
+    when they are unknown (the check is then skipped).
+    """
+    root, shipped = Path(root), Path(shipped)
+    problems, notes = [], []
+    roots = [shipped] + ([Path(library)] if library and Path(library).is_dir() else [])
+    layout_path = root / LAYOUT
+
+    def bad(path, msg, line=None):
+        problems.append((Path(path), line, msg))
+
+    if not layout_path.is_file():
+        bad(layout_path, "missing; run /bedrock:setup-project")
+        return problems, notes
+    fm = front_matter(layout_path.read_text())
+    topology, isolation = fm.get("topology"), fm.get("isolation")
+    if topology not in TOPOLOGIES:
+        bad(layout_path, f"topology must be one of {', '.join(TOPOLOGIES)}, got `{topology}`")
+    if isolation not in RESOLVE.ISOLATIONS:
+        bad(layout_path, f"isolation must be `worktree` or `branch`, got `{isolation}`; run /bedrock:setup-project")
+
+    for name in ("domain.md", "issue-tracker.md"):
+        if not (root / "docs/agents" / name).is_file():
+            bad(root / "docs/agents" / name, "missing; run /bedrock:setup-project")
+
+    contexts = fm.get("contexts") or []
+    if topology in ("monorepo", "multi-repo") and not contexts:
+        bad(layout_path, f"{topology} needs `contexts`")
+    repos = {c.get("name"): root / c.get("path", ".") for c in contexts} if topology == "multi-repo" else {}
+    for name, path in repos.items():
+        if not (path / ".git").exists():
+            bad(layout_path, f"repo `{name}`: {path} does not exist or has no .git")
+
+    for who, scope in ([("", fm)] if topology == "single" else [(f"context `{c.get('name')}`: ", c) for c in contexts]):
+        if not scope.get("verify"):
+            notes.append(f"{who}no `verify` command in layout.md; /bedrock:setup-project asks for one")
+    for key in ("standards", "design"):
+        if key not in fm and not any(key in c for c in contexts):
+            notes.append(f"layout.md has no `{key}` key; /bedrock:setup-project asks for it")
+
+    _maps(root, topology, fm, contexts, bad)
+    for who, scope in [("", fm)] + [(f"context `{c.get('name')}`: ", c) for c in contexts]:
+        _names(root, roots, scope, who, layout_path, bad, notes)
+
+    repo_dirs = [p for p in (repos.values() if topology == "multi-repo" else [root]) if p.is_dir()]
+    if isolation == "worktree":
+        for repo in repo_dirs:
+            ignore = repo / ".gitignore"
+            lines = [l.strip().lstrip("/") for l in ignore.read_text().splitlines()] if ignore.is_file() else []
+            if not {".worktrees", ".worktrees/"} & set(lines):
+                bad(ignore, "does not ignore `.worktrees/`; /bedrock:setup-project offers to add it")
+
+    _adapters(root, bad, notes)
+    if (root / "docs/agents/work-tracking.md").is_file() and board is not None:
+        members = {os.path.realpath(b) for b in board}
+        for repo in repo_dirs:
+            if os.path.realpath(repo) not in members:
+                bad(layout_path, f"repo {repo} is not a member of the Board; run `orbit repo add {repo}`")
+    return problems, notes
+
+
+def _names(root, roots, scope, who, layout_path, bad, notes):
+    def in_library(folder, name):
+        return any((r / folder / f"{name}.md").is_file() for r in roots)
+
+    for e in scope.get("standards") or []:
+        lang, src = e.get("language"), e.get("source", "preset")
+        if src != "preset" and not (root / src).is_file():
+            bad(layout_path, f"{who}standards source `{src}` does not exist")
+        if not in_library("languages", lang) and "extensions" not in e:
+            bad(layout_path, f"{who}language `{lang}` has no preset and no `extensions`")
+    for d in scope.get("design") or []:
+        if "/" in d or d.endswith(".md"):
+            if not (root / d).is_file():
+                bad(layout_path, f"{who}design file `{d}` does not exist")
+        elif not in_library("design", d):
+            bad(layout_path, f"{who}design profile `{d}` is neither shipped nor in the Library")
+    for g in scope.get("guidelines") or []:
+        if not in_library("guidelines", g):
+            notes.append(f"{who}guideline `{g}` is not on this machine; it is skipped")
+
+
+def sections(text):
+    """`##` and `###` sections of a Markdown file -> {heading: body}."""
+    out, key, buf = {}, None, []
+    for line in text.splitlines():
+        if re.match(r"#{2,3} ", line):
+            if key:
+                out[key] = "\n".join(buf).strip()
+            key, buf = line.strip(), []
+        elif key:
+            buf.append(line.rstrip())
+    if key:
+        out[key] = "\n".join(buf).strip()
+    return out
+
+
+def _adapters(root, bad, notes):
+    """Compare the project's copies with the adapters bedrock ships (setup-project's re-run reads this)."""
+    tracker_file = root / "docs/agents/issue-tracker.md"
+    if not tracker_file.is_file():
+        return
+    m = re.search(r"^# Tracker adapter: (.+)$", tracker_file.read_text(), re.M)
+    if not m:
+        notes.append("issue-tracker.md names no tracker (`# Tracker adapter: <name>`); adapter copy not compared")
+        return
+    name = m.group(1).strip()
+    if name.lower() == "other":
+        return
+    trackers = HERE.parent.parent / "setup-project/trackers"
+    for copy, shipped in ((tracker_file, trackers / f"{name.lower()}.md"),
+                          (root / "docs/agents/work-tracking.md", trackers / f"{name.lower()}.work-tracking.md")):
+        if not copy.is_file():
+            continue
+        if not shipped.is_file():
+            notes.append(f"bedrock ships no adapter for `{name}`; {copy.name} not compared")
+            continue
+        have, want = sections(copy.read_text()), sections(shipped.read_text())
+        missing = [h for h in want if h not in have]
+        differs = [h for h in want if h in have and have[h] != want[h]]
+        if missing or differs:
+            bad(copy, "stale adapter copy; " + "; ".join(
+                f"{label}: {', '.join(h.lstrip('# ') for h in hs)}" for label, hs in (("missing", missing), ("differs", differs)) if hs)
+                + "; /bedrock:setup-project refreshes it")
+
+
+def _maps(root, topology, fm, contexts, bad):
+    need_map = topology in ("monorepo", "multi-repo")
+    map_path, ws_path = root / "GLOSSARY-MAP.md", root / ".agents/workspace.yaml"
+    if need_map and not map_path.is_file():
+        bad(map_path, f"missing; {topology} needs it")
+    if topology == "multi-repo" and not ws_path.is_file():
+        bad(ws_path, "missing; multi-repo needs it")
+    wanted = {c.get("name"): c for c in contexts}
+    if ws_path.is_file():
+        ws = {r["name"]: r for v in parse(ws_path.read_text().splitlines()).values()
+              if isinstance(v, list) for r in v if isinstance(r, dict) and "name" in r}
+        for name in sorted(wanted.keys() - ws.keys()):
+            bad(ws_path, f"context `{name}` is in layout.md but not here")
+        for name in sorted(ws.keys() - wanted.keys()):
+            bad(ws_path, f"`{name}` is here but not in layout.md")
+        for name in wanted.keys() & ws.keys():
+            if "path" in ws[name] and norm(ws[name]["path"]) != norm(wanted[name].get("path")):
+                bad(ws_path, f"`{name}` path is `{ws[name]['path']}` here and `{wanted[name].get('path')}` in layout.md")
+    if need_map and map_path.is_file():
+        entries = map_entries(map_path.read_text())
+        for name in sorted(wanted.keys() - entries.keys()):
+            bad(map_path, f"context `{name}` is in layout.md but not here")
+        for name in sorted(entries.keys() - wanted.keys()):
+            bad(map_path, f"`{name}` is here but not in layout.md")
+        for name in wanted.keys() & entries.keys():
+            c = wanted[name]
+            base = c.get("path", ".")
+            for label, got, key, default in (("glossary", entries[name][0], "glossary", "GLOSSARY.md"),
+                                             ("ADR folder", entries[name][1], "adr", "docs/adr/")):
+                want = norm(posixpath.join(norm(base), c.get(key) or fm.get(key) or default))
+                if got and got != want:
+                    bad(map_path, f"`{name}` {label} is `{got}` here and `{want}` in layout.md")
+
+
+def board_members():
+    """Paths of the Board's member repositories, or None when `orbit` cannot say."""
+    try:
+        out = subprocess.run(["orbit", "repo", "list", "--json"], capture_output=True, text=True, timeout=30)
+        return [r["path"] for r in json.loads(out.stdout)["data"]["repositories"]]
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return None
+
+
+def check_machine(shipped, library):
+    return RESOLVE.check_machine(shipped, library)
+
+
+def main(argv=None):
+    a = argparse.ArgumentParser(description=__doc__)
+    a.add_argument("--root", default=".", help="folder holding docs/agents/")
+    a.add_argument("--scope", choices=("project", "machine", "all"), default="all")
+    a.add_argument("--library", help="default: $BEDROCK_HOME/library or ~/.bedrock/library")
+    a.add_argument("--shipped", default=str(HERE.parent.parent / "config/library"))
+    n = a.parse_args(argv)
+    lib = Path(n.library) if n.library else RESOLVE.root() / "library"
+    root = Path(n.root).resolve()
+    problems, notes = [], []
+    if n.scope in ("project", "all"):
+        board = board_members() if (root / "docs/agents/work-tracking.md").is_file() else None
+        if board is None and (root / "docs/agents/work-tracking.md").is_file():
+            notes.append("could not read the Board's members (`orbit repo list --json`); membership not checked")
+        p, t = check_project(root, n.shipped, lib if lib.is_dir() else None, board)
+        problems += p
+        notes += t
+    if n.scope in ("machine", "all"):
+        p, t = check_machine(n.shipped, lib)
+        problems += p
+        notes += t
+    for note in notes:
+        print(f"note: {note}")
+    for path, line, msg in problems:
+        try:
+            path = Path(path).relative_to(root)
+        except ValueError:
+            pass
+        print(f"{path}:{line}: {msg}" if line else f"{path}: {msg}")
+    print(f"doctor: {len(problems)} problem(s), {len(notes)} note(s)")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

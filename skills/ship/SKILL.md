@@ -14,7 +14,7 @@ The deterministic steps are scripted in `scripts/ship.py`, relative to this inst
 
 ## Read first
 
-- `docs/agents/layout.md` and `docs/agents/issue-tracker.md`. If one is missing, tell the user to run `/bedrock:setup` and stop.
+- `docs/agents/layout.md` and `docs/agents/issue-tracker.md`. If one is missing, tell the user to run `/bedrock:setup-project` and stop.
 - The spec or tickets the user names. With no argument, ask which spec or tickets to ship.
 
 ## Rules
@@ -101,7 +101,7 @@ An early PR cannot list siblings created after it. Once all PRs exist, for each 
 
 ## 7. Record delivery
 
-Optional operation "record delivery" (gated as in `skills/setup/trackers/README.md`, "Optional operations"). For each repo with a PR (created or reused), run it with the repo's branch and PR URL on every ticket in that repo and on the spec. Without it, skip.
+Optional operation "record delivery" (gated as in `skills/setup-project/trackers/README.md`, "Optional operations"). For each repo with a PR (created or reused), run it with the repo's branch and PR URL on every ticket in that repo and on the spec. Without it, skip.
 
 ## 8. Report
 

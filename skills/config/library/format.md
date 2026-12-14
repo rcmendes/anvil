@@ -1,6 +1,10 @@
 # Standards format
 
-The one definition of what a standards file looks like, how a project points at them in `layout.md`, and how rejected findings are remembered. `standards-review`, `setup` and `boot` point here and do not restate it. The decisions behind this are in bedrock's ADR 0003.
+The one definition of what a standards file looks like, how a project points at them in `layout.md`, and how rejected findings are remembered. `standards-review`, `setup-project` and `boot` point here and do not restate it. It lives in the `config` skill's catalog, next to the shipped files. The decisions behind this are in bedrock's ADRs 0003 and 0005.
+
+## Front matter
+
+Every shipped file starts with front matter: `name` (the file name without `.md`), `description`, and a required `applies-to`: `any`, or a list of languages such as `[kotlin]`. A missing `applies-to` never means `any`. A language file in `languages/` adds `extensions` (without the dot); a design file in `design/` adds `kind` (`style` or `pattern`). An optional `retired` key lists retired rule ids (see Id below). Quote `description`: it usually contains a colon.
 
 ## Rule
 
@@ -15,7 +19,7 @@ One rule per `###` heading, in this order. A standards file is Markdown: a `# <N
 **Example**: optional; a short snippet or a sentence.
 ```
 
-- **Id**: a short prefix plus a number, unique across every file loaded for a run. Presets use `KT`, `TS`, `GO`, `RS`, design profiles `DDD` and `HEX`. A custom file picks its own prefix, or reuses a preset id to override it (see Overriding).
+- **Id**: a short prefix plus a number, unique across every file loaded for a run. A shipped id is never reused: a rule that is removed is retired, and its id stays retired, so a user's override or `off` cannot start targeting a different rule. Retired ids: none yet; when one exists, list it in the file's front matter under `retired`. Presets use `KT`, `TS`, `GO`, `RS`, design profiles `DDD` and `HEX`. A custom file picks its own prefix, or reuses a preset id to override it (see Overriding).
 - **Rule**: one sentence, about the code and not about a tool.
 - **Why**: one or two sentences.
 - **Severity**: `hard` or `judgement`. `hard` means the breach is unambiguous from the code; everything else is `judgement`. A third value, `off`, is only for overriding (see Overriding).
@@ -34,7 +38,7 @@ A design profile uses the same rule format and is language-agnostic: its rules s
 
 ## `layout.md` keys
 
-Two optional keys. Workspace default at the top level, or per context under `contexts`.
+Three optional keys. Workspace default at the top level, or per context under `contexts`.
 
 ```yaml
 standards:
@@ -42,24 +46,26 @@ standards:
     source: preset          # preset | a path relative to the folder holding docs/agents/
   - language: kotlin
     source: docs/standards/kotlin.md
-    mode: extend            # extend (default) | replace
   - language: elixir        # a language with no preset needs a path and its extensions
     source: docs/standards/elixir.md
     extensions: [ex, exs]
 design: [ddd, hexagonal]    # profile names, or paths to your own files
+guidelines: [kotlin-backend]  # guideline names; names only, never paths
 ```
 
 - **Languages and extensions**: presets exist for `kotlin` (`.kt`, `.kts`), `typescript` (`.ts`, `.tsx`), `go` (`.go`) and `rust` (`.rs`). A language without a preset must give `extensions`.
-- **Sources**: `preset` loads the shipped file. A path loads your own file. Both may be listed for one language. `mode` applies to the path entry: `extend` keeps the preset and adds the custom rules, `replace` drops the preset for that language.
-- **No `standards` key**: presets for every language detected in the files under review.
-- **No `design` key**: no design profile applies. There is no default. `design: []` means the project chose no design profile, with the same effect as no key, and is how `setup` records the answer.
+- **Sources**: `preset` loads the shipped file. A path loads your own file. Both may be listed for one language. A path entry always extends the preset: its rules combine with the preset's by id (see Overriding). There is no way to drop the whole preset; to drop one shipped rule, set it `off` with a **Why**.
+- **`standards` scope**: a present `standards` key limits the reviewed languages to the ones it lists; a language found in the files and absent from it is skipped. With no key, `standards-review` reviews every language it detects in the files under review, each on its preset; `implement` detects nothing and takes `--language` only from `standards[].language`, so it loads no language rules.
+- **A path-valued `design` entry** is a file of the project's own rules: `implement` and `standards-review` give it to the resolver's `--standards`, never `--design` (which looks names up in the catalog).
+- **`guidelines`**: names of Library or shipped guidelines the project opted into; `setup-project` writes them, and `implement` passes them to the resolver as `--guideline`. `standards-review` never does, because guidelines have no ids or severities. A name not on this machine is skipped with a note. `guidelines: []` or no key: none apply, with no default.
+- **No `design` key**: no design profile applies. There is no default. `design: []` means the project chose no design profile, with the same effect as no key, and is how `setup-project` records the answer.
 - **Per context**: a context's `standards` or `design` replaces the workspace one entirely; it is not merged. A context without its own key uses the workspace one.
 
 ## Overriding
 
 Rules from every loaded file combine by id. A custom rule with the same id as a preset rule replaces it. A custom rule with a new id is added. Severity `off` disables a rule; the entry may omit **Rule**, and must carry a **Why** saying why. `off` is how "never for this rule" is recorded.
 
-Worked example, `docs/standards/kotlin.md`, loaded with `mode: extend`:
+Worked example, `docs/standards/kotlin.md`, loaded as a `source` path:
 
 ```md
 # Kotlin standards (this project)

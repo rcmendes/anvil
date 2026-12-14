@@ -1,3 +1,7 @@
+---
+status: accepted; where the presets live and who owns `format.md` are superseded by ADR 0005
+---
+
 # Standards review ranks findings, the user decides, and design profiles are opt-in
 
 `/bedrock:standards-review` reviews code against per-language standards files and, if the project opted in, design profiles. It produces a structured list of findings and a ranked list with a recommended fix for each. The user approves or rejects each finding. An approved finding becomes a ticket through the tracker adapter; the skill never edits code. The project's choices live in two `layout.md` keys, `standards` and `design`.

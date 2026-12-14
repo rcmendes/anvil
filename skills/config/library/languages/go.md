@@ -1,3 +1,10 @@
+---
+name: go
+description: "Go standards: shipped rules for Go code."
+applies-to: [go]
+extensions: [go]
+---
+
 # Go standards
 
 Sources: Effective Go (https://go.dev/doc/effective_go), Go Code Review Comments (https://go.dev/wiki/CodeReviewComments), and the Go Blog posts cited per rule. What `gofmt`, `go vet` and the compiler enforce is left out.

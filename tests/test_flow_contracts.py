@@ -25,7 +25,7 @@ def section(text, heading):
 specify, decompose = read("skills/specify/SKILL.md"), read("skills/decompose/SKILL.md")
 implement, implementer = read("skills/implement/SKILL.md"), read("skills/implementer/SKILL.md")
 story_format = read("skills/specify/story-format.md")
-trackers = {p.stem: p.read_text() for p in (S / "setup/trackers").glob("*.md")
+trackers = {p.stem: p.read_text() for p in (S / "setup-project/trackers").glob("*.md")
             if "." not in p.stem and p.stem not in ("README",)}
 FLOW = {"specify": specify, "decompose": decompose, "implement": implement, "implementer": implementer}
 
@@ -60,6 +60,13 @@ class Handoffs(unittest.TestCase):
         self.assertNotIn("disable-model-invocation", implementer.split("\n---\n")[0])
         self.assertIn("never this skill, which is user-only", implement)
 
+    def test_skills_invoked_by_skills_are_model_invocable_and_documented(self):
+        # boot invokes doctor with the Skill tool, so doctor must stay model-invocable and be named.
+        self.assertNotIn("disable-model-invocation", read("skills/doctor/SKILL.md").split("\n---\n")[0])
+        self.assertIn("`doctor` (called by `boot`)", read("CODING_STANDARDS.md"))
+        self.assertIn("`doctor`, called by `boot`", read("CONTRIBUTING.md"))
+        self.assertIn("`--root`", read("skills/boot/SKILL.md"))
+
 
 class Specify(unittest.TestCase):
     def test_template_sections_in_order(self):
@@ -85,7 +92,7 @@ class Specify(unittest.TestCase):
     def test_requires_setup_files(self):
         for f in ("layout.md", "domain.md", "issue-tracker.md"):
             self.assertIn(f"docs/agents/{f}", specify)
-        self.assertIn("/bedrock:setup", specify)
+        self.assertIn("/bedrock:setup-project", specify)
 
     def test_stories_have_no_status_and_no_child_issues(self):
         self.assertIn("No status", specify)
@@ -176,7 +183,7 @@ class AdapterOperations(unittest.TestCase):
                     self.assertIn(op, heads)
 
     def test_operations_named_by_skills_exist(self):
-        orbit_wt = read("skills/setup/trackers/orbit.work-tracking.md")
+        orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
         heads = {h.lower() for h in re.findall(r"^### (.+)$", orbit_wt, re.M)}
         for op in ("claim", "claim in worktree", "heartbeat", "checkpoint", "ask", "answer",
                    "finish", "takeover", "claim without overlap", "submit", "review verdict"):
@@ -186,9 +193,9 @@ class AdapterOperations(unittest.TestCase):
 
     def test_optional_ops_are_gated(self):
         for op in ("claim without overlap", "submit", "review verdict"):
-            body = section(read("skills/setup/trackers/orbit.work-tracking.md"), "Optional operations")
+            body = section(read("skills/setup-project/trackers/orbit.work-tracking.md"), "Optional operations")
             self.assertIn(f"### {op}", body)
-        self.assertIn("Requires capability:", read("skills/setup/trackers/orbit.work-tracking.md"))
+        self.assertIn("Requires capability:", read("skills/setup-project/trackers/orbit.work-tracking.md"))
 
 
 class ImplementerProtocol(unittest.TestCase):
@@ -218,6 +225,13 @@ class ImplementerProtocol(unittest.TestCase):
         # 'current' is only ever user-requested, never persisted
         self.assertIn("only from the brief, never from `layout.md`", implementer)
         self.assertIn("only when the user asks for it in words", implement)
+
+    def test_config_root_is_read_from_outside_the_worktree(self):
+        # docs/agents may be gitignored or outside the repo, so a worktree may lack it
+        for text in (implement, implementer):
+            self.assertIn("config root", text)
+        self.assertIn("never from a worktree", implementer)
+        self.assertIn("<config root>/docs/agents/work-tracking.md", implementer)
 
     def test_tdd_is_mandatory(self):
         self.assertRegex(implementer, r'Skill tool with "tdd" before writing any code')
@@ -350,7 +364,7 @@ class KeyRules(unittest.TestCase):
         self.assertIn("rewrite only the generated table, never the whole file", decompose)
 
     def test_decompose_stops_without_setup_or_story_format(self):
-        self.assertIn("If one is missing, tell the user to run `/bedrock:setup` and stop", decompose)
+        self.assertIn("If one is missing, tell the user to run `/bedrock:setup-project` and stop", decompose)
         self.assertIn("If it cannot be read, say so and stop", decompose)
         self.assertIn("Do not claim there are no stories until you have read that section", decompose)
 
@@ -416,6 +430,81 @@ class KeyRules(unittest.TestCase):
         self.assertIn("Submit again after each re-dispatch", implementer)
         self.assertIn("Read `git log <base>..` before changing anything", implementer)
         self.assertIn("never invent one", implementer)
+
+
+class RuleSetHandoff(unittest.TestCase):
+    """ADR 0005: one effective rule set path reaches code-review and every implementer."""
+
+    def test_implement_builds_and_passes_the_rule_set(self):
+        self.assertIn("skills/config/scripts/resolve.py", implement)
+        self.assertIn(".scratch/standards/<context>.md", implement)
+        self.assertIn("`rules` path", section(implement, "4. Build"))
+        self.assertIn("same `rules` path", section(implement, "5. Review"))
+        self.assertIn("same `rules` path", section(implement, "6. Spec mode"))
+
+    def test_resolver_call_contract(self):
+        build = section(implement, "4. Build")
+        for text in (
+            "`../config/scripts/resolve.py`, relative to this installed SKILL.md",
+            "Resolve its absolute path once as `<resolver>`",
+            "`--language` from each `standards[].language`",
+            "without it the resolver loads no language rules",
+            "in neither the shipped catalog nor the machine Library",
+            "name it in your report as a skipped language",
+            "a `standards[].source` that is a path goes to `--standards`",
+            "a path-valued `design` entry goes to `--standards` too",
+            "`--guideline` from each `guidelines` entry by name",
+            "entries not on this machine are skipped with a note and are not an error",
+            "Only a real resolver error stops the run",
+            "is never staged or committed",
+        ):
+            with self.subTest(text=text):
+                self.assertIn(text, build)
+
+    def test_spec_mode_builds_one_rules_file_per_context(self):
+        spec = section(implement, "6. Spec mode")
+        self.assertIn("one rules file per context, so a repo with several contexts gets several", spec)
+        self.assertIn("the `rules` path of the ticket's context", spec)
+        self.assertNotIn("each repo's `rules` path", spec)
+        self.assertNotIn("Fix all findings", spec)
+        self.assertIn("Fix the findings that policy selects", spec)
+
+    def test_judgement_only_review_ends_the_loop(self):
+        self.assertIn("a review whose only findings are `judgement` ones ends the loop", section(implement, "5. Review"))
+
+    def test_re_dispatch_policy(self):
+        for name in ("5. Review", "6. Spec mode"):
+            with self.subTest(section=name):
+                body = section(implement, name)
+                self.assertIn("Only `hard` findings from presets and findings against the ticket", body)
+                self.assertIn("`judgement` findings", body)
+                self.assertIn("status report", body)
+        self.assertIn("in each PR", section(implement, "6. Spec mode"))
+
+    def test_implementer_follows_the_rules(self):
+        self.assertIn("`rules`: the path of the effective rule set", implementer)
+        self.assertIn("Follow the rule set at `rules` while you build", implementer)
+
+
+class SetupProjectRename(unittest.TestCase):
+    def test_no_live_file_names_the_old_skill(self):
+        self.assertTrue((S / "setup-project/SKILL.md").exists())
+        self.assertFalse((S / "setup").exists())
+        self.assertIn("name: setup-project\n", read("skills/setup-project/SKILL.md"))
+        old = re.compile(r"bedrock:setup(?!-project)|skills/setup/")
+        for p in ROOT.rglob("*"):
+            rel = p.relative_to(ROOT).as_posix()
+            if (not p.is_file() or rel.startswith((".git/", ".worktrees/", "docs/verification/"))
+                    or re.match(r"docs/adr/000[1-5]", rel) or rel == "tests/test_flow_contracts.py" or p.suffix in (".pyc", ".png")):
+                continue
+            with self.subTest(file=rel):
+                self.assertIsNone(old.search(p.read_text(errors="ignore")))
+
+    def test_no_bare_setup_names_the_skill(self):
+        bare = re.compile(r"`setup`|\b[Ss]etup's (?:Standards|Board|refresh|review|question|new isolation)")
+        for p in [ROOT / "README.md", *(ROOT / "skills").rglob("*.md")]:
+            with self.subTest(file=p.relative_to(ROOT).as_posix()):
+                self.assertIsNone(bare.search(p.read_text()))
 
 
 if __name__ == "__main__":

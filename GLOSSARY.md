@@ -63,11 +63,27 @@ One entry in a standards file: a stable id, the rule in one sentence, why it exi
 _Avoid_: check, guideline
 
 **Preset**:
-A standards file that bedrock ships and maintains, for a language or a design profile.
+A standards file for a language or a design profile that any project on the machine can use, either shipped and maintained by bedrock or added by the user to their **Library**. A project's own custom file is not a preset.
 _Avoid_: default rules, built-in
 
+**Library**:
+The user's own presets and guidelines, kept on their machine outside any project, in a fixed folder structure. It holds preferences, not project knowledge: a project names the entries it uses and never carries them.
+_Avoid_: global config, preset folder, user settings
+
+**Machine config**:
+Everything bedrock keeps on the user's machine outside any project: the machine defaults and the Library. It is optional, and nothing requires it.
+_Avoid_: global config, user settings
+
+**Machine default**:
+The user's preferred answer to a setup question, kept on their machine and offered as the recommendation whenever a project is set up. The project may choose otherwise.
+_Avoid_: global config, global setting, preference
+
+**Guideline**:
+A prose file in the Library that says what to use and what to avoid for a stack or a set of conventions, in fixed sections and without rule ids or severities.
+_Avoid_: guide, coding guideline doc
+
 **Design profile**:
-A language-agnostic standards file for a design stance the project chose, such as a rich domain model or ports and adapters. A project opts in; none applies by default.
+A language-agnostic standards file for a design stance the project chose: an architectural style (such as ports and adapters) or a design pattern. A project opts in; none applies by default.
 _Avoid_: architecture style, pattern pack
 
 **Finding**:

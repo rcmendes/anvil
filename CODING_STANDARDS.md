@@ -6,7 +6,7 @@ Bedrock's code is prose: `skills/<name>/SKILL.md`. These are the rules `code-rev
 
 - One folder per skill, one `SKILL.md` inside. The folder name equals the frontmatter `name`.
 - Frontmatter has `name` and a quoted `description`. The description says what the skill does and when to use it, in one or two sentences.
-- Set `disable-model-invocation: true` on skills the user starts on purpose (`setup`, `specify`, `decompose`, `implement`, `ship`, `standards-review`, `ask`, `retro`). Leave it off for skills a model should reach for on its own (`boot`, `grill`).
+- Set `disable-model-invocation: true` on skills the user starts on purpose (`setup-project`, `specify`, `decompose`, `implement`, `ship`, `standards-review`, `ask`, `retro`, `config`, `walkthrough`). Leave it off for skills a model should reach for on its own (`boot`, `grill`, `doctor` (called by `boot`)).
 - Start the body with `# <Name>` and a one-line statement of the job.
 - A skill adapted from another source says so right after that line: `Adapted from <source> (<skill>), <licence>.`
 - Steps are numbered, imperative, and name the exact file, command or skill they use. No step says "as appropriate" without saying who decides.
@@ -22,7 +22,7 @@ A wrapper (`grill`) adds bedrock context to another skill and nothing else.
 ## Reading project context
 
 - Read `docs/agents/layout.md` for topology and `docs/agents/issue-tracker.md` for tracker operations. Never hard-code a tracker, a repo path or a verify command.
-- When `layout.md` is missing, say so, point at `/bedrock:setup`, and stop or fall back as the skill defines.
+- When `layout.md` is missing, say so, point at `/bedrock:setup-project`, and stop or fall back as the skill defines.
 - Glossary terms and ADRs go to the repo that owns them, per `GLOSSARY-MAP.md`, never to a single root file in multi-repo workspaces.
 
 ## Agents and context

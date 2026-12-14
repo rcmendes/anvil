@@ -1,3 +1,10 @@
+---
+name: kotlin
+description: "Kotlin standards: shipped rules for Kotlin code."
+applies-to: [kotlin]
+extensions: [kt, kts]
+---
+
 # Kotlin standards
 
 Sources: the Kotlin coding conventions and the Kotlin library authors' guidelines (API guidelines) on kotlinlang.org, plus the language docs for the features a rule relies on. Each rule names its page.

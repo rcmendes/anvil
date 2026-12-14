@@ -12,13 +12,13 @@ Adapted from mattpocock/skills (`retro`), MIT License.
 
 ## Read first
 
-- `docs/agents/layout.md` (repos and paths) and `docs/agents/issue-tracker.md`. If one is missing, tell the user to run `/bedrock:setup` and stop.
+- `docs/agents/layout.md` (repos and paths) and `docs/agents/issue-tracker.md`. If one is missing, tell the user to run `/bedrock:setup-project` and stop.
 - The spec the user names. With no argument, ask which spec. The retro never guesses one.
 
 ## Rules
 
 - Read-only. Write nothing to the tracker or any repo (no comment, label, ticket or file) unless the user asks after step 5.
-- Use the optional operations "spec rollup" and "event history" only as `skills/setup/trackers/README.md` ("Optional operations") says. Without them, step 2 takes the fallback path with no error.
+- Use the optional operations "spec rollup" and "event history" only as `skills/setup-project/trackers/README.md` ("Optional operations") says. Without them, step 2 takes the fallback path with no error.
 
 ## 1. Collect the spec's tickets
 
