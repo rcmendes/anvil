@@ -65,25 +65,21 @@ CLAUDE.md or AGENTS.md         an "## Agent skills" block pointing at the above
 
 ## Trackers
 
-GitHub (`gh`), GitLab (`glab`), Jira (Atlassian MCP), Linear (Linear MCP), Orbit (`orbit` CLI), local files, and `other` (you describe it). Each adapter lives in `skills/setup-project/trackers/` and defines the same operations, so skills never name a tracker. Tested on GitHub (native sub-issues and `--blocked-by`) and local; Jira and Linear are ported from kinetic and not yet tested here. Orbit is tested on a scratch Board. GitLab is written from the `glab` docs and untested.
+GitHub (`gh`), GitLab (`glab`), Jira (Atlassian MCP), Linear (Linear MCP), Orbit (`orbit` CLI), local files, and `other` (you describe it). Each adapter lives in `skills/setup-project/trackers/` and defines the same operations, so skills never name a tracker. Tested on GitHub (native sub-issues and `--blocked-by`) and local; Jira and Linear are included but not yet tested here. Orbit is tested on a scratch Board. GitLab is written from the `glab` docs and untested.
 
 ## The local tracker
 
 Files under `.scratch/<feature>/`: `spec.md` (the whole spec, with user stories as inline `### US-NN` headings) and `issues/NN-*.md`. There is no `stories/` folder. Every ticket carries front matter (`id`, `type`, `status`, `kind`, `repo`, `spec`, `parent`, `delivers`, `blocked_by` with edge types, `after`, `ships_with`, `related`, `touches`, `labels`, `assignee`, `updated_at`). The full schema is in `skills/setup-project/trackers/local.md`.
 
-## Coming from kinetic
+## How Anvil organizes work
 
-Kinetic is retired and Anvil replaces it. Skill names carry over where the job is the same (`specify`, `decompose`, `grill`, `setup-project`), and kinetic's `ask` and `retro` map to `/anvil:ask` and `/anvil:retro`, but anvil has no CLI, run directories, state files or gates. Nothing migrates automatically; here is what to do with each piece.
+Anvil is skill-only: there is no CLI, run directory, state file or gate. The tracker is the source of truth for specs and tickets, and the project configuration under `docs/agents/` is the source of truth for how the skills should read them.
 
-**Open runs.** Finish them in kinetic, or stop where they are. Anvil cannot read `runs/<run-id>/` or its `.kinetic/state.json`. To continue the work in anvil, take the spec and the open tickets (see below) and run `/anvil:decompose` on the spec, or start from the tickets that are already in your tracker.
+**Project config.** Run `/anvil:setup-project` once per project. It asks for topology, tracker and documentation locations, then writes `docs/agents/`. It also detects a verification command per repo and asks you to confirm it as `verify` in `layout.md`.
 
-**Project config.** `<project>/.kinetic/config.json` and any repo-root `.kinetic.json` are not read. Run `/anvil:setup-project` once per project instead: it asks for topology, tracker and doc locations and writes `docs/agents/`. Carry over by hand the tracker choice and its settings (for example the GitHub repo or Jira project), the label and status names (`names`), and each repo's path. Kinetic's verify command maps to `verify` in `layout.md` (`setup-project` detects one per repo and asks you to confirm it). Setup commands and `pr_template` have no anvil equivalent.
+**Tickets.** GitHub, GitLab, Jira, Linear and Orbit tickets stay in their tracker. Point the matching adapter at the repo, project or Board and Anvil reads them there. Keep the label and status names consistent with the adapter's `names` configuration. Local-tracker tickets live directly under `.scratch/<feature>/` in the layout described above.
 
-**Tickets.**
-- GitHub, GitLab, Jira, Linear and Orbit tickets stay where they are. Point the matching adapter at the same repo, project or Board and anvil reads them. Keep the label and status names the same, or set the adapter's `names` to what your tickets already use.
-- Local-tracker tickets (`<run_dir>/issues/NN-<repo>-<slug>.md`) are a view of kinetic state, not a source of truth, and anvil's local tracker uses a different layout (`.scratch/<feature>/`, see below). Copy the bodies you still need, or publish them to a real tracker.
-
-**Skills with no anvil version.** `map`, `discover`, `run`, `cleanup`, `catalog-*`, `bare-*`, `doctor`, `status`, `update` and `start` are dropped: they depend on run directories and state, or something else already does the job (`boot`, `setup-project`, Pocock's `tdd`, `claude plugin update`). `implement` is back as `/anvil:implement`, without run directories or state files.
+**Implementation.** `/anvil:implement` works from the spec and tickets themselves, using isolated worktrees or branches rather than run directories or persistent state files.
 
 ## Status
 
