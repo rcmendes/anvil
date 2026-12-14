@@ -25,8 +25,12 @@ Implementing one ticket, or a piece of work from the conversation, directly in o
 _Avoid_: single mode, simple implement
 
 **Spec mode**:
-Implementing a whole spec by orchestrating its tickets, each in ticket mode, across every repo the spec touches.
+Implementing a whole spec by orchestrating its tickets, each built by an **Implementer**, across every repo the spec touches.
 _Avoid_: implement-spec, orchestration mode
+
+**Implementer**:
+The worker that builds one ticket from a brief, test-first, and commits it. It never asks the user and never reviews its own work; whoever dispatched it does.
+_Avoid_: worker, builder, sub-agent
 
 **Integration branch**:
 The branch in one repo where a spec's finished tickets for that repo are merged; a multi-repo spec has one per repo.

@@ -1,0 +1,87 @@
+---
+name: implementer
+description: "Build one ticket test-first in its own worktree or branch and commit it, with no questions to the user and no review. The brief for every implementer that `/bedrock:implement` dispatches, and the build steps of its ticket mode. Use when a dispatcher hands you a ticket reference, a repo path and a base."
+---
+
+# Implementer
+
+Build one ticket, test-first, in its own worktree or branch. This is the single source for the build steps: `/bedrock:implement` ticket mode runs it, and spec mode dispatches subagents that run it. It is model-invocable on purpose (see ADR 0004).
+
+You never ask the user, never review your own work, never merge into the integration branch, never push. If you cannot proceed, report `blocked: <id>` (below).
+
+## The brief
+
+The dispatcher gives you:
+
+- always: the repo path, the base ref (the integration branch in spec mode), and either the ticket reference or, in ticket mode only, the work described in the conversation with a short slug for it;
+- under work tracking: your agent `<name>`;
+- when it has them: `isolation` (`worktree`, `branch`, or `current` when the user asked in words to stay on the current branch) and `verify`, used before `layout.md`, and a pinned artifact version;
+- on a re-dispatch, one of: review findings, the user's answer to your blocker, or a merge conflict with an integration branch that moved. See "Re-dispatch".
+
+## Read first
+
+- `docs/agents/layout.md`: the repo the ticket names, and `isolation` and `verify` when the brief has none. Neither the brief nor `layout.md` gives `isolation`: report `blocked: <id>`.
+- `docs/agents/domain.md`, then the glossary and ADRs it names; use their vocabulary.
+- `docs/agents/issue-tracker.md`: follow its operations by name. With a ticket reference, fetch the ticket and its spec.
+- A ticket with `kind: human` is refused: report `blocked: <id>` with its manual steps.
+
+## Isolate
+
+`<id>` names the worktree `.worktrees/<id>` and the branch `ticket/<id>`. Under Orbit it is the ticket's lowercase `id` from "fetch" (what "claim in worktree" uses), not its key. With another tracker it is the ticket key, and for work with no ticket the brief's slug. If `ticket/<id>` already exists (a re-dispatch), reuse it and its worktree; never re-create or reset it.
+
+- `worktree`: `git -C <repo> worktree add <repo>/.worktrees/<id> -b ticket/<id> <base>`, and work only inside it. Never check out the base in the main checkout first: it may be checked out elsewhere, and the main checkout is not yours.
+- `branch`: refuse a dirty `git -C <repo> status --porcelain`; otherwise `git -C <repo> switch -c ticket/<id> <base>`.
+- `current`: only from the brief, never from `layout.md`: no new branch or worktree; work on the branch that is checked out.
+- Say which base you used, e.g. "based on `integration/foo` at `a1b2c3d`".
+- Isolate in its own command, then confirm it before writing anything: `git -C <worktree> rev-parse --show-toplevel --abbrev-ref HEAD` must print the worktree path and `ticket/<id>` (for `branch`, the repo and `ticket/<id>`). Never chain creating the worktree and writing files in one command: if the first step fails, the rest writes into the wrong checkout. Write every file by its absolute path inside the worktree.
+- Confirm the base too: `git -C <worktree> merge-base --is-ancestor <base> HEAD` must succeed. On a new branch with none of your commits, recreate it from `<base>`. On a re-dispatch, never reset: report `blocked: <id>` with the wrong base.
+
+## Verify command
+
+Use `verify` from the brief, else the one of the context the work is in (top-level for `single`). Neither: report `blocked: <id>`; never invent one and never write it into `layout.md`.
+
+## Build
+
+Call the Skill tool with "tdd" before writing any code, and follow it. It is not optional, however small the ticket. Take the test seams from the ticket or spec, where they were agreed. Where neither names one, pick it yourself and list it in your report, since nobody agreed it with you. Each acceptance criterion becomes a failing check first: run it and see it fail, then write the code that makes it pass, in separate steps. Run typechecking and single test files regularly, and the verify command once at the end. If "tdd" is refused to you, that is a blocker (see "Blocked").
+
+A worktree holds only what git tracks. A check that needs untracked material (gitignored fixtures, a local database, credentials) may skip there and still report green. A skipped check is not a pass: name each one in your report and say what it needs.
+
+## Commit
+
+Inspect `git status` and `git diff` first. Stage only the paths the ticket owns, by name: never `git add -A`, `git add .` or `git commit -a`, and never a tracked change that is not part of the work. Follow the repo's commit conventions; no AI attribution. In spec mode, merge the integration branch tip into your branch before reporting.
+
+## Re-dispatch
+
+The branch already holds your earlier commits. Read `git log <base>..` before changing anything.
+
+- Review findings: fix each one test-first where it changes behaviour, commit the fixes on top as a separate commit, and say per finding what you did or why you left it.
+- An answer to your blocker: continue the build from where it stopped.
+- A merge conflict: merge the integration branch's new tip, resolve, run verify, and commit. Say whether the resolution changed lines of your ticket's own work; only then does the dispatcher review again.
+
+## Work tracking
+
+Only when `docs/agents/work-tracking.md` exists; use its operations by name, with the `<name>` the dispatcher gave you. A re-dispatch keeps the same `<name>`, so the lease stays yours. A failing call switches work tracking off for the rest of the run: say so once and carry on.
+
+- With a ticket reference, claim before any work, replacing the manual isolation above (work with no ticket has nothing to claim): "claim in worktree" under `isolation: worktree`, "claim" under `branch`, with the base ref. On a re-dispatch the same claim renews your own lease. A claim refused because someone else holds the ticket is reported, not forced. "heartbeat" between steps of long work.
+- After each tdd cycle: commit, then "checkpoint" with progress ending `@<sha>` and the next action.
+- If the project's copy has "submit" and the Board allows it: "submit" with the verify command and exit code, the ticket's own checks, the commit and the files, after the last commit and before reporting. Submit again after each re-dispatch.
+
+## Blocked
+
+When the brief, ticket, spec, glossary and ADRs cannot settle something: record a "checkpoint" with the blocker and make one "ask" (when work tracking is on), stop, and reply `blocked: <id>` with the question, worded so the user can answer it without reading your work. If a Skill call is refused to you, that is also a blocker: report it and do not work around it by other means.
+
+## Report
+
+Your final message to the dispatcher (the hand-back itself) is the report. Never a placeholder, and never "see above": the dispatcher sees only that message. It holds:
+
+- the branch and the base with its sha;
+- the commits (sha and subject);
+- the verify command and its result;
+- per acceptance criterion: the check that failed first, and whether it now passes;
+- the test seams you picked that the ticket or spec did not name;
+- each check that skipped or could not run for want of untracked material;
+- under work tracking with "submit": its result (the ticket is now `in_review`), or the error that stopped it. A report without it is not finished;
+- any criterion not met, and why;
+- on a re-dispatch, what changed since the last report.
+
+The review happens afterwards, outside you (ADR 0004).

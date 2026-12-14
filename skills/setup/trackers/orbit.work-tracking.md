@@ -8,7 +8,8 @@ Optional. Records a ticket's progress while it is being built, so another agent 
 `orbit claim <key> --by <name>`. Starts a lease (30 minutes by default). Refused when the ticket has an open question, an unfinished blocker, or a hold label: report that, do not force it.
 
 ### claim in worktree
-`orbit claim <key> --by <name> --worktree`: also creates `.worktrees/<key>` on branch `ticket/<key>` in the ticket's repo, started at the local default branch. Add `--base <ref>` to start it at another ref, for example a spec's integration branch; the ref must resolve or the claim fails before claiming. An existing `ticket/<key>` branch and its commits are kept, and its worktree is reused. Work inside that folder.
+`orbit claim <key> --by <name> --worktree`: also creates `.worktrees/<id>` on branch `ticket/<id>` in the ticket's repo, started at the local default branch. Add `--base <ref>` to start it at another ref, for example a spec's integration branch; the ref must resolve or the claim fails before claiming. An existing `ticket/<id>` branch and its commits are kept, and its worktree is reused. Work inside that folder. The folder and branch use the ticket's lowercase `id` (from `orbit show <key> --json`, e.g. `.worktrees/board-x7k2p9` on `ticket/board-x7k2p9`), not its key.
+- `NOT_A_REPOSITORY` means the ticket's repo is not a member of the Board (setup's "Board members" fixes it with `orbit repo add`). Do not change the Board yourself: run plain `claim`, create the worktree with `git worktree add` under the same `.worktrees/<id>` and `ticket/<id>` names, and say so in the report.
 
 ### heartbeat
 `orbit heartbeat <key> --by <name>`. Extends the lease; run it between steps of long work.
@@ -57,7 +58,7 @@ Requires capability: workflow
 ### review verdict
 Requires capability: workflow
 
-For a ticket in `in_review`, by the merger (`--by <name>`, its own identity):
-- Failed review: `orbit review <key> --verdict request-changes --reason "<findings>" --by <name> --json`. The ticket returns to `in_progress` assigned to its last submitter, with no lease. Re-dispatch with `orbit claim <key> --by <new-name> --steal --worktree --base <integration-branch>` (a plain `claim` is refused as `CLAIM_STALE` for a new name), then submit again.
+For a ticket in `in_review`, by the orchestrator that ran the review (`--by <name>`, its own identity, never the implementer's):
+- Failed review: `orbit review <key> --verdict request-changes --reason "<findings>" --by <name> --json`. The ticket returns to `in_progress` assigned to its last submitter, with no lease. Re-dispatch under that submitter's name (ADR 0004): `orbit claim <key> --by <submitter-name> --worktree --base <integration-branch>`, a plain claim, since a claim by the current assignee renews its own lease. Then submit again.
 - Approval: only after the ticket is merged into the integration branch and verify passed there: `orbit review <key> --verdict approve --by <name> --json`. It closes the ticket as `done`, so its dependents unblock; do not also run "finish".
 - Attempts cap: the Board's `max_attempts` policy rule counts the request-changes verdicts. It is opt-in: setup question F2 writes it (`bedrock-review-attempts`, see `orbit.policy-rules.md`), and a Board without it never escalates. The one past the cap returns `data.status` `needs_human` instead of `in_progress`: do not re-dispatch, report the ticket and the last reason to the user.

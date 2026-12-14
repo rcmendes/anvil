@@ -87,6 +87,10 @@ Only when D ran.
 
 Only when F was accepted. Copy `trackers/<tracker>.work-tracking.md` (`orbit.work-tracking.md`) verbatim, every operation included; skills follow its operations by name (claim, claim in worktree, heartbeat, checkpoint, ask, answer, finish, takeover), plus its Optional operations (claim without overlap, submit, review verdict). Its absence means work tracking is off.
 
+### Board members
+
+Only when F was accepted, on a first run and on a rerun. "claim in worktree" needs each repo to be a member of the Board; otherwise a ticket has no Repository and the claim fails with `NOT_A_REPOSITORY`. Compare `orbit repo list --json` with the repos in `layout.md` (the root for `single`). For each one missing, show `orbit repo add <repo path>` and run it only after the user confirms: it changes the Board, not the project repo. Tickets created before it then work too.
+
 ### Board `config.toml` policy rules
 
 Only when F2 was accepted. Never part of the project repo: the file is the Board's `config.toml` (`data.discovery.root` of `orbit doctor --json`, plus `/config.toml`). Take the four rules from `trackers/orbit.policy-rules.md` with `<cap>` filled in, skip any whose name is already in the file, show the lines to append as a diff, and append them only after the user confirms. Run `orbit doctor --json` afterwards; a `CONFIG_ERROR` means the file is invalid, so restore it from the diff and tell the user. Never edit Orbit's issue files.
