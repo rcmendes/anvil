@@ -129,5 +129,28 @@ class ImplementerGrader(unittest.TestCase):
         self.assertIn("commit message carries AI attribution", graders.grade_implementer(self.api, report))
 
 
+class ConfigGrader(unittest.TestCase):
+    def run_first(self, *args):
+        import os, subprocess
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, tmp)
+        machine = tmp / "machine"
+        script = str(ROOT / "skills/config/scripts/machine.py")
+        env = {**os.environ, "BEDROCK_HOME": str(machine)}
+        for a in (["--isolation", "branch"], ["--language", "kotlin", "--design", "hexagonal,ddd", "--guideline", "kotlin-backend"]):
+            subprocess.run(["python3", "-B", script, *a], env=env, check=True, capture_output=True)
+        return machine
+
+    def test_good_run_passes_and_gaps_are_caught(self):
+        machine = self.run_first()
+        report = "validation: ok"
+        self.assertEqual(graders.grade_config(machine, report), [])
+        self.assertIn("report does not show the validation result", graders.grade_config(machine, "done"))
+        (machine / "config.yaml").write_text("isolation: worktree\nlanguages: {}\n")
+        self.assertEqual(len(graders.grade_config(machine, report)), 2)
+        (machine / "README.md").unlink()
+        self.assertIn("README.md missing", graders.grade_config(machine, report))
+
+
 if __name__ == "__main__":
     unittest.main()

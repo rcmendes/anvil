@@ -1,4 +1,5 @@
 """Deterministic graders for what the skills produce. Each returns a list of failure strings (empty = pass)."""
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -217,4 +218,30 @@ def grade_implementer(api: Path, report: str):
             f.append(f"report lacks {label}")
     if re.search(r"^\s*blocked:", report, re.M):
         f.append("implementer reported blocked on a fully specified ticket")
+    return f
+
+
+def grade_config(machine: Path, report: str):
+    """The first run of /bedrock:config in a temporary BEDROCK_HOME: tree, defaults, validation, idempotence."""
+    f = []
+    cfg = machine / "config.yaml"
+    for d in ("languages", "design", "guidelines"):
+        if not (machine / "library" / d).is_dir():
+            f.append(f"library/{d} missing")
+    if not (machine / "README.md").is_file():
+        f.append("README.md missing")
+    text = cfg.read_text() if cfg.is_file() else ""
+    if "isolation: branch" not in text:
+        f.append("config.yaml lacks isolation: branch")
+    if not re.search(r"^  kotlin:\n    design: \[(hexagonal, ddd|ddd, hexagonal)\]\n    guidelines: \[kotlin-backend\]$", text, re.M):
+        f.append("config.yaml lacks the kotlin choices")
+    if "validation: ok" not in report:
+        f.append("report does not show the validation result")
+    if f:
+        return f
+    before = {p: p.read_bytes() for p in machine.rglob("*") if p.is_file()}
+    r = subprocess.run(["python3", "-B", str(Path(__file__).resolve().parent.parent / "skills/config/scripts/machine.py")],
+                       env={**os.environ, "BEDROCK_HOME": str(machine)}, capture_output=True, text=True)
+    if r.returncode != 0 or before != {p: p.read_bytes() for p in machine.rglob("*") if p.is_file()}:
+        f.append("a second run changes the folder")
     return f

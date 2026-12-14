@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Run bedrock skills for real (headless `claude -p`) on a fixture workspace and grade what they produce.
 
-Usage: python3 evals/run.py [specify|decompose|implementer ...] [--budget USD] [--keep]
+Usage: python3 evals/run.py [specify|decompose|implementer|config ...] [--budget USD] [--keep]
 Costs model calls; not part of the unit-test suite.
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -29,14 +30,16 @@ PROMPTS = {
     "implementer": lambda: ("/bedrock:implementer\n\nBrief: ticket 01-statement-csv-endpoint (local tracker, feature "
                             "statement-export); repo path ./api; config root . (the workspace folder); base ref main; isolation worktree; verify "
                             f"`{fixture.VERIFY}`. No work tracking. {NO_USER}"),
+    "config": lambda: ("/bedrock:config\n\nFirst run on this machine. Answers: isolation branch; for kotlin, "
+                       f"design profiles hexagonal and ddd, guideline kotlin-backend. {NO_USER}"),
 }
 
 
-def claude(prompt, cwd, budget):
+def claude(prompt, cwd, budget, env=None):
     r = subprocess.run(
         ["claude", "-p", prompt, "--plugin-dir", str(ROOT), "--output-format", "json",
          "--permission-mode", "acceptEdits", "--allowedTools", *TOOLS, "--max-budget-usd", str(budget)],
-        cwd=cwd, capture_output=True, text=True, timeout=1500)
+        cwd=cwd, env={**os.environ, **(env or {})}, capture_output=True, text=True, timeout=1500)
     try:
         return json.loads(r.stdout)
     except json.JSONDecodeError:
@@ -45,8 +48,10 @@ def claude(prompt, cwd, budget):
 
 def run_case(name, budget, keep):
     d = Path(tempfile.mkdtemp(prefix=f"bedrock-eval-{name}-"))
-    fixture.build(d, spec=name in ("decompose",), ticket=name == "implementer")
-    out = claude(PROMPTS[name](), d, budget)
+    machine = d / "machine-config"  # the config eval never sees the real machine config
+    if name != "config":
+        fixture.build(d, spec=name in ("decompose",), ticket=name == "implementer")
+    out = claude(PROMPTS[name](), d, budget, {"BEDROCK_HOME": str(machine)})
     report = out.get("result", "")
     feat = d / ".scratch/statement-export"
     if name == "specify":
@@ -54,6 +59,8 @@ def run_case(name, budget, keep):
         fails = graders.grade_spec(spec.read_text()) if spec.exists() else ["spec.md not written"]
     elif name == "decompose":
         fails = graders.grade_tickets(feat, fixture.SPEC)
+    elif name == "config":
+        fails = graders.grade_config(machine, report)
     else:
         fails = graders.grade_implementer(d / "api", report)
     if out.get("is_error"):
