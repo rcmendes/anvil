@@ -27,7 +27,7 @@ PROMPTS = {
     "decompose": lambda: f"/bedrock:decompose statement-export\n\nThe quiz answers are: granularity right, "
                          f"dependencies right, nothing to merge or split. {NO_USER}",
     "implementer": lambda: ("/bedrock:implementer\n\nBrief: ticket 01-statement-csv-endpoint (local tracker, feature "
-                            "statement-export); repo path ./api; base ref main; isolation worktree; verify "
+                            "statement-export); repo path ./api; config root . (the workspace folder); base ref main; isolation worktree; verify "
                             f"`{fixture.VERIFY}`. No work tracking. {NO_USER}"),
 }
 

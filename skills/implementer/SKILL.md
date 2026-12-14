@@ -13,12 +13,14 @@ You never ask the user, never review your own work, never merge into the integra
 
 The dispatcher gives you:
 
-- always: the repo path, the base ref (the integration branch in spec mode), and either the ticket reference or, in ticket mode only, the work described in the conversation with a short slug for it;
+- always: the repo path, the config root (the folder that holds `docs/agents/`: the repo itself for `single`, the workspace folder otherwise), the base ref (the integration branch in spec mode), and either the ticket reference or, in ticket mode only, the work described in the conversation with a short slug for it;
 - under work tracking: your agent `<name>`;
 - when it has them: `isolation` (`worktree`, `branch`, or `current` when the user asked in words to stay on the current branch) and `verify`, used before `layout.md`, and a pinned artifact version;
 - on a re-dispatch, one of: review findings, the user's answer to your blocker, or a merge conflict with an integration branch that moved. See "Re-dispatch".
 
 ## Read first
+
+Read every `docs/agents/` file from `<config root>/docs/agents/`, before isolating and never from a worktree: the project may keep that folder out of git, or it may sit outside the repo, and a worktree holds only what git tracks. Without a config root in the brief, use the repo path.
 
 - `docs/agents/layout.md`: the repo the ticket names, and `isolation` and `verify` when the brief has none. Neither the brief nor `layout.md` gives `isolation`: report `blocked: <id>`.
 - `docs/agents/domain.md`, then the glossary and ADRs it names; use their vocabulary.
@@ -60,7 +62,7 @@ The branch already holds your earlier commits. Read `git log <base>..` before ch
 
 ## Work tracking
 
-Only when `docs/agents/work-tracking.md` exists; use its operations by name, with the `<name>` the dispatcher gave you. A re-dispatch keeps the same `<name>`, so the lease stays yours. A failing call switches work tracking off for the rest of the run: say so once and carry on.
+Only when `<config root>/docs/agents/work-tracking.md` exists; use its operations by name, with the `<name>` the dispatcher gave you. A re-dispatch keeps the same `<name>`, so the lease stays yours. A failing call switches work tracking off for the rest of the run: say so once and carry on.
 
 - With a ticket reference, claim before any work, replacing the manual isolation above (work with no ticket has nothing to claim): "claim in worktree" under `isolation: worktree`, "claim" under `branch`, with the base ref. On a re-dispatch the same claim renews your own lease. A claim refused because someone else holds the ticket is reported, not forced. "heartbeat" between steps of long work.
 - After each tdd cycle: commit, then "checkpoint" with progress ending `@<sha>` and the next action.

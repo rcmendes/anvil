@@ -219,6 +219,13 @@ class ImplementerProtocol(unittest.TestCase):
         self.assertIn("only from the brief, never from `layout.md`", implementer)
         self.assertIn("only when the user asks for it in words", implement)
 
+    def test_config_root_is_read_from_outside_the_worktree(self):
+        # docs/agents may be gitignored or outside the repo, so a worktree may lack it
+        for text in (implement, implementer):
+            self.assertIn("config root", text)
+        self.assertIn("never from a worktree", implementer)
+        self.assertIn("<config root>/docs/agents/work-tracking.md", implementer)
+
     def test_tdd_is_mandatory(self):
         self.assertRegex(implementer, r'Skill tool with "tdd" before writing any code')
         self.assertIn("It is not optional", implementer)
