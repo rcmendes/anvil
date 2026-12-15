@@ -84,6 +84,9 @@ class VerifyClaims(unittest.TestCase):
         s2 = step(2)
         self.assertRegex(s2, r"(?s)`unverified`.*`contradicted`.*question.*next round")
 
+    def test_step_2_says_the_finding_is_cited_in_the_recommended_answer(self):
+        self.assertIn("cited in your recommended answer", step(2))
+
     def test_cross_repo_claims_need_evidence_from_both_sides(self):
         self.assertIn("both sides", step(2))
 
