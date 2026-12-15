@@ -120,4 +120,4 @@ Follow the operations in `issue-tracker.md`: "create spec" for the spec only. Re
 
 Then link the ADRs, research notes and prototypes written during this conversation (grilling included) from the new spec with the optional operation "link artifact" (gated as in `skills/setup-project/trackers/README.md`, "Optional operations"). Without it, skip.
 
-End the report with the next step: `/anvil:decompose <spec ref>` breaks the spec into tickets. Skip it only for a one-ticket change you would hand straight to `/anvil:implement`.
+End the report by recommending that the user break the spec into tickets by running `/anvil:decompose <spec ref>` (Codex: `$anvil:decompose <spec ref>`). Show the command in a code block, replacing `<spec ref>` with the published spec reference. This next skill is user-only: do not ask whether to run it, invoke it, or dispatch it to an agent.

@@ -1,6 +1,6 @@
 # setup scratch re-run
 
-Run on 2026-12-11 against three scratch fixtures under `/tmp/bedrock-setup-rerun`, matching the failed trial's shape: Kotlin and Go source files, `ports/` and `adapters/` folders, and no git remote. Two re-run fixtures had an existing `docs/agents/layout.md` with only one of the two standards keys; the fresh fixture had no `layout.md` and also had `domain/`, so tracker recommendation and both profile recommendations were exercised.
+Run on 2026-12-11 against three scratch fixtures under a temporary setup-rerun directory, matching the failed trial's shape: Kotlin and Go source files, `ports/` and `adapters/` folders, and no git remote. Two re-run fixtures had an existing `docs/agents/layout.md` with only one of the two standards keys; the fresh fixture had no `layout.md` and also had `domain/`, so tracker recommendation and both profile recommendations were exercised.
 
 ## Fixture: fresh setup, no `layout.md`
 

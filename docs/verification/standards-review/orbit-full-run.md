@@ -4,7 +4,7 @@ Run by an independent session, read-only: nothing in the Orbit repo was edited, 
 
 ## Scope
 
-- Skill: `skills/standards-review/SKILL.md` with `format.md` and `presets/rust.md` (25 rules, RS-01..RS-25), as at bedrock `main`.
+- Skill: `skills/standards-review/SKILL.md` with `format.md` and `presets/rust.md` (25 rules, RS-01..RS-25), as at Anvil `main`.
 - Change range: `a570dac4c4a66739d22a675fba22897682ad7592...d33b4294c6813e7d70cd6da635ffd0bc69c9e393`. Reviewed at `d33b429`, not at the working-tree HEAD (`c6aabb4`), so every line number refers to that commit.
 - 34 files changed, of which 16 are Rust and all 16 were reviewed. Lock files skipped: 1 (`Cargo.lock`).
 - Per the skill, only lines the change adds or modifies were judged.

@@ -31,4 +31,6 @@ When the frontier is empty, run one gap sweep unless the grill settled 3 decisio
 
 Then end with a table: decision, what was settled, how (clicked recommendation or written answer), and where it was written (repo and glossary or ADR path, or none).
 
+After the table, recommend that the user turn the settled design into a spec by running `/anvil:specify` (Codex: `$anvil:specify`). Show the command in a code block. This next skill is user-only: do not ask whether to run it, invoke it, or dispatch it to an agent.
+
 Beyond the gap sweep above, add no other interview rules or file formats here.
