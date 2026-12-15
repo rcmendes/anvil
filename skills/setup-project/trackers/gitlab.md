@@ -50,6 +50,9 @@ GitLab issues are only opened or closed, so status is a label. Remove any other 
 ### ticket reference
 `#n` inside `gitlab_project`, or `<gitlab_project>#n` from another project's merge request.
 
+### ticket fields
+The trailer line defined in this folder's `README.md`, as the last line of the ticket description; read it back from the description on fetch.
+
 ## Fallbacks
 
 Where a native relationship (child task, "blocked by") is missing in the installed `glab` or refused by the GitLab tier, use the label or a description line instead: `Blocked by: #n` in the description, plus the edge label; for a child, a `Parent: #n` line in the child's description. Say so in the run log, naming the relationship and the fallback used. Do not invent `glab` subcommands.

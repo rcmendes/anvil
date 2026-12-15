@@ -40,6 +40,9 @@ Add a comment to the issue.
 ### ticket reference
 The issue identifier (for example `ENG-12`) in PR bodies, linked with its URL when the MCP returns one.
 
+### ticket fields
+The trailer line defined in this folder's `README.md`, as the last line of the ticket description; read it back from the description on fetch.
+
 ## Fallbacks
 
 Where a native relation (blocks, related, sub-issue) is missing in the installed Linear MCP, use a label or a line in the description instead: `Blocked by: <ID>`, `Related: <ID>`, plus the edge label; for a sub-issue, a `Parent: <ID>` line in the child's description. Say so in the run log, naming the relation and the fallback used.

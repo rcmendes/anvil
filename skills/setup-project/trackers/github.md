@@ -48,6 +48,9 @@ GitHub issues are only open or closed, so status is a label. Remove any other `n
 ### ticket reference
 `#n` inside `github_repo`, or `<github_repo>#n` from another repo's PR.
 
+### ticket fields
+The trailer line defined in this folder's `README.md`, as the last line of the ticket body; read it back from the body on fetch.
+
 ## Default names
 
 ```json

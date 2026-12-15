@@ -138,6 +138,12 @@ class Decompose(unittest.TestCase):
         self.assertIn("**Default to `merge`**", decompose)
         self.assertIn("every edge type is `snapshot`, `merge` or `release`", decompose)
 
+    def test_ticket_body_holds_no_fields(self):
+        # section() would stop at the template's own "## What to build" heading.
+        content = decompose[decompose.index("## Ticket content"):decompose.index("## Self-check")]
+        self.assertIn("nothing before the first heading", content)
+        self.assertIn("`ticket fields`", content)
+
     def test_soft_links_never_block(self):
         for k in ("after", "ships_with", "related"):
             self.assertIn(f"`{k}`", decompose)
@@ -178,7 +184,14 @@ class Decompose(unittest.TestCase):
 class AdapterOperations(unittest.TestCase):
     REQUIRED = ["create spec", "create child", "link blocker", "link after", "link ships-with",
                 "link related", "set kind", "move status", "assign to user", "fetch",
-                "comment", "ticket reference"]
+                "comment", "ticket reference", "ticket fields"]
+
+    def test_ticket_fields_trailer_defined_once(self):
+        readme = read("skills/setup-project/trackers/README.md")
+        self.assertIn("`Anvil: repo <repo>; parent <US-NN>; delivers <US-NN>, <US-NN>`", readme)
+        for name, text in trackers.items():
+            with self.subTest(adapter=name):
+                self.assertNotIn("Anvil: repo", text)
 
     def test_every_adapter_defines_required_operations(self):
         for name, text in trackers.items():

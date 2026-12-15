@@ -2,7 +2,17 @@
 
 One file per tracker. `anvil:setup-project` copies the chosen adapter's operations into the project's `docs/agents/issue-tracker.md` and records its settings there (for example `github_repo`, or `jira_project`).
 
-Every adapter defines the same operations (`orbit.md` also carries the four sections Pocock's stock skills look up by heading), so skills never name a tracker: create spec, create child, link blocker, link after, link ships-with, link related, set kind, move status, assign to user, fetch, comment, ticket reference. Label and status names come from the adapter's "Default names" block.
+Every adapter defines the same operations (`orbit.md` also carries the four sections Pocock's stock skills look up by heading), so skills never name a tracker: create spec, create child, link blocker, link after, link ships-with, link related, set kind, move status, assign to user, fetch, comment, ticket reference, ticket fields. Label and status names come from the adapter's "Default names" block.
+
+## Ticket fields
+
+Every ticket carries three fields that a remote tracker has no native place for: `repo` (a repo name from `layout.md`; none for a human ticket with no repo), `parent` (the `US-NN` id of its main story; none for pure prefactoring) and `delivers` (other `US-NN` ids it also completes). The adapter's `ticket fields` operation writes them when the ticket is created and reads them back on fetch. The tracker's own parent is the spec issue, never a story.
+
+An adapter with no structured place for them writes this trailer as the last line of the ticket body, leaving out any part that does not apply:
+
+`Anvil: repo <repo>; parent <US-NN>; delivers <US-NN>, <US-NN>`
+
+Nothing else about the ticket's fields or edges goes in the body.
 
 | Adapter | Access |
 |---|---|
