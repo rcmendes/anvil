@@ -46,7 +46,7 @@ Adapted from mattpocock/skills (`to-tickets`), MIT License.
 
 ## Ticket content
 
-Local tickets use the front matter in `issue-tracker.md`, plus `delivers: [<story ids>]` (omit when empty) even if that file predates it, (`type: ticket`, `status: todo`, `kind`, `repo`, `spec`, `parent`, `delivers`, `blocked_by`, `after`, `ships_with`, `related`, `touches`, `updated_at`), then the body. Remote tickets carry the same content. When you write or refresh `.scratch/<feature>/README.md`, read it first and follow its rule in `issue-tracker.md`: rewrite only the generated table, never the whole file.
+Local tickets use the front matter in `issue-tracker.md`, plus `delivers: [<story ids>]` (omit when empty) even if that file predates it, (`type: ticket`, `status: todo`, `kind`, `repo`, `spec`, `parent`, `delivers`, `blocked_by`, `after`, `ships_with`, `related`, `touches`, `updated_at`), then the body. Remote tickets carry the same content through the adapter's operations: `repo`, `parent` and `delivers` through `ticket fields`, edges through the link operations, kind through `set kind`. When you write or refresh `.scratch/<feature>/README.md`, read it first and follow its rule in `issue-tracker.md`: rewrite only the generated table, never the whole file.
 
 ```md
 ## What to build
@@ -56,6 +56,8 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 - [ ] Criterion 1
 - [ ] Criterion 2
 ```
+
+The body is these two sections and nothing before the first heading. Story ids, repo and edges stay out of it: they are fields and links, and a body copy goes stale. The one exception is the reason a `snapshot` or `release` edge needs (step 3), written at the end. An adapter whose `ticket fields` is a trailer line adds it last.
 
 Marking follows `story-format.md`. Ticket titles stay plain text.
 
@@ -68,7 +70,7 @@ Set `touches` only when you know the expected paths (relative to the ticket's re
 - No cycles: following `blocked_by` from any ticket never returns to it.
 - Every `blocked_by` id exists; every edge type is `snapshot`, `merge` or `release`. Every `snapshot` or `release` edge has its reason written in the ticket.
 - Every agent ticket has a `repo` from `layout.md`; every human ticket has a checklist.
-- For each `### US-NN` story in the spec, its id appears on a `parent:` line or in a `delivers:` list of some ticket, in the front matter. Prose like "this also delivers US-04" does not count. List each story with the ticket that covers it, and fix any that has none.
+- For each `### US-NN` story in the spec, its id appears as the `parent:` or in the `delivers:` list of some ticket's fields (front matter on the local tracker, `ticket fields` elsewhere). Prose like "this also delivers US-04" does not count. List each story with the ticket that covers it, and fix any that has none.
 - Glossary check, as `story-format.md` defines it, run over each ticket body.
 - A ticket that needs something another ticket builds (an endpoint, a client method, an event, a schema) is blocked by it, directly or through others. Check this one by reading: nothing else will.
 

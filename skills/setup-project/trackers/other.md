@@ -42,6 +42,9 @@ As `tracker_description` says.
 ### ticket reference
 As `tracker_description` says; ask the user if it names none.
 
+### ticket fields
+The trailer line defined in this folder's `README.md`, as the last line of the ticket body, unless `tracker_description` names structured fields for them.
+
 ## Default names
 
 ```json

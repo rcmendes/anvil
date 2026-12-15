@@ -40,6 +40,9 @@ Add a comment to the issue by key.
 ### ticket reference
 The issue key (for example `INV-123`) in PR bodies; link it with the site's browse URL when known.
 
+### ticket fields
+The trailer line defined in this folder's `README.md`, as the last line of the ticket description; read it back from the description on fetch.
+
 ## Default names
 
 ```json

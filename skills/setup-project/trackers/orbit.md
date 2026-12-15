@@ -46,7 +46,7 @@ Orbit has its own workflow, so status is native, not a label.
 `orbit assign <key> --to <user>`. The default kind is `human`, which fits human tickets.
 
 ### fetch
-`orbit show <key> --json`: title, body, status, labels, links, parent, comments. To list work: `orbit list --json`, or `orbit tree <parent-key>` for a slice.
+`orbit show <key> --json`: title, body, status, labels, links, parent, properties, comments. To list work: `orbit list --json`, or `orbit tree <parent-key>` for a slice.
 
 ### comment
 `orbit comment add <key> --body-file -`.
@@ -54,9 +54,14 @@ Orbit has its own workflow, so status is native, not a label.
 ### ticket reference
 The issue key (for example `BOARD-12`) in PR bodies. Keys are stable; the lowercase `id` works too.
 
+### ticket fields
+The `anvil` property: `"properties": {"anvil": {"repo": "<repo>", "parent": "US-03", "delivers": ["US-04"]}}` in the ticket's batch `add`, or `orbit property set <key> anvil --value '<json>'` after `create child`. Leave out a field that does not apply. Read it from `properties.anvil` in `orbit show <key> --json`. A set replaces the whole object, so write all three fields together.
+
 ## Fallbacks
 
 If `--parent` is refused as `INVALID_TYPE`, the Board's hierarchy differs: read `orbit show <parent-key>`, pick a child type below the parent's, and pass `--type`. Say so in the run log.
+
+If the Board does not list the `properties` capability, write `ticket fields` as the trailer line defined in the adapters' `README.md` instead, and read it back from the body.
 
 ## Optional operations
 
@@ -90,7 +95,7 @@ Requires capability: batch
 
 Publish a whole breakdown as one all-or-nothing commit instead of one command per issue. Write the plan as JSON, `{"operations": [...]}`, in this order, every reference `key:anvil:<feature>:<id>` (the spec's key is `anvil:<feature>:spec`):
 
-- one `add` per ticket: `{"op":"add","key":"anvil:<feature>:<id>","title":...,"type":"task","parent":"key:anvil:<feature>:spec","labels":[<names.kind.*>, <names.edge.*> if blocked],"body":...}`, plus `touches` and `ticket checks` when those operations apply;
+- one `add` per ticket: `{"op":"add","key":"anvil:<feature>:<id>","title":...,"type":"task","parent":"key:anvil:<feature>:spec","labels":[<names.kind.*>, <names.edge.*> if blocked],"body":...}`, plus its `ticket fields` and, when those operations apply, `touches` and `ticket checks` (both `anvil` and `touches` go in the one `properties` object);
 - one `{"op":"depend","id":"key:...:<blocked>","on":"key:...:<blocker>"}` per blocking edge (the edge label goes in the blocked ticket's `labels`);
 - one `{"op":"link","id":"key:...:<later>","type":"after","to":"key:...:<earlier>"}` per soft link (type `after` or `relates-to`), and `labels` entries for `ships_with`.
 

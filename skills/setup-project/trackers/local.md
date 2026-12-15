@@ -79,6 +79,9 @@ Append a line under a `## Comments` heading at the end of the file.
 ### ticket reference
 A ticket's id is its file name without extension (`01-export-endpoint`). `parent` and `delivers` use story ids (`US-01`), which are the `### US-01 <title>` headings in `spec.md`; a story has no file or id of its own beyond that heading.
 
+### ticket fields
+The front matter's `repo`, `parent` and `delivers`. No trailer line.
+
 ## Default names
 
 ```json
