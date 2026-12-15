@@ -15,7 +15,7 @@ Source keys: every create passes `--source-key anvil:<feature>:<id>`, where `<id
 ## Operations
 
 ### create spec
-`orbit add "<title>" --type epic --source-key anvil:<feature>:spec --body-file -` with the whole spec (stories inline) on stdin. Keep `data.key` as the parent reference.
+`orbit add "<title>" --type epic --source-key anvil:<feature>:spec --body-file -` with the whole spec (stories inline) on stdin. Keep `data.key` as the parent reference. Then, when `orbit capabilities --json` lists `properties`, choose the Board view's overview of the spec: `orbit property set <key> overview --value '{"sections":["Problem Statement","Solution"]}'` (tickets need none: their first section, What to build, is the default).
 
 ### create child
 `orbit add "<title>" --type task --parent <parent-key> --source-key anvil:<feature>:<ticket-id> --label <names.kind.agent|human> --body-file -`, body on stdin: What to build, then a `- [ ]` acceptance checklist.

@@ -200,6 +200,13 @@ class AdapterOperations(unittest.TestCase):
                 with self.subTest(adapter=name, op=op):
                     self.assertIn(op, heads)
 
+    def test_orbit_spec_overview_names_spec_headings(self):
+        create_spec = section(trackers["orbit"], "Operations").split("### create child")[0]
+        names = re.search(r'"sections":\[(.*?)\]', create_spec).group(1)
+        for name in re.findall(r'"([^"]+)"', names):
+            with self.subTest(heading=name):
+                self.assertRegex(specify, rf"(?m)^## {re.escape(name)}$")
+
     def test_operations_named_by_skills_exist(self):
         orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
         heads = {h.lower() for h in re.findall(r"^### (.+)$", orbit_wt, re.M)}
