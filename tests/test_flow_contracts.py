@@ -53,7 +53,8 @@ class Handoffs(unittest.TestCase):
         grill = read("skills/grill/SKILL.md")
         self.assertIn("/anvil:specify", section(grill, "Closing"))
         self.assertIn("/anvil:decompose", specify)
-        for closing in (section(grill, "Closing"), section(specify, "Publish")):
+        self.assertIn("/anvil:implement <spec ref>", section(decompose, "Publish"))
+        for closing in (section(grill, "Closing"), section(specify, "Publish"), section(decompose, "Publish")):
             self.assertIn("Show the command in a code block", closing)
             self.assertIn("user-only: do not ask whether to run it, invoke it, or dispatch it", closing)
         self.assertIn("implementer", implement)
