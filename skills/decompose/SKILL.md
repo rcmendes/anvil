@@ -75,3 +75,5 @@ Set `touches` only when you know the expected paths (relative to the ticket's re
 ## Publish
 
 After publishing, list the tickets in a buildable order (blockers first), each with its repo and edges. Report the glossary findings after the list. Do not close or modify the spec.
+
+End the report by recommending that the user build the tickets by running `/anvil:implement <spec ref>` (Codex: `$anvil:implement <spec ref>`). Show the command in a code block, replacing `<spec ref>` with the spec reference; if working without a spec, use the first ready agent ticket's reference instead. If no agent ticket is ready, explain what must unblock one before recommending the command. This next skill is user-only: do not ask whether to run it, invoke it, or dispatch it to an agent.

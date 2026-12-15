@@ -50,8 +50,13 @@ class Handoffs(unittest.TestCase):
         self.assertIn("`### US-NN`", decompose)
 
     def test_next_step_chain(self):
+        grill = read("skills/grill/SKILL.md")
+        self.assertIn("/anvil:specify", section(grill, "Closing"))
         self.assertIn("/anvil:decompose", specify)
-        self.assertIn("/anvil:implement", specify)
+        self.assertIn("/anvil:implement <spec ref>", section(decompose, "Publish"))
+        for closing in (section(grill, "Closing"), section(specify, "Publish"), section(decompose, "Publish")):
+            self.assertIn("Show the command in a code block", closing)
+            self.assertIn("user-only: do not ask whether to run it, invoke it, or dispatch it", closing)
         self.assertIn("implementer", implement)
 
     def test_invocability_matches_adr_0004(self):

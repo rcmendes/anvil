@@ -1,6 +1,6 @@
 # Profiled Boards moved to the standard workflow (ISSUES-72)
 
-Run on 2026-12-11 through the `orbit` CLI (0.18.0) from each repo, by a script that follows the ticket's mapping. Each Board is its own git repo and carries a local `pre-bedrock-conversion` tag taken before the first change; roll back with `git -C <board> checkout pre-bedrock-conversion -- config.toml` plus `git -C <board> reset --hard pre-bedrock-conversion`. Nothing was pushed.
+Run on 2026-12-11 through the `orbit` CLI (0.18.0) from each repo, by a script that follows the ticket's mapping. Each Board is its own git repo and carries a local pre-conversion backup tag taken before the first change; select that existing tag from `git -C <board> tag --list 'pre-*-conversion'` and use it for rollback. Nothing was pushed.
 
 Method: remove the profile record, add a temporary workflow holding the old and the standard statuses with one temporary transition per target, transition every issue by the mapping (labels added where mapped), then drop `[workflow]` so the standard template applies.
 

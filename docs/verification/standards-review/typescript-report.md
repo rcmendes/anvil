@@ -11,7 +11,7 @@
 - **Languages and profiles applied**: typescript preset (`TS`), design profiles `ddd` (`DDD`) and `hexagonal` (`HEX`). All files are `.ts`.
 - **Languages skipped**: none. No missing standards files.
 - **Decisions file**: `docs/agents/standards-decisions.md` does not exist; 0 findings removed.
-- **`docs/agents/issue-tracker.md`**: missing. The skill would stop at "Read first" and tell the user to run `/bedrock:setup`. This run continued because it only produces the lists and files no tickets.
+- **`docs/agents/issue-tracker.md`**: missing. The skill would stop at "Read first" and tell the user to run `/anvil:setup-project`. This run continued because it only produces the lists and files no tickets.
 - **Findings**: 12 rows (3 hard, 9 judgement), grouped into 11 ranked numbers.
 
 ## Structured list

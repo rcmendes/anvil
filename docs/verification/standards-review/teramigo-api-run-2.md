@@ -5,7 +5,7 @@ Run inline (no sub-agents), read-only, stopped at the report: no approval questi
 ## Report header
 
 - **Scope**: ref `HEAD~3...HEAD` (HEAD `ef0f9f9`), working tree clean. 23 files changed; 3 skipped as not code in a reviewed language (`docs/errors.md`, the `.sql` migration, `openapi.yaml`); **20 Rust files reviewed**. None generated or vendored.
-- **`layout.md`**: missing (`docs/agents/` holds only `issue-tracker.md` and `triage-labels.md`). Fallback used: one context at the repo root, Rust preset, no design profile. `/bedrock:setup` has not run. No `GLOSSARY.md` at the root, so findings use the code's own terms (Encounter, Appointment, Practitioner).
+- **`layout.md`**: missing (`docs/agents/` holds only `issue-tracker.md` and `triage-labels.md`). Fallback used: one context at the repo root, Rust preset, no design profile. `/anvil:setup-project` has not run. No `GLOSSARY.md` at the root, so findings use the code's own terms (Encounter, Appointment, Practitioner).
 - **Languages and profiles applied**: Rust preset (RS-01..RS-25). No design profile. **Languages skipped**: none (no other language in scope).
 - **Decisions file**: absent, 0 findings removed.
 - **Public-item rules per crate** (workspace `members = ["crates/*"]`, `publish = false`, so "public" means downstream crates of the workspace):
