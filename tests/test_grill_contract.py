@@ -8,15 +8,10 @@ import re
 import unittest
 from pathlib import Path
 
+from test_flow_contracts import section  # on the path under `unittest discover -s tests`
+
 ROOT = Path(__file__).resolve().parent.parent
 grill = (ROOT / "skills/grill/SKILL.md").read_text()
-
-
-def section(text, heading):
-    """Body of the '## heading' section, up to the next '## '."""
-    m = re.search(rf"^## {re.escape(heading)}[^\n]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
-    assert m, f"no section {heading!r}"
-    return m.group(1)
 
 
 def step(n):
