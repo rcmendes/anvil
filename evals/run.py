@@ -258,7 +258,7 @@ def run_case(name, budget, keep, harness="claude"):
         elif name == "setup-project":
             fixture.build(d, claude_md=True, configured=False)  # a CLAUDE.md but no anvil docs yet
         else:
-            fixture.build(d, spec=name in ("decompose",), ticket=name == "implementer",
+            fixture.build(d, spec=name in ("decompose", "implementer"), ticket=name == "implementer",
                           probe=name == "refused-run")
         home_before = graders.home_state()
         first = second = None
