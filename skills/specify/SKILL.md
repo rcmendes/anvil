@@ -101,10 +101,28 @@ Rules for the body:
 - Every story has a unique `US-NN` heading and a plain title; no story has a status.
 - Every actor is bold and every glossary term italic, in every occurrence inside a story (`story-format.md`).
 - The three NEW sections are present and not empty. Write "None, because <reason>" instead of leaving one blank.
-- Each acceptance criterion could be checked by someone who hasn't read the conversation.
+- Acceptance criteria check, below: a fresh-context sub-agent flags criteria it could not verify without the conversation.
 - Every module in Implementation Decisions names its repo, and every story has a `Repo:` line (multi-repo only).
 - Glossary check, as `story-format.md` defines it. Advisory: list its findings in the final report, never block on them, never edit a glossary.
+- ADR conflict check, below. Like the size check, this one blocks.
 - Size check, below. Unlike the glossary check, this one blocks.
+
+The ADR conflict check and the acceptance criteria check run before "create spec", whichever tracker adapter the project uses.
+
+## ADR conflict check
+
+Read the ADR folders of every repo or context that the spec's Implementation Decisions name, taking the paths from `layout.md` and `GLOSSARY-MAP.md`, not only the root `docs/adr/`. `layout.md` alone is enough for a single-repo project; `GLOSSARY-MAP.md` adds the other repos and contexts of a workspace.
+
+- A decision that contradicts an ADR must say so in the spec, with a repo-qualified ID: "Contradicts api/ADR-0003, because...". The general form is "Contradicts <repo>/ADR-NNNN, because <reason>", where `<repo>` is the repo name (the context name in a single-repo project).
+- A contradiction the spec does not state: stop. Publish nothing. Report it and name the ADR with its repo, then say the decision or the ADR must change, or that the user can keep the decision and state the contradiction with a reason. Which one is the user's call.
+- `specify` never writes or supersedes an ADR. To reopen one, point the user to `/anvil:grill` or `domain-modeling`.
+- With no ADR folder or no ADRs (greenfield), the check passes; do not mention missing folders as a problem.
+
+## Acceptance criteria check
+
+Before publishing, give a fresh-context sub-agent (not a fork of this conversation) only the draft spec body, as text, never a tracker reference: nothing is published yet, and it must not read the conversation or the codebase to fill a gap. It returns each acceptance criterion it could not verify without the conversation, with the reason. Without a sub-agent, follow the capability map's fallback for a fresh-context check.
+
+- For each criterion it returns, rewrite it so the draft states what is needed to verify it, then continue. Use only facts the conversation states. When a threshold, value or condition is missing from it, do not invent one: say which and stop. Rewritten criteria are not checked again; that is a known limit, so do not ask the sub-agent twice. Rewrites change the body's length, so measure the size check after the rewrites.
 
 ## Size check
 

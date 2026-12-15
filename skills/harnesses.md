@@ -11,6 +11,7 @@ The fallbacks apply to every skill the harness runs for Anvil, Pocock's skills i
 | Calling another skill (the Skill tool) | No Skill tool. Codex has no equivalent; the fallback below is its path. | Calls a skill in another plugin by name through its own skill tool, as `<plugin>:<skill>`. | Find the named skill's `SKILL.md` among the loaded skills and follow it in place. |
 | Multiple-choice questions (`AskUserQuestion`) | Clickable questions exist only in Plan mode; outside Plan mode there is no usable question tool. | Its own prompt to the user where the mode allows one. | Ask in numbered text blocks, each with a recommendation. |
 | Parallel sub-agents | Subagents, capped by its config; where they cannot run in parallel, the fallback applies. | Subagents in the foreground or the background. | Dispatch Implementers one at a time. |
+| Fresh-context sub-agent (one, to check a draft) | Subagents, capped by its config. | Subagents in the foreground or the background. | Run the check as a separate pass over the text only, and say so in the report. |
 | Actions a sandbox or approval mode can refuse (a git write, a script run, a network call) | Its sandbox and approval settings decide; a refusal is final. | Its permission mode decides; the default print mode refuses script runs. | Stop and report the refusal as a blocker. |
 
 ## Calling a skill without a Skill tool
@@ -28,6 +29,10 @@ When the harness's multiple-choice tool is missing or unusable in the current mo
 ## Spec mode without parallel sub-agents
 
 When the harness cannot run sub-agents in parallel, `implement` in spec mode dispatches Implementers **one at a time** instead of a frontier of them at once. Everything else in spec mode is unchanged: the orchestrator still never builds a ticket itself, an Implementer still never reviews its own work, and merging still waits for review.
+
+## A fresh-context check without a sub-agent
+
+When a skill needs one fresh-context sub-agent to check a draft (`specify` checks its acceptance criteria this way) and the harness has none or refuses it, the skill runs the check as a **separate pass** in the same session. The pass uses only the text it names, and the skill ignores the rest of the conversation while it runs. The check is weaker, because the writer's context is still present, so the skill's report says the check ran in the same context. Skipping the check silently is not allowed.
 
 ## A refused action
 

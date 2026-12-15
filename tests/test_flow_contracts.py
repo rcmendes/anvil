@@ -94,6 +94,66 @@ class Specify(unittest.TestCase):
         self.assertIn("10%", size)
         self.assertRegex(specify, r"Advisory.*never block")
 
+    def test_adr_conflict_check_blocks_unstated_conflicts(self):
+        check = section(specify, "ADR conflict check")
+        self.assertIn("Implementation Decisions name", check)
+        self.assertIn("`layout.md`", check)
+        self.assertIn("`GLOSSARY-MAP.md`", check)
+        self.assertIn("not only the root `docs/adr/`", check)
+        self.assertIn("Contradicts <repo>/ADR-NNNN, because", check)
+        self.assertIn("Publish nothing", check)
+        self.assertIn("name the ADR with its repo", check)
+        self.assertIn("never writes or supersedes an ADR", check)
+        self.assertIn("/anvil:grill", check)
+        self.assertIn("`domain-modeling`", check)
+        self.assertRegex(check, r"no ADRs.*passes")
+        self.assertRegex(section(specify, "Self-check before publishing"), r"ADR conflict check, below.*blocks")
+        # where the paths come from, what <repo> means, and the user's way to keep a conflict
+        self.assertIn("`layout.md` alone is enough for a single-repo project", check)
+        self.assertIn("`<repo>` is the repo name", check)
+        self.assertIn("keep the decision and state the contradiction with a reason", check)
+        self.assertIn("the user's call", check)
+
+    def test_acceptance_criteria_checked_in_a_fresh_context(self):
+        check = section(specify, "Acceptance criteria check")
+        self.assertIn("fresh-context sub-agent", check)
+        self.assertIn("not a fork of this conversation", check)
+        self.assertIn("only the draft spec body", check)
+        self.assertIn("never a tracker reference", check)
+        self.assertIn("could not verify without the conversation", check)
+        self.assertIn("rewrite", check)
+        self.assertIn("not checked again", check)
+        self.assertIn("known limit", check)
+        self.assertIn("measure the size check after the rewrites", check)
+        # the self-check list points to the section and no longer holds the writer's own judgement
+        chk = section(specify, "Self-check before publishing")
+        self.assertNotIn("could be checked by someone who hasn't read the conversation", chk)
+        self.assertIn("flags criteria it could not verify", chk)
+
+    def test_criteria_check_without_a_sub_agent_follows_the_capability_map(self):
+        check = section(specify, "Acceptance criteria check")
+        self.assertIn("capability map", check)
+        self.assertEqual(specify.count("harnesses.md"), 1)  # the one link every skill carries
+        harnesses = read("skills/harnesses.md")
+        self.assertIn("| Fresh-context sub-agent", harnesses)
+        fallback = section(harnesses, "A fresh-context check without a sub-agent")
+        self.assertIn("separate pass", fallback)
+        self.assertIn("only the text it names", fallback)
+        self.assertIn("same context", fallback)
+
+    def test_checks_sit_before_publish(self):
+        order = [specify.index(h) for h in ("## Self-check before publishing", "## ADR conflict check",
+                                            "## Acceptance criteria check", "## Publish")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("before \"create spec\"", specify)
+        self.assertIn("The ADR conflict check and the acceptance criteria check run before \"create spec\"", specify)
+        self.assertNotIn("Both new checks", specify)
+
+    def test_criteria_rewrite_uses_only_what_the_conversation_states(self):
+        check = section(specify, "Acceptance criteria check")
+        self.assertIn("only facts the conversation states", check)
+        self.assertIn("say which and stop", check)
+
     def test_requires_setup_files(self):
         for f in ("layout.md", "domain.md", "issue-tracker.md"):
             self.assertIn(f"docs/agents/{f}", specify)
@@ -353,7 +413,7 @@ class KeyRules(unittest.TestCase):
     def test_specify_self_check_items(self):
         chk = section(specify, "Self-check before publishing")
         for needle in ("unique `US-NN` heading", "every occurrence inside a story",
-                       "checked by someone who hasn't read the conversation",
+                       "flags criteria it could not verify",
                        "names its repo", "this one blocks"):
             self.assertIn(needle, chk)
 
