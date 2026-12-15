@@ -1,7 +1,9 @@
 # orbit setup output: local dev tooling, not part of the plugin
 /.orbit/
 /issues/
-/.agents/
+/.agents/*
+# the Codex marketplace ships with the plugin; the rest of .agents/ is local tooling
+!/.agents/plugins/
 /.codex/
 /.cursor/
 /.devin/
@@ -12,3 +14,4 @@
 
 # anvil's own setup-project output: this checkout's config, per machine
 /docs/agents/
+/.worktrees/

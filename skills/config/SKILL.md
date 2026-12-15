@@ -2,9 +2,12 @@
 name: config
 description: "Set up and change anvil's machine config: the ~/.anvil folder (or ANVIL_HOME) with your machine defaults and your own Library. Run once on a new machine, and again to change a default."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Anvil config
+
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
 
 Create the machine config folder and keep its machine defaults. It configures the machine and never touches a project: `/anvil:setup-project` configures a project and reads these defaults as its recommended answers. The decisions are in ADR 0005.
 

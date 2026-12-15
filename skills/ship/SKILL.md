@@ -2,9 +2,12 @@
 name: ship
 description: "Open the draft PRs for a finished spec or ticket set across the workspace's repos: merge order from the tickets' blocking edges, developer-oriented bodies, sibling PRs linked. Use after the work is done and before review."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Ship
+
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
 
 Turn a finished spec or ticket set into a set of draft PRs, one per repo, opened in merge order with each PR linking its siblings and dependencies.
 

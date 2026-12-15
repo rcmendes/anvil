@@ -1,0 +1,9 @@
+{
+  "name": "anvil",
+  "version": "0.3.0",
+  "description": "A sturdier setup layer for Matt Pocock's engineering skills: more trackers, multi-repo awareness, configurable doc layout, richer specs and tickets",
+  "license": "MIT",
+  "author": {
+    "name": "Rodrigo Mendes"
+  }
+}

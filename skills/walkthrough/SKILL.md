@@ -2,9 +2,12 @@
 name: walkthrough
 description: "Explain a ticket or spec's committed changes across repos, with revision-pinned evidence and explicit uncertainty. Present Markdown in the conversation; use --export to choose a destination and optionally request offline HTML."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Walkthrough
+
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
 
 Explain how a committed change works, with evidence for its steps and connections.
 

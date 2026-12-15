@@ -2,9 +2,12 @@
 name: ask
 description: "Ask which skill or flow fits your situation. A router over Anvil's skills and the stock ones: shows Anvil's main flow, says where a Anvil skill replaces a stock one, and given a spec suggests the next step. Use when you don't remember which skill to run."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Ask
+
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
 
 You don't remember every skill, so ask. Read-only: it changes no file and runs no skill; it names the next one for you to run.
 

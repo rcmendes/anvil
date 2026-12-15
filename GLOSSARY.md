@@ -4,6 +4,12 @@ A setup layer over Matt Pocock's engineering skills that adds multi-repo workspa
 
 ## Language
 
+### Harnesses
+
+**Harness**:
+The agent program that loads Anvil's skills and runs them for the user: Claude Code, Codex or Devin.
+_Avoid_: client, host, agent, IDE
+
 ### Specifying
 
 **Spec**:

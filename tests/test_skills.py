@@ -30,6 +30,29 @@ class SkillStructure(unittest.TestCase):
     def test_skills_found(self):
         self.assertGreaterEqual(len(SKILLS), 10)
 
+    def test_user_only_flags_match_across_harnesses(self):
+        # ADR 0007: a user-only skill carries every harness's user-only flag at once —
+        # Claude's disable-model-invocation, Devin's triggers: [user], and a Codex
+        # agents/openai.yaml sidecar that turns implicit invocation off.
+        for s in SKILLS:
+            fm = frontmatter(s)
+            user_only = fm.get("disable-model-invocation") == "true"
+            sidecar = s / "agents" / "openai.yaml"
+            triggers = fm.get("triggers", "")
+            with self.subTest(skill=s.name):
+                if user_only:
+                    self.assertIn("user", triggers)
+                    self.assertNotIn("model", triggers)
+                    self.assertTrue(sidecar.exists(), f"{s.name}: missing agents/openai.yaml")
+                    self.assertIn("allow_implicit_invocation: false",
+                                  sidecar.read_text())
+                else:
+                    self.assertNotIn("disable-model-invocation", fm,
+                                     f"{s.name}: model-invocable skill has Claude's flag")
+                    self.assertNotIn("triggers", fm, f"{s.name}: model-invocable skill has triggers")
+                    self.assertFalse(sidecar.exists(),
+                                     f"{s.name}: model-invocable skill has agents/openai.yaml")
+
     def test_frontmatter(self):
         for s in SKILLS:
             with self.subTest(skill=s.name):
@@ -47,11 +70,75 @@ class SkillStructure(unittest.TestCase):
                     with self.subTest(skill=s.name, ref=ref):
                         self.assertTrue((s / ref).exists())
 
-    def test_plugin_manifest(self):
+    def test_plugin_manifests(self):
         import json
-        plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())
-        self.assertEqual(plugin["name"], "anvil")
-        self.assertRegex(plugin["version"], r"^\d+\.\d+\.\d+$")
+        manifests = {
+            harness: json.loads((ROOT / folder / "plugin.json").read_text())
+            for harness, folder in {
+                "claude": ".claude-plugin",
+                "codex": ".codex-plugin",
+                "devin": ".devin-plugin",
+            }.items()
+        }
+        for field in ("name", "version", "description"):
+            values = {h: m.get(field) for h, m in manifests.items()}
+            self.assertEqual(len(set(values.values())), 1, f"{field} differs across manifests: {values}")
+        for harness, m in manifests.items():
+            with self.subTest(harness=harness):
+                self.assertEqual(m["name"], "anvil")
+                self.assertRegex(m["version"], r"^\d+\.\d+\.\d+$")
+                self.assertGreater(len(m.get("description", "")), 40)
+
+    def test_codex_marketplace(self):
+        import json
+        market = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text())
+        entry = next(p for p in market["plugins"] if p["name"] == "anvil")
+        plugin_root = (ROOT / entry["source"]["path"]).resolve()
+        self.assertTrue((plugin_root / ".codex-plugin/plugin.json").exists())
+
+
+CAPABILITY_MAP = ROOT / "skills" / "harnesses.md"
+
+
+class CapabilityMap(unittest.TestCase):
+    """skills/harnesses.md is a plain file beside the skill folders, linked once by every skill."""
+
+    def test_map_exists_and_is_not_a_skill(self):
+        self.assertTrue(CAPABILITY_MAP.is_file())
+        # a skill is a directory holding SKILL.md; the map is a bare file at the skills root
+        self.assertFalse((CAPABILITY_MAP.parent / CAPABILITY_MAP.stem).is_dir())
+
+    def test_every_skill_links_the_map_exactly_once(self):
+        for s in SKILLS:
+            text = (s / "SKILL.md").read_text()
+            with self.subTest(skill=s.name):
+                self.assertEqual(text.count("harnesses.md"), 1)
+                self.assertIn("](../harnesses.md)", text)
+
+    def test_map_covers_every_fallback(self):
+        text = CAPABILITY_MAP.read_text()
+        low = text.lower()
+        for needle in ("skill tool", "multiple-choice", "sub-agent", "refus", "pocock", "degraded"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, low)
+        # the skill-call fallback resolves a namespaced name and stops on an ambiguous bare name
+        self.assertIn("namespaced", low)
+        self.assertIn("ambiguous", low)
+        # numbered text-block questions carry a recommendation
+        self.assertIn("numbered text blocks", low)
+        self.assertIn("recommendation", low)
+        # spec mode without parallel sub-agents dispatches one Implementer at a time
+        self.assertIn("one at a time", low)
+        # the refusal rule: inferring a script's output is a forbidden workaround
+        self.assertIn("workaround", low)
+
+    def test_implement_and_implementer_carry_the_refusal_rule(self):
+        for name in ("implement", "implementer"):
+            text = (ROOT / "skills" / name / "SKILL.md").read_text()
+            with self.subTest(skill=name):
+                self.assertIn("refused action ends the step as a blocker", text)
+                self.assertIn("workaround", text)
+                self.assertIn("real run", text)
 
 
 if __name__ == "__main__":

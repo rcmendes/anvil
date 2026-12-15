@@ -1,0 +1,20 @@
+{
+  "name": "anvil",
+  "interface": {
+    "displayName": "Anvil"
+  },
+  "plugins": [
+    {
+      "name": "anvil",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

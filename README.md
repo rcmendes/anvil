@@ -20,20 +20,60 @@ Anvil does not replace Pocock's plugin. Skills it doesn't change (`tdd`, `grilli
 
 ## Install
 
-Inside Claude Code, install Pocock's plugin first, then Anvil:
+Anvil is a plugin in each harness; install it, then Pocock's skills for the same harness — Anvil's skills call into them. Run `setup-project` once per project afterwards (see Quickstart).
+
+### Claude Code
 
 ```
-/plugin marketplace add mattpocock/skills
-/plugin install mattpocock-skills@mattpocock
 /plugin marketplace add rcmendes/anvil
 /plugin install anvil@anvil
 ```
 
-To try a local checkout instead:
+Pocock's skills:
 
-```bash
-claude --plugin-dir /path/to/anvil
 ```
+claude plugin install mattpocock-skills@claude-plugins-official
+```
+
+To try a local checkout instead: `claude --plugin-dir /path/to/anvil`.
+
+**Sandbox and approvals.** Skills run git writes, scripts and network calls (trackers, `gh`/`glab`/`orbit`, plugin updates), and a refused action ends the step as a blocker rather than a workaround. Let Claude Code's permission mode approve them: answer the prompts, or run headless with `--permission-mode acceptEdits` plus `--allowedTools` for the commands the skills need — `--dangerously-skip-permissions` only inside a disposable environment.
+
+### Codex
+
+```
+codex plugin marketplace add rcmendes/anvil
+codex plugin add anvil@anvil
+```
+
+Pocock's skills:
+
+```
+codex plugin marketplace add mattpocock/skills
+codex plugin add mattpocock-skills@mattpocock
+```
+
+To try a local checkout instead: `codex plugin marketplace add /path/to/anvil`, then `codex plugin add anvil@anvil`.
+
+**Sandbox and approvals.** Run with `--sandbox workspace-write --ask-for-approval on-request` (Codex's Auto preset): edits, git commits and local commands inside the workspace run on their own, while network calls and writes outside it pause for approval. `--ask-for-approval never` skips the pauses but keeps the workspace sandbox, so anything outside it is refused — widen to `danger-full-access` only inside a disposable environment. A refused action ends the step as a blocker.
+
+### Devin
+
+```
+devin plugins install rcmendes/anvil
+```
+
+Pocock's skills (his documented Devin path is the skills.sh installer, which copies editable files — updates are manual):
+
+```
+npx skills@latest add mattpocock/skills -a devin
+```
+
+To try a local checkout instead: `devin plugins install --local /path/to/anvil` (linked to the folder, this machine only).
+
+**Sandbox and approvals.** Devin's default permission mode refuses script runs, which several Anvil skills need (`doctor`, `setup-project`, `ship`, `standards-review`, `walkthrough` and `implement`'s standards resolver). Run with smart permission mode — `devin --permission-mode smart`, the mode the evals use; scripted runs add `--respect-workspace-trust=false` — so judged-safe commands run. Trust the workspace when Devin asks. A refused action ends the step as a blocker.
+
+Some skills are degraded in Codex and Devin — they run documented fallbacks instead of native features. [`skills/harnesses.md`](skills/harnesses.md#degraded-skills-per-harness) lists which.
 
 ## Quickstart
 
@@ -96,7 +136,8 @@ docs/agents/issue-tracker.md   the chosen tracker's operations (Pocock's file na
 docs/agents/work-tracking.md   optional: claims, heartbeats, checkpoints and asks (Orbit only)
 GLOSSARY-MAP.md                one line per repo or context: glossary and ADR paths
 .agents/workspace.yaml         multi-repo only: repo names, paths, roles
-CLAUDE.md or AGENTS.md         an "## Agent skills" block pointing at the above
+AGENTS.md                      an "## Agent skills" block pointing at the above; its only home
+CLAUDE.md                      when the project has one: a single pointer line to AGENTS.md, never a copy of the block
 ```
 
 **Keep `GLOSSARY-MAP.md` and `layout.md` in agreement.** Pocock's skills find per-repo glossaries and ADR folders through `GLOSSARY-MAP.md`; in testing, `domain.md` alone did not move them. Anvil's own skills read `layout.md`.

@@ -2,9 +2,14 @@
 name: implement
 description: "Implement one ticket, or a piece of work from the conversation, in an isolated worktree or branch: test-first, verified, committed, then reviewed. Or implement a whole spec across its tickets and repos. Use when the user gives a ticket or spec reference or describes work to build."
 disable-model-invocation: true
+triggers: [user]
 ---
 
 # Implement
+
+When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
+
+A refused action ends the step as a blocker: when the harness's sandbox or approval mode refuses a git write, a script run or a network call, stop and report the refusal — never find another way around it, here or in a dispatched subagent's work. Reading a script to infer what it would print, instead of running it, is a workaround and is forbidden; every result reported comes from a real run.
 
 Build one piece of work, test-first, in its own worktree or branch.
 
@@ -79,6 +84,7 @@ You orchestrate; you never do hands-on work. Building, debugging, resolving conf
    - `worktree`: all frontier tickets of a repo run in parallel.
    - `branch`: one ticket at a time per repo, refusing a dirty tree; verify in step 5 runs on the integration branch only when no ticket branch is checked out in that repo.
    - Repos run in parallel either way.
+   - When the harness cannot run sub-agents in parallel, dispatch Implementers one at a time per the capability map's serial fallback; the `worktree`/`branch` choice then applies to each ticket in turn.
 5. **Review, merge and close.** When an implementer reports:
    - **Review.** Run `code-review` (Skill tool) here, not in a subagent, on `ticket/<id>` since its base, with the same `rules` path as the implementer's brief. Give it the ticket as its spec, never the spec itself: checked against the whole spec, every ticket not built yet reads as a missing requirement, and the review-and-fix loop never ends. The author never reviews its own work (ADR 0004). Run it to the end: both of its reviewers report before you act on anything else. A hand-back that arrives meanwhile waits its turn; review one ticket at a time. Never replace it with your own reading of the diff, and never skip it because a ticket is small. If `code-review` cannot run, the ticket is blocked, not merged. Only `hard` findings from presets and findings against the ticket re-dispatch (step 4) and count toward the round cap; `judgement` findings never do: list them at the next status report and in the PR. After a fix, do not run `code-review` again: a checker subagent confirms each fixed finding and runs verify. After 2 rounds that still leave such findings, the ticket is blocked: report it with the last findings and keep its dependents blocked. Under the review loop, section 7 records this review as the verdict instead.
    - **Untracked checks.** When the report names checks that skipped or could not run in the worktree because they need untracked material (gitignored fixtures, a local database, credentials), they do not count as passing. A checker subagent runs them in the main checkout with `ticket/<id>` checked out, only when that checkout is clean, and switches it back afterwards. When it is not clean, list the ticket as waiting on you.
