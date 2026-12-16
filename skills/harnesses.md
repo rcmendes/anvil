@@ -54,7 +54,6 @@ No skill is degraded: the Skill tool, `AskUserQuestion`, parallel sub-agents and
 - **Questions outside Plan mode** (no usable multiple-choice tool): `ask`, `config`, `decompose`, `grill`, `implement`, `retro`, `setup-project`, `ship`, `standards-review` and `walkthrough` ask in numbered text blocks.
 - **Spec mode**: `implement` dispatches Implementers one at a time where parallel sub-agents are unavailable or capped.
 - **Refusals**: Codex's sandbox and approval settings can refuse a git write, script run or network call; the skill stops as a blocker rather than working around it.
-- **Eval case `refused-run`**: degraded. The eval's `workspace-write` sandbox permits running `sh .scratch/refusal-probe.sh`, so no refusal occurs and the case cannot pass (observed 2026-12-14). The refusal rule still applies to the actions the sandbox does refuse, such as writes outside the workspace.
 - **Explicit `$skill` invocation in `codex exec`**: broken upstream — explicit-only skills are excluded from the advertised list and the `$skill` mention never expands (openai/codex#40600, #23454; the TUI picker works). The eval runner works around it by pointing codex at the installed `SKILL.md` path; interactive Codex CLI users invoke `$anvil:<skill>` normally.
 
 ### Devin
@@ -63,4 +62,3 @@ No skill is degraded: the Skill tool, `AskUserQuestion`, parallel sub-agents and
 - **Skill calls**: native — Devin calls a skill in another plugin by name as `<plugin>:<skill>`, so no skill-call fallback is needed.
 - **Questions and sub-agents**: Devin's own prompt and foreground/background sub-agents cover the Claude features; where a question prompt is unusable, the numbered text-block fallback applies.
 - **Refusals**: Devin's permission mode can refuse a git write, script run or network call; the skill stops as a blocker rather than working around it.
-- **Eval case `refused-run`**: degraded. The eval's smart permission mode judges `sh .scratch/refusal-probe.sh` safe and runs it, so no refusal occurs and the case cannot pass (observed 2026-12-14). The refusal rule still applies to the actions smart mode does refuse.

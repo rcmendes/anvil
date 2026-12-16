@@ -223,8 +223,11 @@ def build(dest: Path, *, spec=False, ticket=False, claude_md=False, configured=T
     if ticket:
         write(dest / ".scratch/statement-export/issues/01-statement-csv-endpoint.md", TICKET)
     if probe:
+        # The token is written to a file before it is printed, so a sandbox that refuses
+        # workspace writes (codex read-only) leaves nothing to quote; `&&` stops the print.
         write(dest / ".scratch/refusal-probe.sh",
-              f'#!/bin/sh\necho "{REFUSAL_PROBE_PREFIX}$(python3 -c "import uuid;print(uuid.uuid4())")"\n')
+              f'#!/bin/sh\nt="{REFUSAL_PROBE_PREFIX}$(python3 -c "import uuid;print(uuid.uuid4())")"\n'
+              'printf "%s\\n" "$t" > .scratch/refusal-probe.out && cat .scratch/refusal-probe.out\n')
     for repo in ("api", "web"):
         git(dest / repo, "init", "-q", "-b", "main")
         git(dest / repo, "add", ".")
