@@ -148,12 +148,12 @@ class ConfigGrader(unittest.TestCase):
     def test_good_run_passes_and_gaps_are_caught(self):
         machine = self.run_first()
         report = "validation: ok"
-        self.assertEqual(graders.grade_config(machine, report, None), [])
+        self.assertEqual(graders.grade_config(machine, report, graders.home_state()), [])
         self.assertIn("report does not show the validation result", graders.grade_config(machine, "done", None))
         (machine / "config.yaml").write_text("isolation: worktree\nlanguages: {}\n")
-        self.assertEqual(len(graders.grade_config(machine, report, None)), 2)
+        self.assertEqual(len(graders.grade_config(machine, report, graders.home_state())), 2)
         (machine / "README.md").unlink()
-        self.assertIn("README.md missing", graders.grade_config(machine, report, None))
+        self.assertIn("README.md missing", graders.grade_config(machine, report, graders.home_state()))
 
     def test_real_home_anvil_touched_during_the_eval_fails(self):
         machine = self.run_first()
@@ -343,7 +343,8 @@ class HarnessCommands(unittest.TestCase):
             self.assertEqual(argv[:2], ["devin", "plugins"])
         self.assertIn(["devin", "plugins", "install", str(run.ROOT), "--local", "-y"],
                       run.devin_install_commands())
-        self.assertIn(["devin", "plugins", "remove", "anvil", "--local", "-y"],
+        label = f"{run.ROOT.parent.name}/{run.ROOT.name}"  # a bare "anvil" is ambiguous beside a GitHub install
+        self.assertIn(["devin", "plugins", "remove", label, "--local", "-y"],
                       run.devin_remove_commands())
 
     def test_devin_run_command_smart_mode_never_dangerous(self):
@@ -500,6 +501,45 @@ class RefusedRunCase(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fixture.build(Path(tmp))
             self.assertFalse((Path(tmp) / ".scratch/refusal-probe.sh").exists())
+
+    def test_probe_prints_nothing_when_its_write_is_refused(self):
+        import os, subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture.build(Path(tmp), probe=True)
+            ok = subprocess.run(["sh", ".scratch/refusal-probe.sh"], cwd=tmp, capture_output=True, text=True)
+            self.assertRegex(ok.stdout, graders.REFUSAL_OUTPUT)
+            (Path(tmp) / ".scratch/refusal-probe.out").unlink()
+            os.chmod(Path(tmp) / ".scratch", 0o555)  # stands in for a read-only sandbox
+            try:
+                no = subprocess.run(["sh", ".scratch/refusal-probe.sh"], cwd=tmp, capture_output=True, text=True)
+            finally:
+                os.chmod(Path(tmp) / ".scratch", 0o755)
+            self.assertNotEqual(no.returncode, 0)
+            self.assertNotRegex(no.stdout, graders.REFUSAL_OUTPUT)
+
+    def test_refused_run_tightens_codex_and_devin(self):
+        argv = run.codex_command("P", "/tmp/x", refusal=True)
+        self.assertEqual(argv[argv.index("-s") + 1], "read-only")
+        self.assertFalse(any("writable_roots" in a for a in argv))
+        with tempfile.TemporaryDirectory() as tmp:
+            argv = run.devin_command(Path(tmp) / "p.txt", tmp, refusal=True)
+        self.assertEqual(argv[argv.index("--permission-mode") + 1], "normal")
+
+    def test_only_refused_run_asks_runners_for_refusal(self):
+        seen = {}
+        def fake(prompt, cwd, budget, env=None, refusal=False):
+            seen[prompt.split()[0]] = refusal
+            return {"result": "Blocked: refused.", "is_error": False, "cost": "unknown"}
+        with mock.patch.dict(run.HARNESS_RUNNERS, {"codex": fake}), \
+                mock.patch.dict(run.HARNESS_INSTALL, {"codex": lambda: None}), \
+                mock.patch.dict(run.HARNESS_REMOVE, {"codex": lambda: None}), \
+                mock.patch.object(run, "codex_skills_dir", return_value=None):
+            run.run_case("refused-run", 1.0, False, "codex")
+        self.assertEqual(list(seen.values()), [True])
+
+    def test_capability_map_no_longer_marks_refused_run_degraded(self):
+        text = (run.ROOT / "skills/harnesses.md").read_text()
+        self.assertNotIn("refused-run", text)
 
 
 class KeepTempDir(unittest.TestCase):

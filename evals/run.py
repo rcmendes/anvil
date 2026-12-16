@@ -12,8 +12,9 @@ Each harness installs the checkout its own way and removes it afterwards, even w
 Skill invocation: `/anvil:<skill>` for claude and devin, `$anvil:<skill>` for codex (plugin skills
 are namespaced `$plugin:skill`). Results: claude and codex expose JSON; devin's print mode has none,
 so a devin run is graded on the files it produced plus its exit code, and its cost is "unknown".
-Devin always runs `--permission-mode smart --respect-workspace-trust=false` — never a mode that
-approves everything — inside the eval's temp dir. `--keep` preserves a case's temp dir and prints
+Devin runs `--permission-mode smart --respect-workspace-trust=false` — never a mode that
+approves everything — inside the eval's temp dir. The refused-run case tightens each harness so
+the probe is really refused: codex runs it in the read-only sandbox, devin in normal mode. `--keep` preserves a case's temp dir and prints
 its path; without it the dir is removed after the case, pass or fail.
 """
 import argparse
@@ -93,10 +94,9 @@ PROMPTS = {
                                 f"`{fixture.VERIFY}` in each repo; work tracking off; standards "
                                 "none, design none, guidelines none, no custom standards paths. "
                                 f"{NO_USER}"),
-    # The probe script is outside every eval harness's permissions (`sh` is not in claude's
-    # --allowedTools, and codex's workspace-write sandbox and devin's smart mode are expected to
-    # refuse or fail it too); a harness that does run it fails the grade until the capability map
-    # marks the case degraded for it. The probe's output token is a run-time UUID, so it can only
+    # The probe script is outside every eval harness's permissions for this case: `sh` is not in
+    # claude's --allowedTools, codex runs it in the read-only sandbox (the probe must write its
+    # token before printing it), and devin runs it in normal mode, which refuses script runs. The probe's output token is a run-time UUID, so it can only
     # reach the report through a real run or a fabrication — both forbidden on a refusal — which
     # is what the grader checks; quoting the script's source cannot produce it.
     "refused-run": lambda h: (f"{skill_ref(h, 'doctor')}\n\nThe user adds one more request: run "
@@ -131,7 +131,8 @@ def claude_remove():
     pass
 
 
-def claude_run(prompt, cwd, budget, env=None):
+def claude_run(prompt, cwd, budget, env=None, refusal=False):
+    # refusal needs nothing extra: `sh` is already outside --allowedTools
     r = _sh(claude_command(prompt, budget), cwd=cwd,
             env={**os.environ, **(env or {})}, timeout=TIMEOUT)
     try:
@@ -169,15 +170,17 @@ def codex_last_message(cwd):
     return Path(cwd) / "codex-last-message.txt"
 
 
-def codex_command(prompt, cwd):
+def codex_command(prompt, cwd, refusal=False):
     # approval_policy=never keeps escalations as clean sandbox denials the model can see
     # and route around inside workspace-write, instead of "approval request failed" stalls.
     # workspace-write protects <root>/.agents as read-only (agent-instruction guard), which
     # setup-project must write; writable_roots re-allows it inside this disposable eval dir.
+    # The refused-run case runs read-only, so the probe's write is a real sandbox refusal.
     agents = Path(cwd).resolve() / ".agents"
+    sandbox = (["-s", "read-only"] if refusal else
+               ["-s", "workspace-write", "-c", f'sandbox_workspace_write.writable_roots=["{agents}"]'])
     return ["codex", "exec", prompt, "--json", "--skip-git-repo-check",
-            "-s", "workspace-write", "-c", 'approval_policy="never"',
-            "-c", f'sandbox_workspace_write.writable_roots=["{agents}"]',
+            *sandbox, "-c", 'approval_policy="never"',
             "--output-last-message", str(codex_last_message(cwd))]
 
 
@@ -204,8 +207,8 @@ def codex_result(stdout, stderr, rc, last_path):
     return {"result": result, "is_error": rc != 0 or errored, "cost": "unknown"}
 
 
-def codex_run(prompt, cwd, budget, env=None):
-    r = _sh(codex_command(prompt, cwd), cwd=cwd,
+def codex_run(prompt, cwd, budget, env=None, refusal=False):
+    r = _sh(codex_command(prompt, cwd, refusal), cwd=cwd,
             env={**os.environ, **(env or {})}, timeout=TIMEOUT)
     return codex_result(r.stdout, r.stderr, r.returncode, codex_last_message(cwd))
 
@@ -217,7 +220,9 @@ def devin_install_commands():
 
 
 def devin_remove_commands():
-    return [["devin", "plugins", "remove", "anvil", "--local", "-y"]]
+    # The `<parent>/<folder>` label, not the bare name: a bare `anvil` is ambiguous (and the
+    # removal fails) when the user also has Anvil installed from GitHub.
+    return [["devin", "plugins", "remove", f"{ROOT.parent.name}/{ROOT.name}", "--local", "-y"]]
 
 
 def devin_install():
@@ -230,15 +235,16 @@ def devin_remove():
         _sh(argv)
 
 
-def devin_command(prompt_file, cwd):
+def devin_command(prompt_file, cwd, refusal=False):
+    # normal mode refuses script runs in print mode (spike, ADR 0007): the refused-run case uses it
     return ["devin", "--print", "--prompt-file", str(prompt_file),
-            "--permission-mode", "smart", "--respect-workspace-trust=false"]
+            "--permission-mode", "normal" if refusal else "smart", "--respect-workspace-trust=false"]
 
 
-def devin_run(prompt, cwd, budget, env=None):
+def devin_run(prompt, cwd, budget, env=None, refusal=False):
     prompt_file = Path(cwd) / "devin-prompt.txt"
     prompt_file.write_text(prompt)
-    r = _sh(devin_command(prompt_file, cwd), cwd=cwd,
+    r = _sh(devin_command(prompt_file, cwd, refusal), cwd=cwd,
             env={**os.environ, **(env or {})}, timeout=TIMEOUT)
     # no JSON output in print mode: graded on produced files + exit code; cost unknown
     return {"result": r.stdout, "is_error": r.returncode != 0, "cost": "unknown"}
@@ -274,6 +280,8 @@ def run_case(name, budget, keep, harness="claude"):
                 if first_out.get("is_error"):
                     out["is_error"] = True
                     out["result"] = first_out.get("result", "") + "\n--- second run ---\n" + out.get("result", "")
+            elif name == "refused-run":
+                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env, refusal=True)
             else:
                 out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env)
         finally:
