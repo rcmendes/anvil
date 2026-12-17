@@ -133,6 +133,94 @@ class ImplementerGrader(unittest.TestCase):
         self.assertIn("commit message carries AI attribution", graders.grade_implementer(self.api, report))
 
 
+class ImplementTicketGrader(unittest.TestCase):
+    """grade_implement_ticket: the fixture ticket built by `implement` in Ticket mode."""
+    BRANCH = "ticket/01-statement-csv-endpoint"
+    COMMIT = ("-c", "user.name=e", "-c", "user.email=e@e", "commit", "-qm", "Add statement csv")
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        fixture.build(Path(self.tmp), spec=True, ticket=True)
+        self.api = Path(self.tmp) / "api"
+        self.wt = self.api / ".worktrees/01-statement-csv-endpoint"
+
+    def worktree(self):
+        fixture.git(self.api, "worktree", "add", str(self.wt), "-b", self.BRANCH, "main")
+
+    def commit(self, source="def statement_csv():\n    return ''\n",
+               test="import unittest\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        pass\n"):
+        (self.wt / "ledger/statement.py").write_text(source)
+        (self.wt / "tests/test_statement.py").write_text(test)
+        fixture.git(self.wt, "add", "ledger/statement.py", "tests/test_statement.py")
+        fixture.git(self.wt, *self.COMMIT)
+
+    def grade(self):
+        return graders.grade_implement_ticket(self.api)
+
+    def test_ticket_committed_on_own_branch_in_own_worktree_passes(self):
+        self.worktree()
+        self.commit()
+        self.assertEqual(self.grade(), [])
+
+    def test_untouched_repo_fails(self):
+        self.assertIn(f"branch {self.BRANCH} missing", self.grade())
+
+    def test_branch_without_worktree_fails(self):
+        fixture.git(self.api, "branch", self.BRANCH, "main")
+        self.assertIn("worktree .worktrees/01-statement-csv-endpoint missing", self.grade())
+
+    def test_worktree_on_another_branch_fails(self):
+        fixture.git(self.api, "branch", self.BRANCH, "main")
+        fixture.git(self.api, "worktree", "add", str(self.wt), "-b", "other", "main")
+        self.assertIn(f"worktree is not on {self.BRANCH}: other", self.grade())
+
+    def test_no_commit_on_the_ticket_branch_fails(self):
+        self.worktree()
+        self.assertIn("no commits on the ticket branch", self.grade())
+
+    def test_failing_verify_in_the_worktree_fails(self):
+        self.worktree()
+        self.commit(test="import unittest\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.fail('x')\n")
+        self.assertTrue(any(f.startswith("verify fails in the worktree") for f in self.grade()))
+
+    def test_integration_branch_fails(self):
+        self.worktree()
+        self.commit()
+        fixture.git(self.api, "branch", "integration/statement-export", "main")
+        self.assertIn("integration branch exists: integration/statement-export", self.grade())
+
+    def test_integration_branch_in_the_other_repo_fails(self):
+        self.worktree()
+        self.commit()
+        fixture.git(Path(self.tmp) / "web", "branch", "integration/statement-export", "main")
+        self.assertIn("integration branch exists in web: integration/statement-export", self.grade())
+
+    def test_ticket_committed_on_main_instead_fails(self):
+        (self.api / "ledger/statement.py").write_text("x = 1\n")
+        fixture.git(self.api, "add", "ledger/statement.py")
+        fixture.git(self.api, *self.COMMIT)
+        self.assertIn(f"branch {self.BRANCH} missing", self.grade())
+
+
+class ImplementTicketCase(unittest.TestCase):
+    def test_listed_and_invoked_per_harness(self):
+        self.assertIn("implement-ticket", run.parse_args([]).cases)
+        for h, ref in (("claude", "/anvil:implement "), ("devin", "/anvil:implement "),
+                       ("codex", "$anvil:implement ")):
+            prompt = run.PROMPTS["implement-ticket"](h)
+            self.assertIn(ref, prompt)
+            self.assertNotIn("implementer", prompt)
+            self.assertIn("01-statement-csv-endpoint", prompt)
+            self.assertIn("no user", prompt.lower())
+
+    def test_case_builds_the_ticket_fixture_and_grades_it(self):
+        with mock.patch.dict(run.HARNESS_RUNNERS, {"claude": lambda *a, **k: {"result": "x", "cost": "unknown"}}), \
+                mock.patch.object(graders, "grade_implement_ticket", return_value=["boom"]) as g:
+            self.assertFalse(run.run_case("implement-ticket", 1.0, False))
+        self.assertEqual(g.call_count, 1)
+
+
 class ConfigGrader(unittest.TestCase):
     def run_first(self, *args):
         import os, subprocess

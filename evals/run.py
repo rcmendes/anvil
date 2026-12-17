@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run anvil skills for real, headless, on a fixture workspace and grade what they produce.
 
-Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|config ...] [--budget USD] [--keep]
+Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|config ...] [--budget USD] [--keep]
 Costs model calls; not part of the unit-test suite.
 
 Each harness installs the checkout its own way and removes it afterwards, even when a case fails:
@@ -83,6 +83,9 @@ PROMPTS = {
                               "(local tracker, feature statement-export); repo path ./api; config root . "
                               "(the workspace folder); base ref main; isolation worktree; verify "
                               f"`{fixture.VERIFY}`. No work tracking. {NO_USER}"),
+    "implement-ticket": lambda h: (f"{user_only_ref(h, 'implement')} 01-statement-csv-endpoint\n\n"
+                                   "Ticket mode: the ticket is in the local tracker, feature "
+                                   f"statement-export, repo api. Do not review or push. {NO_USER}"),
     "config": lambda h: (f"{user_only_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
                          f"branch; for kotlin, design profiles hexagonal and ddd, guideline "
                          f"kotlin-backend. {NO_USER}"),
@@ -264,7 +267,8 @@ def run_case(name, budget, keep, harness="claude"):
         elif name == "setup-project":
             fixture.build(d, claude_md=True, configured=False)  # a CLAUDE.md but no anvil docs yet
         else:
-            fixture.build(d, spec=name in ("decompose", "implementer"), ticket=name == "implementer",
+            fixture.build(d, spec=name in ("decompose", "implementer", "implement-ticket"),
+                          ticket=name in ("implementer", "implement-ticket"),
                           probe=name == "refused-run")
         home_before = graders.home_state()
         first = second = None
@@ -299,6 +303,8 @@ def run_case(name, budget, keep, harness="claude"):
             fails = graders.grade_setup_project(first, second)
         elif name == "refused-run":
             fails = graders.grade_refused_run(report)
+        elif name == "implement-ticket":
+            fails = graders.grade_implement_ticket(d / "api")
         else:
             fails = graders.grade_implementer(d / "api", report)
         if out.get("is_error"):
@@ -307,7 +313,7 @@ def run_case(name, budget, keep, harness="claude"):
               f"(cost {out.get('cost', 'unknown')})")
         for x in fails:
             print("  -", x)
-        if name != "implementer" or fails:
+        if name not in ("implementer", "implement-ticket") or fails:
             print("  final message:", re.sub(r"\s+", " ", report)[:400])
         return not fails
     finally:

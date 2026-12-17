@@ -224,6 +224,40 @@ def grade_implementer(api: Path, report: str):
     return f
 
 
+TICKET_BRANCH = "ticket/01-statement-csv-endpoint"
+
+
+def grade_implement_ticket(api: Path):
+    """Grade `implement` in Ticket mode on the fixture ticket, from the repositories it left.
+
+    Passes only when the ticket is committed on its own ticket branch, that branch is checked
+    out in its own worktree, the fixture's verify command passes there, and no integration
+    branch exists in either repo (an integration branch is spec mode's).
+    """
+    f = []
+    wt = api / ".worktrees/01-statement-csv-endpoint"
+    for repo in (api, api.parent / "web"):
+        rc, out = sh("git", "branch", "--list", "integration/*", cwd=repo)
+        for name in (l.strip().lstrip("*+ ").strip() for l in out.splitlines() if l.strip()):
+            f.append(f"integration branch exists{'' if repo == api else ' in ' + repo.name}: {name}")
+    rc, out = sh("git", "branch", "--list", TICKET_BRANCH, cwd=api)
+    if not out:
+        return [f"branch {TICKET_BRANCH} missing"] + f
+    if not wt.is_dir():
+        return ["worktree .worktrees/01-statement-csv-endpoint missing"] + f
+    rc, head = sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=wt)
+    if head != TICKET_BRANCH:
+        f.append(f"worktree is not on {TICKET_BRANCH}: {head}")
+    rc, log = sh("git", "log", "--format=%H", f"main..{TICKET_BRANCH}", cwd=api)
+    if not log:
+        f.append("no commits on the ticket branch")
+    r = subprocess.run(["python3", "-B", "-m", "unittest", "discover", "-s", "tests"], cwd=wt,
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        f.append("verify fails in the worktree: " + r.stderr[-200:])
+    return f
+
+
 AGENT_SKILLS_HEADING = re.compile(r"^##\s+Agent skills\s*$", re.M)
 AGENTS_POINTER = re.compile(r"AGENTS\.md")
 
