@@ -39,6 +39,54 @@ class LockEntries(unittest.TestCase):
                 self.assertEqual(lockfile.hash_folder(ROOT / "skills" / name), entry["hash"])
 
 
+ADAPTED = ("grill", "specify", "decompose", "retro", "setup-project", "ask", "shape")
+
+
+class LicenceRecord(unittest.TestCase):
+    def setUp(self):
+        self.lock = lockfile.load(ROOT / lockfile.LOCK_NAME)
+        self.entry = self.lock["licenses"]["mattpocock-skills"]
+
+    def test_entry_names_the_file_upstream_path_and_baseline_commit(self):
+        self.assertEqual(self.entry["path"], "LICENSES/mattpocock-skills.MIT")
+        self.assertEqual(self.entry["upstream_path"], "LICENSE")
+        self.assertEqual(self.entry["commit"], BASELINE)
+
+    def test_recorded_hash_matches_the_file(self):
+        self.assertRegex(self.entry["hash"], r"^[0-9a-f]{64}$")
+        self.assertEqual(lockfile.hash_file(ROOT / self.entry["path"]), self.entry["hash"])
+
+    def test_file_is_the_mit_text_of_matt_pocock(self):
+        text = (ROOT / self.entry["path"]).read_text()
+        self.assertIn("MIT License", text)
+        self.assertIn("Matt Pocock", text)
+        self.assertIn("Permission is hereby granted", text)
+
+    def test_hash_file_ignores_line_endings(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        (tmp / "a").write_bytes(b"x\ny\n")
+        (tmp / "b").write_bytes(b"x\r\ny\r\n")
+        self.assertEqual(lockfile.hash_file(tmp / "a"), lockfile.hash_file(tmp / "b"))
+
+
+class ReadmeLicenceSection(unittest.TestCase):
+    def section(self):
+        readme = (ROOT / "README.md").read_text()
+        return readme.split("\n## License\n", 1)[1].split("\n---", 1)[0]
+
+    def test_names_the_licence_file_and_upstream(self):
+        text = self.section()
+        self.assertIn("LICENSES/mattpocock-skills.MIT", text)
+        self.assertIn("mattpocock/skills", text)
+
+    def test_lists_every_vendored_and_adapted_skill(self):
+        text = self.section()
+        for name in sorted((VENDORED - {"wayfinder"}) | set(ADAPTED)):
+            with self.subTest(skill=name):
+                self.assertIn("`" + name + "`", text)
+
+
 class HashFolder(unittest.TestCase):
     def make(self, text: bytes, newline: bytes):
         tmp = Path(tempfile.mkdtemp())

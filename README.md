@@ -182,7 +182,12 @@ The full detail — every caveat, every partial run, every unchecked body limit 
 
 ## License
 
-MIT — see [LICENSE](./LICENSE). `specify` and `decompose` are adapted from Matt Pocock's `to-spec` and `to-tickets` (MIT License); each says so at the top.
+MIT — see [LICENSE](./LICENSE).
+
+Part of Anvil comes from Matt Pocock's [`mattpocock/skills`](https://github.com/mattpocock/skills), also MIT. His copyright and permission notice is kept in [LICENSES/mattpocock-skills.MIT](./LICENSES/mattpocock-skills.MIT), and these skills are taken or adapted from that repository under it.
+
+- Taken as they are: `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `handoff`, `improve-codebase-architecture`, `pr`, `prototype`, `research`, `tdd`, `teach`, `to-questionnaire`, `triage`, `wait-what`, `writing-for-agents`.
+- Adapted: `grill` (from `grill-with-docs`), `specify` (from `to-spec`), `decompose` (from `to-tickets`), `retro`, `setup-project` (from `setup-matt-pocock-skills`), `ask` (from `ask-matt`), `shape` (from `wayfinder`).
 
 ---
 
