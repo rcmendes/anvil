@@ -16,6 +16,16 @@ VENDORED = {
     "improve-codebase-architecture", "pr", "prototype", "research", "tdd", "teach",
     "to-questionnaire", "triage", "wait-what", "wayfinder", "writing-for-agents",
 }
+ANVIL_OWNED = {"code-review", "triage"}  # edited only for the setup-command text
+
+
+class SetupText(unittest.TestCase):
+    def test_vendored_skills_name_anvils_setup_not_pocock_s(self):
+        for name in sorted(ANVIL_OWNED):
+            with self.subTest(skill=name):
+                text = (ROOT / "skills" / name / "SKILL.md").read_text()
+                self.assertNotIn("/setup-matt-pocock-skills", text)
+                self.assertIn("/anvil:setup-project", text)
 
 
 class LockEntries(unittest.TestCase):
@@ -25,10 +35,10 @@ class LockEntries(unittest.TestCase):
     def test_the_seventeen_vendored_folders_have_an_entry(self):
         self.assertEqual(set(self.lock["skills"]), VENDORED)
 
-    def test_each_entry_is_upstream_owned_at_the_baseline_commit(self):
+    def test_each_entry_has_the_expected_owner_at_the_baseline_commit(self):
         for name, entry in self.lock["skills"].items():
             with self.subTest(skill=name):
-                self.assertEqual(entry["owner"], "upstream")
+                self.assertEqual(entry["owner"], "anvil" if name in ANVIL_OWNED else "upstream")
                 self.assertEqual(entry["commit"], BASELINE)
                 self.assertTrue(entry["upstream_path"].endswith("/" + name))
                 self.assertRegex(entry["hash"], r"^[0-9a-f]{64}$")
