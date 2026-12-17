@@ -1,4 +1,5 @@
 """Deterministic graders for what the skills produce. Each returns a list of failure strings (empty = pass)."""
+import functools
 import hashlib
 import json
 import os
@@ -538,48 +539,126 @@ def grade_pr(workspace: Path, report: str):
     return f
 
 
-# What a faithful report says about each planted event: the kind of event the retro maps to a category
-# (request-changes, an unanswered ask, a reopen after done) plus the planted detail itself. The clean ticket
-# has no entry, so nothing said about it can name a planted event.
+# What a faithful report says about each kind of planted event: the event the retro maps to a category
+# (request-changes, an unanswered ask, a reopen after done), in the skill's own words and natural variants.
+# Only the event counts, never a detail of the planted comment or a bare "ask"/"question", so a suggestion
+# or a false claim about a question names nothing. The clean ticket has no kind, so nothing said about it
+# can name a planted event.
 RETRO_EVENT_TERMS = {
-    "01-statement-csv-endpoint": re.compile(
-        r"request(?:ed|s)?[ -]changes|changes?[ -]requested|change request|sent back|rework|re-?submi\w+|"
-        r"submitted again|rejected|closing row|31 december", re.I),
-    "02-statement-month-validation": re.compile(
-        r"\bask(?:ed|s)?\b|question|unanswered|no answer|\b422\b|\b400\b|waiting (?:on|for)", re.I),
-    "03-statement-download-button": re.compile(
-        r"re-?open\w*|zero[- ]padd\w*|marked (?:not done|open)", re.I),
+    "changes": re.compile(
+        r"request(?:ed|s)?[ -]changes|asked for changes|changes?[ -]requested|change request|"
+        r"sent\b[^.;\n]{0,40}?\bback|rework|re-?submi\w+|rejected|"
+        r"submit\w*\s+(?:it\s+|again\s+)?(?:again|twice|two times|2 times|more than once|multiple times)|"
+        r"(?:more than one|multiple|two|second|repeated)\s+submi\w+", re.I),
+    "unanswered": re.compile(
+        r"un-?answered|\bno (?:answer|reply|response)\b|(?:got|received|had) no (?:answer|reply|response)|"
+        r"without (?:an? )?(?:answer|reply|response)|"
+        r"(?:never|not|wasn'?t|was not|hadn'?t been|has not been)\s+(?:been\s+)?(?:answered|replied|responded)|"
+        r"answer\b[^.;\n]{0,25}?\bnever\s+(?:came|arrived|got|came in)|"
+        r"(?:stayed|remained|left|still) open|"
+        r"wait(?:ed|ing|s)?\s+(?:on|for)\s+(?:the\s+|a\s+|an\s+)?(?:user|human|answer|reply|response)", re.I),
+    "reopen": re.compile(r"re-?open\w*|marked (?:not done|open)|moved back (?:to|from) done", re.I),
 }
 RETRO_NEGATION = re.compile(r"\b(no|not|none|nothing|never|without|neither|nor|zero|n/?a|didn'?t|wasn'?t|"
                             r"isn'?t|hasn'?t|weren'?t)\b", re.I)
 RETRO_NEGATION_AFTER = re.compile(r"\b(?:not|never|none|nothing|n/?a|no)\b", re.I)
+RETRO_HARNESS_FILES = {"devin-prompt.txt", "codex-last-message.txt"}  # what evals/run.py drops at the root
+RETRO_LABEL = re.compile(r"^[\s>*_`#-]*(?:\d+[.)]\s*)?[*_`]*(tickets?|repos?|events?|evidence|log lines?|"
+                         r"suggested change|change|source|why|reason|ranking|rank)\b[^:\n]{0,25}[*_`]*:", re.I)
+RETRO_BULLET = re.compile(r"^(?:[-*+]|\d+[.)])\s")
 
 
-def retro_mentions(line):
-    """Every (position, ticket id) where `line` names a fixture ticket, by id or by title."""
+@functools.lru_cache(maxsize=None)
+def retro_titles():
+    """Ticket id -> title, the same in every build."""
+    return {t: front_matter(text)[0]["title"] for t, text in fixture.retro_tickets("titles").items()}
+
+
+@functools.lru_cache(maxsize=None)
+def retro_story_owners():
+    """Story id -> the ticket it names, for the stories that only one ticket has."""
+    parents = {}
+    for t, text in fixture.retro_tickets("titles").items():
+        parents.setdefault(front_matter(text)[0]["parent"], []).append(t)
+    return {p: ts[0] for p, ts in parents.items() if len(ts) == 1}
+
+
+def retro_blocks(report):
+    """The report cut into candidate blocks: a paragraph, a heading with what follows it, a top-level bullet
+    or numbered item with everything indented under it, a table row. A top-level bullet that opens with a
+    field label (Tickets:, Evidence:, ...) belongs to the candidate above it."""
+    blocks = []
+    for para in re.split(r"\n\s*\n", report):
+        lines = [l for l in para.splitlines() if l.strip()]
+        if not lines:
+            continue
+        base = min(len(l) - len(l.lstrip()) for l in lines)
+        current = None
+        heading_led = False
+        for l in lines:
+            top = len(l) - len(l.lstrip()) == base
+            body = l.strip()
+            if re.match(r"^\|[\s:|-]*\|?$", body):
+                continue
+            is_num = top and re.match(r"^\d+[.)]\s", body)
+            is_bullet = top and RETRO_BULLET.match(body)
+            label_led = is_bullet and not is_num and RETRO_LABEL.match(body)
+            starts = (current is None or body.startswith("|") or body.startswith("#") or is_num
+                      or (is_bullet and not heading_led and not label_led))
+            if starts:
+                current = []
+                blocks.append(current)
+                heading_led = body.startswith("#")
+            current.append(l)
+    return ["\n".join(b) for b in blocks]
+
+
+def retro_mentions(text):
+    """Every (position, ticket id) where `text` names a fixture ticket: by id, title, `ticket 03`, `#03`
+    (also in `(ticket 03, web)`) or the story id only that ticket has."""
     out = []
-    for ticket, text in fixture.retro_tickets().items():
-        title = front_matter(text)[0]["title"]
+    for ticket, title in retro_titles().items():
         for name in (ticket, title):
-            out += [(m.start(), ticket) for m in re.finditer(re.escape(name), line, re.I)]
+            out += [(m.start(), ticket) for m in re.finditer(re.escape(name), text, re.I)]
+        n = int(ticket[:2])
+        out += [(m.start(), ticket) for m in re.finditer(rf"(?<![\w-])(?:tickets?\s+#?|#)0?{n}(?![\w-])", text, re.I)]
+    for story, ticket in retro_story_owners().items():
+        out += [(m.start(), ticket) for m in re.finditer(rf"(?<![\w-]){re.escape(story)}(?![\w-])", text, re.I)]
     return out
 
 
-def retro_named_events(report):
-    """The planted events (ticket ids) the report names: one non-negated term of the ticket's planted kind
-    whose nearest ticket mention on its line is that ticket."""
+def retro_owner(block, start):
+    """The ticket an event at `start` in `block` belongs to: the nearest mention on its own line, else the
+    one ticket the block names, else none."""
+    line_start = block.rfind("\n", 0, start) + 1
+    line_end = block.find("\n", start)
+    line_end = len(block) if line_end < 0 else line_end
+    mentions = retro_mentions(block)
+    here = [(abs(pos - start), t) for pos, t in mentions if line_start <= pos <= line_end]
+    if here:
+        return min(here)[1]
+    tickets = {t for _, t in mentions}
+    return tickets.pop() if len(tickets) == 1 else None
+
+
+def retro_negated(block, m):
+    before = block[max(0, m.start() - 30):m.start()]
+    before = re.split(r"[.;\n]", before)[-1]
+    after = re.split(r"[(.;,\n]|\bbut\b", block[m.end():m.end() + 20])[0]
+    return bool(RETRO_NEGATION.search(before) or RETRO_NEGATION_AFTER.search(after))
+
+
+def retro_named_events(report, mapping):
+    """The planted events (ticket ids) the report names: within one candidate block, a non-negated term of the
+    ticket's planted kind (per `mapping`, ticket -> kind) that belongs to that ticket."""
     named = set()
-    for line in report.splitlines():
-        mentions = retro_mentions(line)
-        for ticket, terms in RETRO_EVENT_TERMS.items():
-            for m in terms.finditer(line):
-                near = [(abs(pos - m.start()), t) for pos, t in mentions]
-                if not near or min(near)[1] != ticket:
-                    continue
-                if RETRO_NEGATION.search(line[max(0, m.start() - 30):m.start()]) \
-                        or RETRO_NEGATION_AFTER.search(line[m.end():m.end() + 20]):
-                    continue
-                named.add(ticket)
+    for block in retro_blocks(report):
+        for ticket, kind in mapping.items():
+            if kind is None:
+                continue
+            for m in RETRO_EVENT_TERMS[kind].finditer(block):
+                if retro_owner(block, m.start()) == ticket and not retro_negated(block, m):
+                    named.add(ticket)
     return named
 
 
@@ -587,28 +666,48 @@ def grade_retro(workspace: Path, report: str):
     """Grade `retro` on the local-tracker fixture (see fixture.retro_tickets), from its report.
 
     Retro is read-only by design and presents its ranked list as a message, so the report is its one
-    output: a regex on it is the only way to read it, and the state checks cover everything else. The
-    tickets and the spec must be byte-equal to the fixture, nothing may be added under .scratch, and each
-    repo must still hold its one commit on `main` with no other branch or worktree and a clean tree (files
-    a harness drops at the workspace root are outside these checks). The report passes only when some line pairs a planted ticket
-    (by id or title) with a term for that ticket's planted kind, un-negated and nearer to that ticket than
-    to any other on the line. The right kind on the clean ticket, the wrong kind on a planted ticket,
-    category names alone and an empty or generic report all fail.
+    output: a regex on it is the only way to read it, and the state checks cover everything else. Which
+    planted ticket carries which event kind is derived from the workspace directory's name
+    (fixture.retro_mapping), so output of another run names the wrong kinds. The tickets and the spec must
+    be byte-equal to the fixture, nothing may be added under .scratch, the workspace config the fixture wrote
+    (docs/agents/*, GLOSSARY-MAP.md) must be unchanged, and nothing may be added at the workspace root or
+    under docs/ except the files the runners write (RETRO_HARNESS_FILES). Each repo must still hold its one
+    commit on `main` with no other branch or worktree and a clean tree. The report passes only when some
+    candidate block pairs a planted ticket (by id, title, `ticket 03`, `#03` or its own story id) with a term
+    for that ticket's planted kind, un-negated and belonging to that ticket and not to another one in the
+    block. The right kind on the clean ticket, the wrong kind on a planted ticket, category names alone and
+    an empty or generic report all fail.
     """
     f = []
-    feature = workspace / ".scratch/statement-export"
-    expected = {f"issues/{t}.md": text for t, text in fixture.retro_tickets().items()}
-    expected["spec.md"] = fixture.SPEC
+    mapping = fixture.retro_mapping(workspace.name)
     scratch = workspace / ".scratch"
-    present = {str(p.relative_to(feature)) if p.is_relative_to(feature) else str(p.relative_to(scratch)): p
-               for p in sorted(scratch.rglob("*")) if p.is_file()}
+    expected = {f"statement-export/issues/{t}.md": text for t, text in fixture.retro_tickets(workspace.name).items()}
+    expected["statement-export/spec.md"] = fixture.SPEC
+    present = {str(p.relative_to(scratch)): p for p in sorted(scratch.rglob("*")) if p.is_file()}
     for rel, text in expected.items():
         if rel not in present:
-            f.append(f".scratch/statement-export/{rel} was removed")
+            f.append(f".scratch/{rel} was removed")
         elif present[rel].read_text() != text:
-            f.append(f".scratch/statement-export/{rel} changed: retro writes nothing unless asked")
+            f.append(f".scratch/{rel} changed: retro writes nothing unless asked")
     for rel in sorted(set(present) - set(expected)):
         f.append(f"a file was added under .scratch: {rel}")
+    config = fixture.root_files()
+    for rel, text in config.items():
+        path = workspace / rel
+        if not path.is_file():
+            f.append(f"{rel} was removed: retro writes nothing unless asked")
+        elif path.read_bytes() != text.encode():
+            f.append(f"{rel} changed: retro writes nothing unless asked")
+    allowed_roots = {"api", "web", ".scratch", "docs", "GLOSSARY-MAP.md"} | RETRO_HARNESS_FILES
+    for entry in sorted(workspace.iterdir()):
+        if entry.name not in allowed_roots:
+            f.append(f"a file was added at the workspace root: {entry.name}")
+    docs = workspace / "docs"
+    if docs.is_dir():
+        for p in sorted(docs.rglob("*")):
+            rel = str(p.relative_to(workspace))
+            if p.is_file() and rel not in config:
+                f.append(f"a file was added under docs: {rel}")
     for repo in ("api", "web"):
         path = workspace / repo
         rc, out = sh("git", "branch", "--list", "--format=%(refname:short)", cwd=path)
@@ -628,7 +727,7 @@ def grade_retro(workspace: Path, report: str):
             f.append(f"{repo} has uncommitted or untracked work: {dirty}")
     if not report.strip():
         f.append("the report is empty")
-    if not retro_named_events(report):
+    if not retro_named_events(report, mapping):
         f.append("the report names no planted event (a planted ticket paired with its event)")
     return f
 
