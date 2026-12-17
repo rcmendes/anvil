@@ -97,6 +97,12 @@
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
       "hash": "ccd402e7e01e02d1e06fc2565b036c72ddb39d1b0e4d248f5f899f400063c618"
     },
+    "wizard": {
+      "owner": "upstream",
+      "upstream_path": "skills/engineering/wizard",
+      "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
+      "hash": "ae00d1425731abe68c73a56396bbc0c7d29cf32c00700fdbdc3573704b5792df"
+    },
     "writing-for-agents": {
       "owner": "upstream",
       "upstream_path": "skills/productivity/writing-for-agents",
