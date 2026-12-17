@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ALLOWED = {
     "skills.lock.json",  # the Upstream path
     "README.md",  # the upstream map
+    "skills/shape/SKILL.md",  # the credit line naming the Upstream skill
 }
 
 
