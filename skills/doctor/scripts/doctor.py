@@ -31,6 +31,17 @@ def _resolver():
 RESOLVE = _resolver()
 
 
+def _lockfile():
+    spec = importlib.util.spec_from_file_location("lockfile", HERE / "lockfile.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+LOCKFILE = _lockfile()
+CAPABILITY_MAP = "harnesses.md"
+
+
 def scalar(v):
     v = v.strip()
     if v.startswith("[") and v.endswith("]"):
@@ -152,12 +163,40 @@ def check_project(root, shipped, library, board=None):
                 bad(ignore, "does not ignore `.worktrees/`; /anvil:setup-project offers to add it")
 
     _adapters(root, bad, notes)
+    _vendored(root, bad)
     if (root / "docs/agents/work-tracking.md").is_file() and board is not None:
         members = {os.path.realpath(b) for b in board}
         for repo in repo_dirs:
             if os.path.realpath(repo) not in members:
                 bad(layout_path, f"repo {repo} is not a member of the Board; run `orbit repo add {repo}`")
     return problems, notes
+
+
+def _vendored(root, bad):
+    """Compare the Lock file (ADR 0008) with the skill folders; a project with no lock file is not checked.
+
+    shortcut: a folder with no entry counts as an unrecorded vendored skill only when its SKILL.md lacks
+    the capability-map link every Anvil-written skill carries; fix here if Anvil's own skills drop it.
+    """
+    lock_path, skills = root / LOCKFILE.LOCK_NAME, root / "skills"
+    if not lock_path.is_file():
+        return
+    try:
+        entries = LOCKFILE.load(lock_path).get("skills", {})
+    except (ValueError, AttributeError):
+        bad(lock_path, "is not valid JSON; run the maintainer script's status command")
+        return
+    for name, entry in sorted(entries.items()):
+        folder = skills / name
+        if not folder.is_dir():
+            bad(lock_path, f"skill `{name}` is in the lock file but has no folder under skills/")
+        elif entry.get("owner") == "upstream" and LOCKFILE.hash_folder(folder) != entry.get("hash"):
+            bad(folder, f"skill `{name}` is marked upstream-owned but no longer matches its recorded hash; "
+                        f"if the edit is intended, mark it Anvil-owned in {LOCKFILE.LOCK_NAME}")
+    for skill_md in sorted(skills.glob("*/SKILL.md")):
+        name = skill_md.parent.name
+        if name not in entries and CAPABILITY_MAP not in skill_md.read_text():
+            bad(skill_md.parent, f"skill `{name}` has a folder but no entry in {LOCKFILE.LOCK_NAME}; record it")
 
 
 def _names(root, roots, scope, who, layout_path, bad, notes):
