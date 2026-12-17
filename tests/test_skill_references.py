@@ -30,6 +30,13 @@ def skill_names_with_a_command(lock: dict) -> set:
     return names
 
 
+def is_scanned(relative: Path, lock: dict) -> bool:
+    """A path under skills/ is checked unless its folder is a vendored skill the lock records as upstream-owned
+    (ADR 0008: Anvil's own skills refer to vendored skills as `/anvil:<name>`; upstream text is not edited)."""
+    entry = lock["skills"].get(relative.parts[0]) if len(relative.parts) > 1 else None
+    return not (entry and entry["owner"] == "upstream")
+
+
 def problems(text: str, folders: set, bare_names: set) -> list:
     text = COMMENT.sub("", text)
     found = []
@@ -65,12 +72,27 @@ class Checker(unittest.TestCase):
         self.assertEqual(problems(text, self.FOLDERS, self.BARE), [])
 
 
+class Scope(unittest.TestCase):
+    LOCK = {"skills": {"teach": {"owner": "upstream"}, "triage": {"owner": "anvil"}}}
+
+    def test_an_upstream_owned_folder_is_not_scanned(self):
+        self.assertFalse(is_scanned(Path("teach/SKILL.md"), self.LOCK))
+        self.assertFalse(is_scanned(Path("teach/sub/x.md"), self.LOCK))
+
+    def test_an_anvil_owned_or_unlocked_folder_is_scanned(self):
+        self.assertTrue(is_scanned(Path("triage/SKILL.md"), self.LOCK))
+        self.assertTrue(is_scanned(Path("ship/SKILL.md"), self.LOCK))
+        self.assertTrue(is_scanned(Path("harnesses.md"), self.LOCK))
+
+
 class Repo(unittest.TestCase):
     def test_no_skill_text_has_a_bare_or_dangling_skill_reference(self):
         lock = json.loads((ROOT / "skills.lock.json").read_text())
         folders, bare = skill_folders(), skill_names_with_a_command(lock)
         self.assertGreaterEqual(len(folders), 10)
         for path in sorted(p for p in SKILLS_DIR.rglob("*") if p.is_file()):
+            if not is_scanned(path.relative_to(SKILLS_DIR), lock):
+                continue
             try:
                 text = path.read_text()
             except UnicodeDecodeError:

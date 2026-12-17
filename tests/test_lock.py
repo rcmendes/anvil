@@ -17,15 +17,14 @@ VENDORED = {
     "improve-codebase-architecture", "pr", "prototype", "research", "tdd", "teach",
     "to-questionnaire", "triage", "wait-what", "shape", "wizard", "writing-for-agents",
 }
-# Anvil-owned: edited only for the setup-command text, the shape rename, and `/anvil:` skill references.
-ANVIL_OWNED = {"code-review", "triage", "shape", "teach", "wizard"}
-SETUP_TEXT_EDITED = {"code-review", "triage", "shape"}  # teach and wizard name no setup command
+# Anvil-owned: edited only for the setup-command text, plus the shape rename.
+ANVIL_OWNED = {"code-review", "triage", "shape"}
 RENAMED = {"shape": "wayfinder"}  # the lock entry keeps the upstream folder name
 
 
 class SetupText(unittest.TestCase):
     def test_vendored_skills_name_anvils_setup_not_pocock_s(self):
-        for name in sorted(SETUP_TEXT_EDITED):
+        for name in sorted(ANVIL_OWNED):
             with self.subTest(skill=name):
                 text = (ROOT / "skills" / name / "SKILL.md").read_text()
                 self.assertNotIn("/setup-matt-pocock-skills", text)

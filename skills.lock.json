@@ -74,10 +74,10 @@
       "hash": "d095135f0e4e2ceb731cb101a5c95a2d7ebaeda1b131ee25d3c51276d7cbeec3"
     },
     "teach": {
-      "owner": "anvil",
+      "owner": "upstream",
       "upstream_path": "skills/productivity/teach",
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
-      "hash": "f0fd8c9be0965ceae50839d2eec6574dbecc5d6ed24410c07af25bcb8d719b99"
+      "hash": "452c4701f458107e3dd8d8c89124048337b276cc8a9c79dbb1e52af75a56b4cc"
     },
     "to-questionnaire": {
       "owner": "upstream",
@@ -98,10 +98,10 @@
       "hash": "7eb4f8dd850b68708fb62fe2d7486b633246bd388e745f6cb6744d47b7a73b2c"
     },
     "wizard": {
-      "owner": "anvil",
+      "owner": "upstream",
       "upstream_path": "skills/engineering/wizard",
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
-      "hash": "2f1882943606c87f52973e4f6397e339183532e16e141a392e319c8bf9cc2332"
+      "hash": "ae00d1425731abe68c73a56396bbc0c7d29cf32c00700fdbdc3573704b5792df"
     },
     "writing-for-agents": {
       "owner": "upstream",
