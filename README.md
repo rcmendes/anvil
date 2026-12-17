@@ -187,7 +187,17 @@ MIT — see [LICENSE](./LICENSE).
 Part of Anvil comes from Matt Pocock's [`mattpocock/skills`](https://github.com/mattpocock/skills), also MIT. His copyright and permission notice is kept in [LICENSES/mattpocock-skills.MIT](./LICENSES/mattpocock-skills.MIT), and these skills are taken or adapted from that repository under it.
 
 - Taken as they are: `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `handoff`, `improve-codebase-architecture`, `pr`, `prototype`, `research`, `tdd`, `teach`, `to-questionnaire`, `triage`, `wait-what`, `wizard`, `writing-for-agents`.
-- Adapted: `grill` (from `grill-with-docs`), `specify` (from `to-spec`), `decompose` (from `to-tickets`), `retro`, `setup-project` (from `setup-matt-pocock-skills`), `ask` (from `ask-matt`), `shape` (from `wayfinder`).
+- Adapted, each Anvil skill beside the Upstream skill it comes from (recorded as `adapted` in `skills.lock.json`):
+
+| Anvil skill | Upstream skill |
+| --- | --- |
+| `grill` | `grill-with-docs` |
+| `specify` | `to-spec` |
+| `decompose` | `to-tickets` |
+| `retro` | `retro` |
+| `setup-project` | `setup-matt-pocock-skills` |
+| `ask` | `ask-matt` |
+| `shape` | `wayfinder` |
 
 ---
 

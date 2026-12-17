@@ -110,6 +110,15 @@
       "hash": "dc53f07d1f662137317789b9b5d74cfcc26dbcfc15038a7faf676c844d8638e8"
     }
   },
+  "adapted": {
+    "grill": "grill-with-docs",
+    "specify": "to-spec",
+    "decompose": "to-tickets",
+    "retro": "retro",
+    "setup-project": "setup-matt-pocock-skills",
+    "ask": "ask-matt",
+    "shape": "wayfinder"
+  },
   "licenses": {
     "mattpocock-skills": {
       "path": "LICENSES/mattpocock-skills.MIT",
