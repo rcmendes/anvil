@@ -17,15 +17,15 @@
   <main id="main">
     <section class="wrap hero">
       <div class="intro">
-        <p class="release">Open source · Alpha 0.3.2</p>
+        <p class="release">Open source · Alpha 0.4.0</p>
         <h1>Good engineering.<br>Your project’s way.</h1>
         <p class="lead">Give your coding harness the context it needs. Anvil connects your repos, tracker, and standards to a workflow that takes a spec all the way to draft PRs.</p>
         <div class="actions"><a class="button" href="#install">Install Anvil</a><a class="text-link" href="#walkthrough">See the workflow</a></div>
-        <p class="compatibility">For Claude Code, Codex, and Devin.<br>Built alongside Matt Pocock’s engineering skills.</p>
+        <p class="compatibility">For Claude Code, Codex, and Devin.<br>Matt Pocock’s engineering skills included.</p>
       </div>
       <div class="workbench" aria-label="Illustrative Anvil workflow">
         <div class="terminal-bar"><span aria-hidden="true">● ● ●</span> A feature, across your repos</div>
-        <div class="terminal-body"><p><span class="prompt">›</span> /anvil:specify</p><p class="output">One spec. User stories inline.</p><p><span class="prompt">›</span> /anvil:decompose</p><p class="output">Tickets per repo. Dependencies explicit.</p><div class="repo-lanes"><div><strong>api/</strong><span>Ticket → Test → Review</span></div><div><strong>web/</strong><span>Ticket → Test → Review</span></div></div><p><span class="prompt">›</span> /anvil:ship</p><p class="result">Draft PRs, linked in merge order.</p></div>
+        <div class="terminal-body"><p><span class="prompt">›</span> /anvil:specify</p><p class="output">One spec. User stories inline.</p><p><span class="prompt">›</span> /anvil:decompose</p><p class="output">Tickets per repo. Dependencies explicit.</p><div class="repo-lanes"><div><strong>api/</strong><span>Ticket → Test → Review</span></div><div><strong>web/</strong><span>Ticket → Test → Review</span></div></div><p><span class="prompt">›</span> /anvil:pr</p><p class="result">Draft PRs, linked in merge order.</p></div>
         <p class="terminal-note">Illustrative flow, not a live execution.</p>
       </div>
     </section>
@@ -36,11 +36,11 @@
         <li><h3>Set the context once</h3><code>/anvil:setup-project</code><p>Choose your topology, tracker, glossary, ADRs, standards, and verify command.</p></li>
         <li><h3>Shape the work</h3><code>/anvil:specify<br>/anvil:decompose</code><p>Write one spec with inline stories. Break it into tickets, each owned by one repo.</p></li>
         <li><h3>Build with evidence</h3><code>/anvil:implement</code><p>Build test-first in isolation, verify, commit, and review against the ticket and standards.</p></li>
-        <li><h3>Bring it to review</h3><code>/anvil:ship</code><p>Open one draft PR per repo, with sibling PRs linked and merge order made clear.</p></li>
+        <li><h3>Bring it to review</h3><code>/anvil:pr</code><p>Open one draft PR per repo, with sibling PRs linked and merge order made clear.</p></li>
       </ol>
     </section>
     <section class="skills-section" id="skills"><div class="wrap section">
-      <div class="section-heading"><h2>A small layer.<br>A complete workflow.</h2><p>Anvil supplies the project context. <a href="https://github.com/mattpocock/skills">Matt Pocock’s skills</a> supply engineering practices such as TDD and code review. Install both.</p></div>
+      <div class="section-heading"><h2>A small layer.<br>A complete workflow.</h2><p>Anvil supplies the project context and includes <a href="https://github.com/mattpocock/skills">Matt Pocock’s engineering skills</a>, with practices for TDD, code review, debugging, and more. One plugin install is all you need.</p></div>
       <dl class="skill-list">
         <div><dt>/anvil:setup-project</dt><dd>Configure the project once.</dd></div>
         <div><dt>/anvil:boot</dt><dd>Load context and report mismatches.</dd></div>
@@ -49,33 +49,41 @@
         <div><dt>/anvil:decompose</dt><dd>Break a spec into tickets per repo.</dd></div>
         <div><dt>/anvil:implement</dt><dd>Build, verify, commit, and review.</dd></div>
         <div><dt>/anvil:walkthrough</dt><dd>Explain committed changes with evidence.</dd></div>
-        <div><dt>/anvil:ship</dt><dd>Open linked draft PRs in merge order.</dd></div>
+        <div><dt>/anvil:pr</dt><dd>Open linked draft PRs in merge order.</dd></div>
         <div><dt>/anvil:standards-review</dt><dd>Review changes against chosen standards.</dd></div>
         <div><dt>/anvil:retro</dt><dd>Find improvements to the harness environment.</dd></div>
         <div><dt>/anvil:ask</dt><dd>Find the next step in the workflow.</dd></div>
         <div><dt>/anvil:config</dt><dd>Manage personal presets and defaults.</dd></div>
         <div><dt>/anvil:doctor</dt><dd>Validate project and machine configuration.</dd></div>
+        <div><dt>/anvil:implementer</dt><dd>Build one ticket from an implementation brief.</dd></div>
+        <div><dt>/anvil:shape</dt><dd>Explore an uncertain idea before committing to a spec.</dd></div>
+        <div><dt>/anvil:code-review</dt><dd>Review changes against standards and the spec.</dd></div>
+        <div><dt>/anvil:codebase-design</dt><dd>Design clear interfaces and test seams.</dd></div>
+        <div><dt>/anvil:diagnosing-bugs</dt><dd>Find root causes with evidence.</dd></div>
+        <div><dt>/anvil:domain-modeling</dt><dd>Agree on glossary terms and domain decisions.</dd></div>
+        <div><dt>/anvil:grilling</dt><dd>Question assumptions before building.</dd></div>
+        <div><dt>/anvil:handoff</dt><dd>Record context for the next session.</dd></div>
+        <div><dt>/anvil:improve-codebase-architecture</dt><dd>Find opportunities for deeper modules.</dd></div>
+        <div><dt>/anvil:prototype</dt><dd>Explore an idea with a working prototype.</dd></div>
+        <div><dt>/anvil:research</dt><dd>Investigate a technical question.</dd></div>
+        <div><dt>/anvil:tdd</dt><dd>Build through red and green test cycles.</dd></div>
+        <div><dt>/anvil:teach</dt><dd>Learn through guided explanations.</dd></div>
+        <div><dt>/anvil:to-questionnaire</dt><dd>Turn open questions into a questionnaire.</dd></div>
+        <div><dt>/anvil:triage</dt><dd>Investigate and classify incoming work.</dd></div>
+        <div><dt>/anvil:wait-what</dt><dd>Reconsider assumptions when work gets confusing.</dd></div>
+        <div><dt>/anvil:wizard</dt><dd>Work through a task interactively.</dd></div>
+        <div><dt>/anvil:writing-for-agents</dt><dd>Write instructions a coding harness can act on.</dd></div>
       </dl>
       <p class="tracker-note">GitHub · GitLab · Jira · Linear · Orbit · local files · your own adapter</p>
     </div></section>
     <section class="wrap section install" id="install">
-      <div><h2>Start with your<br>next project.</h2><p>Install Anvil and Matt Pocock’s skills for your harness, then run <code>/anvil:setup-project</code> in your repository.</p><p>Already have a tracker and conventions? Keep them. That’s the point.</p><a class="text-link" href="https://github.com/rcmendes/anvil#install">Full installation and permissions guide</a></div>
+      <div><h2>Start with your<br>next project.</h2><p>Install Anvil for your harness, then run <code>/anvil:setup-project</code> in your repository.</p><p>Already have a tracker and conventions? Keep them. That’s the point.</p><a class="text-link" href="https://github.com/rcmendes/anvil#install">Full installation and permissions guide</a></div>
       <div class="install-options">
         <details open><summary>Claude Code</summary><pre><code>/plugin marketplace add rcmendes/anvil
-/plugin install anvil@anvil
-
-# Matt Pocock’s skills
-claude plugin install mattpocock-skills@claude-plugins-official</code></pre></details>
+/plugin install anvil@anvil</code></pre></details>
         <details><summary>Codex</summary><pre><code>codex plugin marketplace add rcmendes/anvil
-codex plugin add anvil@anvil
-
-# Matt Pocock’s skills
-codex plugin marketplace add mattpocock/skills
-codex plugin add mattpocock-skills@mattpocock</code></pre></details>
-        <details><summary>Devin</summary><pre><code>devin plugins install rcmendes/anvil
-
-# Matt Pocock’s skills (manual updates)
-npx skills@latest add mattpocock/skills -a devin</code></pre></details>
+codex plugin add anvil@anvil</code></pre></details>
+        <details><summary>Devin</summary><pre><code>devin plugins install rcmendes/anvil</code></pre></details>
       </div>
     </section>
     <aside class="wrap status-note"><strong>Early software. Explicit evidence.</strong><p>Anvil is in alpha. Harness capabilities and adapter verification vary. Read the <a href="https://github.com/rcmendes/anvil/blob/main/docs/STATUS.md">verification record</a> before relying on a workflow.</p></aside>

@@ -1,6 +1,6 @@
 # Landing page
 
-Plain HTML and CSS; no dependencies or compilation. Only this directory is uploaded by `.github/workflows/pages.yml`. Project `docs/` stays outside the artifact. Links to documentation open the public GitHub repository.
+Plain HTML and CSS; no dependencies or compilation. Only `site/` is uploaded by `.github/workflows/pages.yml`. Project `docs/` stays outside the artifact. Links to documentation open the public GitHub repository.
 
 Preview from the repository root:
 

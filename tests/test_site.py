@@ -1,4 +1,5 @@
 """Check the public landing page and its publication boundary."""
+import re
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
@@ -24,6 +25,15 @@ class Page(HTMLParser):
 
 
 class LandingPageTests(unittest.TestCase):
+    def test_public_commands_match_the_installed_plugin(self):
+        source = (ROOT / "site/index.html").read_text()
+        commands = set(re.findall(r"/anvil:([a-z-]+)", source))
+        self.assertIn("pr", commands)
+        for command in commands:
+            self.assertTrue((ROOT / "skills" / command / "SKILL.md").is_file(), command)
+        self.assertNotIn("mattpocock-skills@", source)
+        self.assertNotIn("npx skills@latest", source)
+
     def test_pages_publishes_only_the_site_on_main_push(self):
         workflow = (ROOT / ".github/workflows/pages.yml").read_text()
         self.assertRegex(workflow, r"push:\s+branches: \[main\]")
