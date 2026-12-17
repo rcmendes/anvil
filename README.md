@@ -6,7 +6,7 @@
 
 **One plugin. Fourteen skills. Seven trackers. Zero CLIs.**
 
-[![Version](https://img.shields.io/badge/version-0.3.2-blue)](./.claude-plugin/plugin.json)
+[![Version](https://img.shields.io/badge/version-0.4.0-blue)](./.claude-plugin/plugin.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Status](https://img.shields.io/badge/status-alpha-8a2be2)](https://github.com/rcmendes/anvil)
 
@@ -139,7 +139,7 @@ Put your language rules, design profiles and guidelines in a library on your mac
 
 ## Status
 
-Version 0.3.2, alpha. The honest rule: features are either **run** (exercised end to end on a scratch or real workspace) or **re-read** (checked against their acceptance criteria only) — and the README says which.
+Version 0.4.0, alpha. The honest rule: features are either **run** (exercised end to end on a scratch or real workspace) or **re-read** (checked against their acceptance criteria only) — and the README says which.
 
 **Run end to end:** `pr` (formerly `ship`) on a two-repo workspace with linked GitHub PRs; `specify` + `decompose` against a private GitHub repo (before the single-file spec change); implement spec mode with the `implementer` skill, including Orbit work tracking, the review loop and per-ticket `code-review`; `standards-review` once per language with planted violations; the walkthrough helper (29 tests) and live GitHub retrieval for two private PRs.
 
