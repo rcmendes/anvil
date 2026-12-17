@@ -40,6 +40,14 @@ def is_scanned(relative: Path, lock: dict) -> bool:
     return not (entry and entry["owner"] == "upstream")
 
 
+def stock_references(text: str, folders: set) -> list:
+    """`stock` before the name of a shipped skill: a user sees `/anvil:<name>`, never "stock"."""
+    names = "|".join(sorted(map(re.escape, folders), key=len, reverse=True))
+    pattern = re.compile(rf"\bstock\s+[`'\"]?({names})(?![\w-])", re.IGNORECASE)
+    return [f"{m.group(0)!r} calls a shipped skill stock; write /anvil:{m.group(1).lower()}"
+            for m in pattern.finditer(text)]
+
+
 def problems(text: str, folders: set, bare_names: set) -> list:
     text = COMMENT_MARKS.sub(" ", MARKER.sub(" ", text))
     found = []
@@ -110,6 +118,23 @@ class Stricter(unittest.TestCase):
         self.assertEqual(self.check("<!-- anvil:table --> rows <!-- /anvil:table -->"), [])
 
 
+class Stock(unittest.TestCase):
+    FOLDERS = {"code-review", "retro"}
+    BARE = Checker.BARE
+
+    def check(self, text):
+        return stock_references(text, self.FOLDERS)
+
+    def test_stock_before_a_skill_folder_name_is_reported(self):
+        self.assertEqual(len(self.check("stock `code-review` still runs")), 1)
+        self.assertEqual(len(self.check("The stock `retro` stays")), 1)
+        self.assertEqual(len(self.check("a Stock code-review skill")), 1)
+
+    def test_stock_elsewhere_passes(self):
+        self.assertEqual(self.check("the stock ones, a stock phrase, stock `nope`"), [])
+        self.assertEqual(self.check("run `/anvil:retro` and stock up"), [])
+
+
 class Scope(unittest.TestCase):
     LOCK = {"skills": {"teach": {"owner": "upstream"}, "triage": {"owner": "anvil"}}}
 
@@ -137,6 +162,11 @@ class Repo(unittest.TestCase):
                 continue
             with self.subTest(file=str(path.relative_to(ROOT))):
                 self.assertEqual(problems(text, folders, bare), [])
+
+
+    def test_ask_never_calls_a_shipped_skill_stock(self):
+        text = (SKILLS_DIR / "ask" / "SKILL.md").read_text()
+        self.assertEqual(stock_references(text, skill_folders()), [])
 
 
 if __name__ == "__main__":
