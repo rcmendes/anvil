@@ -2,10 +2,10 @@
   "upstream": "https://github.com/mattpocock/skills",
   "skills": {
     "code-review": {
-      "owner": "upstream",
+      "owner": "anvil",
       "upstream_path": "skills/engineering/code-review",
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
-      "hash": "584bf4da6aafdd2547d103e4201a34cb7426e9ec8e1a8e37afbb8c2e579a4dbd"
+      "hash": "21041331a2ef675abbe422280c20fb63ce5317b474e1f1bb604683424667a3a6"
     },
     "codebase-design": {
       "owner": "upstream",
@@ -86,10 +86,10 @@
       "hash": "560491db9f48174ca9f7b5dd1444bc9c3cb7ac2d9e3e673e48289ef3221f164e"
     },
     "triage": {
-      "owner": "upstream",
+      "owner": "anvil",
       "upstream_path": "skills/engineering/triage",
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
-      "hash": "9c6b69d13831d354c1a62eaa047e3160617f9b035d411555268a343b51e96a0c"
+      "hash": "c839791ddf42a23ba63710d7d17131a3490ee1002c7ef3262faac4a694ecaecd"
     },
     "wait-what": {
       "owner": "upstream",
@@ -102,6 +102,14 @@
       "upstream_path": "skills/productivity/writing-for-agents",
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
       "hash": "dc53f07d1f662137317789b9b5d74cfcc26dbcfc15038a7faf676c844d8638e8"
+    }
+  },
+  "licenses": {
+    "mattpocock-skills": {
+      "path": "LICENSES/mattpocock-skills.MIT",
+      "upstream_path": "LICENSE",
+      "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
+      "hash": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"
     }
   }
 }
