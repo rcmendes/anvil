@@ -93,10 +93,7 @@ class AdaptedPairs(unittest.TestCase):
                 self.assertNotIn(name, self.lock["skills"])
 
     def test_each_adapted_skill_names_its_upstream_skill(self):
-        # shape is excluded: its folder is hash-locked in lock["skills"] and is not edited here.
         for name, upstream in PAIRS.items():
-            if name == "shape":
-                continue
             with self.subTest(skill=name):
                 text = (ROOT / "skills" / name / "SKILL.md").read_text()
                 self.assertIn(f"Adapted from mattpocock/skills (`{upstream}`), MIT License.", text)
