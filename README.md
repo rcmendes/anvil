@@ -14,7 +14,7 @@
 
 Anvil is a plugin that ships [Matt Pocock's engineering skills](https://github.com/mattpocock/skills) alongside its own, and does the setup work they assume away: it wires your issue tracker, your repos, your glossaries and ADR folders, your coding standards, and your verification command into one project configuration — then every skill reads from it. Specs hold their user stories inline, tickets carry typed blocking edges, and one spec can span several repositories with one integration branch and one draft PR per repo.
 
-Skills it doesn't change (`tdd`, `grilling`, `domain-modeling`, `code-review`, `prototype`, `research`, ...) are his, vendored into Anvil, so installing Anvil is all you need. There is no CLI, no run directory, no state file, no gate — the tracker is the source of truth for specs and tickets, and `docs/agents/` is the source of truth for how skills read them.
+Skills it doesn't change (`tdd`, `grilling`, `domain-modeling`, `prototype`, `research`, ...) are his, vendored into Anvil (a few, such as `code-review` and `triage`, carry small Anvil edits), so installing Anvil is all you need. There is no CLI, no run directory, no state file, no gate — the tracker is the source of truth for specs and tickets, and `docs/agents/` is the source of truth for how skills read them.
 
 **14 skills · 7 trackers · 0 CLIs · 0 state files · 100% Markdown config**
 
@@ -167,7 +167,8 @@ MIT — see [LICENSE](./LICENSE).
 
 Part of Anvil comes from Matt Pocock's [`mattpocock/skills`](https://github.com/mattpocock/skills), also MIT. His copyright and permission notice is kept in [LICENSES/mattpocock-skills.MIT](./LICENSES/mattpocock-skills.MIT), and these skills are taken or adapted from that repository under it.
 
-- Taken as they are: `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `handoff`, `improve-codebase-architecture`, `pr`, `prototype`, `research`, `tdd`, `teach`, `to-questionnaire`, `triage`, `wait-what`, `wizard`, `writing-for-agents`.
+- Taken as they are: `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `handoff`, `improve-codebase-architecture`, `pr`, `prototype`, `research`, `tdd`, `teach`, `to-questionnaire`, `wait-what`, `wizard`, `writing-for-agents`.
+- Vendored, then edited here (`owner: anvil` in `skills.lock.json`; updates are merged, not replaced): `code-review`, `triage`, and `shape` (listed in the table below).
 - Adapted, each Anvil skill beside the Upstream skill it comes from (recorded as `adapted` in `skills.lock.json`):
 
 | Anvil skill | Upstream skill |
