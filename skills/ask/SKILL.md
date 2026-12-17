@@ -36,7 +36,7 @@ The route most work travels. Where a Anvil skill replaces a stock one, use the A
 
 1. **`/anvil:setup-project`**, once per project (replaces `setup-matt-pocock-skills`).
 2. **`/anvil:boot`**, when the work spans several repos: loads each repo's glossary and ADR folder.
-3. **`/anvil:grill`** sharpens the idea by interview (replaces `grill-with-docs`). Detour: if a question needs a runnable answer, `/prototype` (stock), then back to the grill.
+3. **`/anvil:grill`** sharpens the idea by interview (replaces `grill-with-docs`). Detour: if a question needs a runnable answer, `/anvil:prototype`, then back to the grill.
 4. **`/anvil:specify`** turns the thread into a spec (replaces `to-spec`).
 5. **`/anvil:decompose`** splits the spec into one-repo tickets with typed blocking edges (replaces `to-tickets`).
 6. **`/anvil:implement`** builds a ticket, or the whole spec in spec mode (replaces `implement` and `implement-spec`).
@@ -46,11 +46,11 @@ The route most work travels. Where a Anvil skill replaces a stock one, use the A
 
 ## 4. On-ramps that route differently
 
-- **A huge, foggy effort** → `/wayfinder` (stock) charts the map; when it clears, go to `/anvil:specify`, not `to-spec`.
-- **Bugs and requests piling up** → `/triage` (stock); the agent-ready issues it produces go to `/anvil:implement`.
-- **Something broken** → `/diagnosing-bugs` (stock); the fix goes through `/anvil:implement`.
+- **A huge, foggy effort** → `/anvil:shape` charts the map; when it clears, go to `/anvil:specify`, not `to-spec`.
+- **Bugs and requests piling up** → `/anvil:triage`; the agent-ready issues it produces go to `/anvil:implement`.
+- **Something broken** → `/anvil:diagnosing-bugs`; the fix goes through `/anvil:implement`.
 - **Explain how a ticket or spec's committed changes fit together** → `/anvil:walkthrough`. Optional, before or after shipping; not a review gate. `--export` asks where to save Markdown and, on request, offline HTML. A flow explanation describes the system at a revision; a walkthrough describes a change; `retro` improves the working environment.
 
 ## 5. Everything else
 
-For the standalone skills, the vocabulary skills (`domain-modeling`, `codebase-design`) and the phase boundaries (continue, clear, handoff, subagent, compact), point the user at `/ask-matt`. Do not copy its text here.
+For the standalone skills, the vocabulary skills (`domain-modeling`, `codebase-design`) and the phase boundaries (continue, clear, handoff, subagent, compact), point the user at the upstream `ask-matt` skill in Matt Pocock's skills; it is not vendored, so it is not an `/anvil:` command. Do not copy its text here.

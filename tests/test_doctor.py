@@ -3,6 +3,7 @@
 Every test builds its project and its Library in a temp folder and passes the Library path
 explicitly: nothing here reads or writes the real machine config (`~/.anvil`, `ANVIL_HOME`).
 """
+import json
 import os
 import shutil
 import sys
@@ -402,6 +403,122 @@ class Cli(Base):
             code = doctor.main(["--root", str(self.proj)])
         self.assertEqual(code, 1)
         self.assertIn(str(home / "library/languages/go.md"), out.getvalue())
+
+
+class VendoredSkills(Base):
+    """doctor's project scope compares the Lock file with the skill folders (ADR 0008)."""
+
+    def skill(self, name, body="vendored text\n", own=False):
+        text = "---\nname: %s\n---\n" % name + ("See [the capability map](../harnesses.md).\n" if own else "") + body
+        put(self.proj / "skills" / name / "SKILL.md", text)
+        return self.proj / "skills" / name
+
+    def lock(self, **entries):
+        skills = {n: {"owner": o, "upstream_path": "skills/x/" + n, "commit": "abc", "hash": h}
+                  for n, (o, h) in entries.items()}
+        put(self.proj / doctor.LOCKFILE.LOCK_NAME, json.dumps({"upstream": "u", "skills": skills, "adapted": {}}))
+
+    def recorded(self, name, owner="upstream", **kw):
+        folder = self.skill(name, **kw)
+        return owner, doctor.LOCKFILE.hash_folder(folder)
+
+    def vendored_faults(self):
+        return [m for f, m in self.faults() if f == doctor.LOCKFILE.LOCK_NAME or f.startswith("skills/")]
+
+    def test_consistent_fixture_is_clean_and_exits_0(self):
+        self.single()
+        self.lock(tdd=self.recorded("tdd"), triage=self.recorded("triage", owner="anvil"))
+        self.skill("doctor", own=True)
+        self.assertEqual(self.check(), ([], []))
+        self.assertEqual(Cli.run_cli(self, "--scope", "project")[0], 0)
+
+    def test_a_project_without_a_lock_file_is_not_checked(self):
+        self.single()
+        self.skill("tdd")
+        self.assertEqual(self.check(), ([], []))
+
+    def test_changed_upstream_owned_skill_names_the_skill_and_the_mark_owned_step(self):
+        self.single()
+        self.lock(tdd=self.recorded("tdd"))
+        self.skill("tdd", body="edited\n")
+        found = self.vendored_faults()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("tdd", found[0])
+        self.assertIn("mark it Anvil-owned", found[0])
+        code, out = Cli.run_cli(self, "--scope", "project")
+        self.assertEqual(code, 1)
+        self.assertEqual(sum("tdd" in l for l in out.splitlines() if ": " in l), 1)
+
+    def test_changed_anvil_owned_skill_is_no_problem(self):
+        self.single()
+        self.lock(triage=self.recorded("triage", owner="anvil"))
+        self.skill("triage", body="edited\n")
+        self.assertEqual(self.check(), ([], []))
+
+    def test_lock_entry_with_no_folder_is_one_problem_naming_the_skill(self):
+        self.single()
+        self.lock(tdd=("upstream", "0" * 64))
+        found = self.vendored_faults()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("tdd", found[0])
+        self.assertEqual(Cli.run_cli(self, "--scope", "project")[0], 1)
+
+    def test_skill_folder_with_no_entry_is_one_problem_naming_the_skill(self):
+        self.single()
+        self.lock(tdd=self.recorded("tdd"))
+        self.skill("handoff")
+        found = self.vendored_faults()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("handoff", found[0])
+        self.assertEqual(Cli.run_cli(self, "--scope", "project")[0], 1)
+
+    def test_anvils_own_skill_without_an_entry_is_not_a_mismatch(self):
+        self.single()
+        self.lock(tdd=self.recorded("tdd"))
+        self.skill("boot", own=True)
+        self.assertEqual(self.check(), ([], []))
+
+    def test_unreadable_or_malformed_lock_is_one_problem_and_no_traceback(self):
+        malformed = [
+            "{not json",
+            "[]",
+            json.dumps({"skills": []}),
+            json.dumps({"skills": {"tdd": "x"}}),
+        ]
+        for text in malformed:
+            with self.subTest(text=text):
+                self.single()
+                self.skill("tdd")
+                put(self.proj / doctor.LOCKFILE.LOCK_NAME, text)
+                found = self.vendored_faults()
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(doctor.LOCKFILE.LOCK_NAME, " ".join(f for f, _ in self.faults()))
+                self.assertNotIn("maintainer", found[0])
+                self.assertEqual(Cli.run_cli(self, "--scope", "project")[0], 1)
+
+    def test_mismatch_lines_give_a_step_that_does_not_exempt_an_anvil_skill(self):
+        self.single()
+        self.lock(tdd=("upstream", "0" * 64))
+        self.skill("handoff")
+        found = self.vendored_faults()
+        self.assertEqual(len(found), 2, found)
+        for line in found:
+            self.assertNotIn("record it", line)
+        self.assertIn("restore", [l for l in found if "tdd" in l][0])
+        self.assertIn("capability map", [l for l in found if "handoff" in l][0])
+
+    def test_skill_md_credits_no_owner_for_lock_findings(self):
+        text = (ROOT / "skills/doctor/SKILL.md").read_text()
+        self.assertIn("lock-file findings", text)
+
+    def test_no_note_about_a_missing_pocock_skill(self):
+        self.single()
+        self.lock(tdd=self.recorded("tdd"))
+        code, out = Cli.run_cli(self, "--scope", "project")
+        self.assertNotIn("Pocock", out)
+        text = (ROOT / "skills/doctor/SKILL.md").read_text()
+        self.assertNotIn("Pocock", text)
+        self.assertNotIn("MODEL step", text)
 
 
 SKILLS = ROOT / "skills"
