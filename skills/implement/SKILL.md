@@ -15,7 +15,7 @@ Build one piece of work, test-first, in its own worktree or branch.
 
 Adapted from mattpocock/skills (`implement`), MIT License.
 
-Two modes: ticket mode (sections 1-5, build steps in the `implementer` skill) builds one ticket; spec mode (section 6, in `spec-mode.md`) orchestrates a whole spec across its tickets and repos. When `docs/agents/work-tracking.md` exists, both modes also follow section 7 ([work-tracking.md](work-tracking.md)); when it is absent, ignore section 7 entirely.
+Two modes: ticket mode (sections 1-5, build steps in the `implementer` skill) builds one ticket; spec mode (section 6, in `spec-mode.md`) orchestrates a whole spec across its tickets and repos. When `docs/agents/work-tracking.md` exists, both modes also follow section 7 ([work-tracking-dispatch.md](work-tracking-dispatch.md)); when it is absent, ignore section 7 entirely.
 
 ## Read first
 
@@ -71,4 +71,4 @@ Only when the input is a spec (not a ticket), read [spec-mode.md](spec-mode.md) 
 
 ## 7. Work tracking
 
-Only when `docs/agents/work-tracking.md` exists, read [work-tracking.md](work-tracking.md) and follow it; otherwise do not read it and nothing here applies.
+Only when `docs/agents/work-tracking.md` exists, read [work-tracking-dispatch.md](work-tracking-dispatch.md) and follow it; otherwise do not read it and nothing here applies.
