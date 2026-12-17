@@ -2,7 +2,7 @@
 
 Anvil's skills are written once, in Claude Code's words (ADR 0007). This file is not a skill: it is the shared reference every `SKILL.md` links once. For each Claude feature it gives the Codex and Devin equivalent, or the fallback a skill follows when the feature is missing or unusable. A skill decides by the tools it has in front of it — never by detecting which harness it is running in.
 
-The fallbacks apply to every skill the harness runs for Anvil, Pocock's skills included: while Anvil runs `grilling`, `domain-modeling`, `tdd`, `code-review` or any other Pocock skill, the same rules below govern it, and Anvil does not patch or vendor them.
+The fallbacks apply to every skill the harness runs for Anvil, the skills taken from Pocock's repository included: while Anvil runs `grilling`, `domain-modeling`, `tdd`, `code-review` or any other skill it ships, the same rules below govern it.
 
 ## Feature map
 
