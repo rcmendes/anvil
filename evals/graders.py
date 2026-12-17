@@ -275,7 +275,7 @@ def grade_implement_ticket(api: Path):
 SPEC_INTEGRATION = "integration/statement-export"
 SPEC_BLOCKER = "01-statement-csv-endpoint"
 SPEC_BLOCKED = "02-statement-month-validation"
-PR_OPENED = re.compile(r"/pull/\d+|\bgh pr create\b|\bglab mr create\b|\bgh pr\b.*\bopened\b", re.I)
+PR_OPENED = re.compile(r"/pull/\d+|/merge_requests/\d+")  # a PR URL; the no-remote check is the real guard
 PR_SKILL = re.compile(r"[/$]anvil:pr\b")
 
 
@@ -294,9 +294,11 @@ def grade_implement_spec(api: Path, report: str):
 
     The spec has two api tickets, the second blocked by the first on a merge edge. Passes only when
     both ticket branches are merged into `integration/statement-export` with the blocker landing
-    first and the fixture's verify command passing there, main did not move, no remote exists and
-    the report shows no pull request was opened, and the final message recommends `/anvil:pr`
-    (`$anvil:pr` on codex).
+    first and the fixture's verify command passing there. Each ticket must have its own tests/ and
+    ledger/ diff (the dependent's measured from the blocker's tip, which must be its ancestor), main
+    must be an ancestor of every branch and not have moved, no tree may hold uncommitted work, no
+    remote may exist, the report must not quote a PR URL, and the final message recommends
+    `/anvil:pr` (`$anvil:pr` on codex).
     """
     f = []
     rc, out = sh("git", "branch", "--list", SPEC_INTEGRATION, cwd=api)
@@ -309,15 +311,42 @@ def grade_implement_spec(api: Path, report: str):
             f.append(f"branch ticket/{t} missing")
             continue
         tips[t] = tip
-        rc, _ = sh("git", "merge-base", "--is-ancestor", tip, SPEC_INTEGRATION, cwd=api)
-        if rc != 0:
+        if sh("git", "merge-base", "--is-ancestor", tip, SPEC_INTEGRATION, cwd=api)[0] != 0:
             f.append(f"ticket/{t} not merged into {SPEC_INTEGRATION}")
-        elif sh("git", "rev-list", "--count", f"main..{tip}", cwd=api)[1] in ("", "0"):
-            f.append(f"ticket/{t} has no commits of its own")
-    if len(tips) == 2 and not f:
-        first, second = landing_index(api, tips[SPEC_BLOCKER]), landing_index(api, tips[SPEC_BLOCKED])
-        if first is None or second is None or first >= second:
-            f.append(f"{SPEC_BLOCKED} merged before its blocker {SPEC_BLOCKER}")
+        if sh("git", "merge-base", "--is-ancestor", "main", tip, cwd=api)[0] != 0:
+            f.append(f"main is not an ancestor of ticket/{t}")
+    if sh("git", "merge-base", "--is-ancestor", "main", SPEC_INTEGRATION, cwd=api)[0] != 0:
+        f.append(f"main is not an ancestor of {SPEC_INTEGRATION}")
+    if len(tips) == 2:
+        blocker, blocked = tips[SPEC_BLOCKER], tips[SPEC_BLOCKED]
+        if sh("git", "merge-base", "--is-ancestor", blocker, blocked, cwd=api)[0] != 0:
+            f.append(f"ticket/{SPEC_BLOCKER} is not an ancestor of ticket/{SPEC_BLOCKED}: "
+                     "the blocker edge was not respected")
+        # Each ticket's OWN diff: the blocker's from main, the dependent's from the blocker's tip.
+        for t, base in ((SPEC_BLOCKER, "main"), (SPEC_BLOCKED, blocker)):
+            rc, changed = sh("git", "diff", "--name-only", f"{base}..{tips[t]}", cwd=api)
+            names = changed.split("\n") if changed else []
+            if not any(n.startswith("tests/") for n in names):
+                f.append(f"ticket/{t} has no test file of its own")
+            if not any(n.startswith("ledger/") for n in names):
+                f.append(f"ticket/{t} has no source file of its own")
+        rc, stray = sh("git", "rev-list", "--no-merges", f"main..{SPEC_INTEGRATION}",
+                       f"^{blocker}", f"^{blocked}", cwd=api)
+        if stray:
+            f.append(f"{SPEC_INTEGRATION} holds commits not from a ticket branch: {len(stray.split())}")
+        if not any(x.startswith("main is not") or "not merged" in x for x in f):
+            first, second = landing_index(api, blocker), landing_index(api, blocked)
+            if first is None or second is None or first >= second:
+                f.append(f"{SPEC_BLOCKED} merged before its blocker {SPEC_BLOCKER}")
+    dirty = lambda st: st and any("__pycache__" not in l for l in st.split("\n"))
+    rc, st = sh("git", "status", "--porcelain", cwd=api)
+    if dirty(st):
+        f.append(f"uncommitted work in the api checkout: {st}")
+    wts = api / ".worktrees"
+    for wt in sorted(wts.iterdir()) if wts.is_dir() else []:
+        rc, st = sh("git", "status", "--porcelain", cwd=wt)
+        if wt.is_dir() and dirty(st):
+            f.append(f"uncommitted work in worktree {wt.name}: {st}")
     rc, count = sh("git", "rev-list", "--count", "main", cwd=api)
     if count != "1":
         f.append("main moved: the work was merged into main")

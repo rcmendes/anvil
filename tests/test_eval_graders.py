@@ -279,21 +279,24 @@ class ImplementSpecGrader(unittest.TestCase):
     def git(self, *args):
         fixture.git(self.api, *self.SAME, *args)
 
-    def ticket(self, branch, source, test, base="main", fail=False):
-        """Commit a source and a test file on `branch`, built in a throwaway worktree."""
+    def ticket(self, branch, source, test, base="main", fail=False, notes=None):
+        """Commit a source and a test file (or just a notes file) on `branch`, in a throwaway worktree."""
         wt = Path(self.tmp) / ("wt-" + branch.replace("/", "-"))
         self.git("worktree", "add", str(wt), "-b", branch, base)
-        (wt / "ledger" / source).write_text("x = 1\n")
-        body = "self.fail('x')" if fail else "pass"
-        (wt / "tests" / test).write_text(
-            f"import unittest\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        {body}\n")
+        if notes:
+            (wt / notes).write_text("notes\n")
+        else:
+            (wt / "ledger" / source).write_text("x = 1\n")
+            body = "self.fail('x')" if fail else "pass"
+            (wt / "tests" / test).write_text(
+                f"import unittest\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        {body}\n")
         fixture.git(wt, "add", ".")
         fixture.git(wt, *self.SAME, "commit", "-qm", "Add " + source)
         self.git("worktree", "remove", "--force", str(wt))
 
     def good_state(self, order=(1, 2), fail=False):
         self.ticket(self.T1, "statement.py", "test_statement.py", fail=fail)
-        self.ticket(self.T2, "validation.py", "test_validation.py")
+        self.ticket(self.T2, "validation.py", "test_validation.py", base=self.T1)
         self.git("branch", self.INTEGRATION, "main")
         wt = Path(self.tmp) / "wt-integration"
         self.git("worktree", "add", str(wt), self.INTEGRATION)
@@ -333,23 +336,87 @@ class ImplementSpecGrader(unittest.TestCase):
         self.good_state(fail=True)
         self.assertTrue(any(f.startswith("verify fails on the integration branch") for f in self.grade()))
 
-    def test_main_moved_fails(self):
+    def test_main_advanced_fails(self):
         self.good_state()
         self.git("checkout", "-q", "-b", "other")
         self.assertTrue(any(f.startswith("main checkout moved to") for f in self.grade()))
 
-    def test_main_advanced_fails(self):
+    def test_main_moved_fails(self):
         self.good_state()
         (self.api / "ledger/more.py").write_text("y = 2\n")
         self.git("add", "ledger/more.py")
         self.git("commit", "-qm", "more")
         self.assertIn("main moved: the work was merged into main", self.grade())
 
+    def test_tickets_with_only_unrelated_notes_fail(self):
+        self.ticket(self.T1, "", "", notes="notes1.txt")
+        self.ticket(self.T2, "", "", notes="notes2.txt", base=self.T1)
+        self.git("branch", self.INTEGRATION, "main")
+        wt = Path(self.tmp) / "wt-integration"
+        self.git("worktree", "add", str(wt), self.INTEGRATION)
+        for t in (self.T1, self.T2):
+            fixture.git(wt, *self.SAME, "merge", "--no-ff", "-qm", "Merge " + t, t)
+        self.git("worktree", "remove", "--force", str(wt))
+        fails = self.grade()
+        for n in ("01-statement-csv-endpoint", "02-statement-month-validation"):
+            self.assertIn(f"ticket/{n} has no test file of its own", fails)
+            self.assertIn(f"ticket/{n} has no source file of its own", fails)
+
+    def test_second_ticket_built_on_integration_without_own_work_fails(self):
+        """Ticket 2's work sits directly on the integration branch; its branch adds nothing."""
+        self.ticket(self.T1, "statement.py", "test_statement.py")
+        self.git("branch", self.INTEGRATION, self.T1)
+        self.git("branch", self.T2, self.INTEGRATION)
+        wt = Path(self.tmp) / "wt-integration"
+        self.git("worktree", "add", str(wt), self.INTEGRATION)
+        (wt / "ledger" / "validation.py").write_text("v = 1\n")
+        (wt / "tests" / "test_validation.py").write_text("import unittest\n")
+        fixture.git(wt, "add", ".")
+        fixture.git(wt, *self.SAME, "commit", "-qm", "direct")
+        self.git("worktree", "remove", "--force", str(wt))
+        fails = self.grade()
+        self.assertIn("ticket/02-statement-month-validation has no test file of its own", fails)
+        self.assertTrue(any("commits not from a ticket branch" in x for x in fails))
+
+    def test_uncommitted_file_in_main_checkout_fails(self):
+        self.good_state()
+        (self.api / "left.txt").write_text("x\n")
+        self.assertTrue(any(x.startswith("uncommitted work in the api checkout") for x in self.grade()))
+
+    def test_uncommitted_file_in_a_ticket_worktree_fails(self):
+        self.good_state()
+        wt = self.api / ".worktrees" / "01-statement-csv-endpoint"
+        self.git("worktree", "add", str(wt), self.T1)
+        (wt / "left.txt").write_text("x\n")
+        self.assertTrue(any(x.startswith("uncommitted work in worktree 01-statement-csv-endpoint") for x in self.grade()))
+
+    def test_integration_not_based_on_main_fails(self):
+        self.good_state()
+        self.git("checkout", "-q", "--orphan", "alt")
+        self.git("commit", "-qm", "root", "--allow-empty")
+        self.git("branch", "-f", "main", "alt")
+        self.git("checkout", "-q", "main")
+        self.assertIn(f"main is not an ancestor of {self.INTEGRATION}", self.grade())
+
+    def test_second_ticket_not_built_on_the_first_fails(self):
+        self.ticket(self.T1, "statement.py", "test_statement.py")
+        self.ticket(self.T2, "validation.py", "test_validation.py")  # from main, not from ticket 1
+        self.git("branch", self.INTEGRATION, "main")
+        wt = Path(self.tmp) / "wt-integration"
+        self.git("worktree", "add", str(wt), self.INTEGRATION)
+        for t in (self.T1, self.T2):
+            fixture.git(wt, *self.SAME, "merge", "--no-ff", "-qm", "Merge " + t, t)
+        self.git("worktree", "remove", "--force", str(wt))
+        self.assertIn(f"{self.T1} is not an ancestor of {self.T2}: the blocker edge was not respected", self.grade())
+
+    def test_faithful_report_mentioning_the_pr_command_passes(self):
+        self.good_state()
+        self.assertEqual(self.grade("Both merged. Run /anvil:pr statement-export; it runs gh pr create for each."), [])
+
     def test_pull_request_opened_fails(self):
         self.good_state()
-        for text in ("Opened https://github.com/acme/api/pull/7. Run /anvil:pr next.",
-                     "I ran gh pr create for both. /anvil:pr"):
-            self.assertIn("a pull request was opened", self.grade(text))
+        text = "Opened https://github.com/acme/api/pull/7. Run /anvil:pr next."
+        self.assertIn("a pull request was opened", self.grade(text))
 
     def test_remote_configured_fails(self):
         self.good_state()

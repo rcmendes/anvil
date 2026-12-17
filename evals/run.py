@@ -87,9 +87,8 @@ PROMPTS = {
                                    "Ticket mode: the ticket is in the local tracker, feature "
                                    f"statement-export, repo api. Do not review or push. {NO_USER}"),
     "implement-spec": lambda h: (f"{user_only_ref(h, 'implement')} statement-export\n\n"
-                                 "Spec mode: the spec is in the local tracker, feature statement-export, "
-                                 "with two tickets in repo api, the second blocked by the first. "
-                                 f"Do not push and do not open pull requests. {NO_USER}"),
+                                 "Spec mode: the spec is in the local tracker, feature statement-export. "
+                                 f"{NO_USER}"),
     "config": lambda h: (f"{user_only_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
                          f"branch; for kotlin, design profiles hexagonal and ddd, guideline "
                          f"kotlin-backend. {NO_USER}"),
