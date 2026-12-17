@@ -14,7 +14,7 @@ BASELINE = "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3"
 VENDORED = {
     "code-review", "codebase-design", "diagnosing-bugs", "domain-modeling", "grilling", "handoff",
     "improve-codebase-architecture", "pr", "prototype", "research", "tdd", "teach",
-    "to-questionnaire", "triage", "wait-what", "wayfinder", "writing-for-agents",
+    "to-questionnaire", "triage", "wait-what", "wayfinder", "wizard", "writing-for-agents",
 }
 ANVIL_OWNED = {"code-review", "triage"}  # edited only for the setup-command text
 
@@ -32,7 +32,7 @@ class LockEntries(unittest.TestCase):
     def setUp(self):
         self.lock = lockfile.load(ROOT / lockfile.LOCK_NAME)
 
-    def test_the_seventeen_vendored_folders_have_an_entry(self):
+    def test_the_eighteen_vendored_folders_have_an_entry(self):
         self.assertEqual(set(self.lock["skills"]), VENDORED)
 
     def test_each_entry_has_the_expected_owner_at_the_baseline_commit(self):
