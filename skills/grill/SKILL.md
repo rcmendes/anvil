@@ -9,6 +9,8 @@ When a Claude feature this skill names is missing or unusable in your harness â€
 
 Thin wrapper. It adds the workspace layout, the presentation of each round, and the research checks of step 2 (searching every repo, verifying claims about existing code); the interview logic and the glossary and ADR formats stay Pocock's.
 
+Adapted from mattpocock/skills (`grill-with-docs`), MIT License.
+
 ## Steps
 
 1. Invoke the `anvil:boot` skill with the Skill tool, and do not substitute reading the files yourself: boot also checks the paths on disk, runs the standards check and loads the glossaries. Surface any mismatch it reports before interviewing, as its own `AskUserQuestion` before the first round, with one option per source; the user decides which is right. If boot reports `layout.md` missing, say so, point at `/anvil:setup-project`, and fall back to plain `grilling`, skipping step 2.

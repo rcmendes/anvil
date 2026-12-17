@@ -1,5 +1,6 @@
 """The lock file records every vendored skill at the upstream baseline commit (ADR 0008)."""
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -52,6 +53,53 @@ class LockEntries(unittest.TestCase):
 
 
 ADAPTED = ("grill", "specify", "decompose", "retro", "setup-project", "ask", "shape")
+
+
+PAIRS = {
+    "grill": "grill-with-docs",
+    "specify": "to-spec",
+    "decompose": "to-tickets",
+    "retro": "retro",
+    "setup-project": "setup-matt-pocock-skills",
+    "ask": "ask-matt",
+    "shape": "wayfinder",
+}
+
+
+def readme_pairs() -> dict:
+    """The Anvil -> Upstream rows of the README table in the License section."""
+    readme = (ROOT / "README.md").read_text()
+    section = readme.split("\n## License\n", 1)[1].split("\n---", 1)[0]
+    return dict(re.findall(r"^\| `([^`]+)` \| `([^`]+)` \|\s*$", section, re.MULTILINE))
+
+
+class AdaptedPairs(unittest.TestCase):
+    def setUp(self):
+        self.lock = lockfile.load(ROOT / lockfile.LOCK_NAME)
+
+    def test_lock_lists_exactly_the_seven_pairs(self):
+        self.assertEqual(self.lock["adapted"], PAIRS)
+
+    def test_readme_table_lists_exactly_the_seven_pairs(self):
+        self.assertEqual(readme_pairs(), PAIRS)
+
+    def test_readme_table_and_lock_agree(self):
+        self.assertEqual(readme_pairs(), self.lock["adapted"])
+
+    def test_adapted_skills_stay_out_of_the_vendored_map_so_structure_checks_cover_them(self):
+        # tests/test_skills.py exempts every key of lock["skills"]; shape is already there (ISSUES-13).
+        for name in sorted(set(PAIRS) - {"shape"}):
+            with self.subTest(skill=name):
+                self.assertNotIn(name, self.lock["skills"])
+
+    def test_each_adapted_skill_names_its_upstream_skill(self):
+        # shape is excluded: its folder is hash-locked in lock["skills"] and is not edited here.
+        for name, upstream in PAIRS.items():
+            if name == "shape":
+                continue
+            with self.subTest(skill=name):
+                text = (ROOT / "skills" / name / "SKILL.md").read_text()
+                self.assertIn(f"Adapted from mattpocock/skills (`{upstream}`), MIT License.", text)
 
 
 class LicenceRecord(unittest.TestCase):

@@ -11,6 +11,8 @@ When a Claude feature this skill names is missing or unusable in your harness â€
 
 Writes the per-project configuration the engineering skills read. It keeps Pocock's file names (`docs/agents/issue-tracker.md`, `docs/agents/domain.md`) so his skills keep working, and adds `docs/agents/layout.md` and, for several repos, `.agents/workspace.yaml`.
 
+Adapted from mattpocock/skills (`setup-matt-pocock-skills`), MIT License.
+
 Prompt-driven, not a script: explore, present, confirm, then write. Lead every question with the recommended answer. Skip a question when exploration already settled it.
 
 ## 1. Explore (read-only)
