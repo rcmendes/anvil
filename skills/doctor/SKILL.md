@@ -16,7 +16,7 @@ Report what is wrong with a anvil project and with the machine config, and where
    - `--scope project`: the project checks below.
    - `--scope machine`: the helper's validation of the machine config (`../config/scripts/resolve.py --check`): front matter, required sections, ids and `applies-to` of every Library file.
    - no `--scope`: both. Run both unless the caller asked for one.
-3. Report its output as given, grouped by scope. A line `path:line: message` is a problem and names its file; `note:` lines are not problems. Exit 1 means at least one problem. Do not fix anything and do not reword a finding into advice to edit a file by hand: name the owner (`/anvil:setup-project` or `/anvil:config`) and let the user choose.
+3. Report its output as given, grouped by scope. A line `path:line: message` is a problem and names its file; `note:` lines are not problems. Exit 1 means at least one problem. Do not fix anything and do not reword a finding into advice to edit a file by hand: name the owner (`/anvil:setup-project` or `/anvil:config`) and let the user choose. The exception is lock-file findings (lines about `skills.lock.json` or a skill folder): report them as given, each already names its next step, and do not credit them to `/anvil:setup-project` or `/anvil:config`, which own neither the lock nor the skill folders.
 
 ## What the project scope checks
 
@@ -26,7 +26,7 @@ Report what is wrong with a anvil project and with the machine config, and where
 - Each `standards` source path and `design` path exists; each language has a preset (shipped or in the Library) or `extensions`; each design profile name is shipped or in the Library.
 - `isolation: worktree`: every repo's `.gitignore` ignores `.worktrees/`.
 - `issue-tracker.md` and `work-tracking.md` still match the adapters anvil ships, section by section; the helper names the sections that differ or are missing. Project settings before the adapter are not compared; a tracker with no shipped adapter (`other`, or an unknown one) is not compared.
-- With `skills.lock.json` at the root: a skill the lock marks upstream-owned whose folder no longer matches its recorded hash (the step is to mark it Anvil-owned in the lock); a lock entry with no folder under `skills/`; a folder with no entry (one that lacks the capability-map link every Anvil-written skill carries). An Anvil-owned skill may differ from its hash. No lock file, no check.
+- With `skills.lock.json` at the root: a skill the lock marks upstream-owned whose folder no longer matches its recorded hash (the step is to mark it Anvil-owned in the lock); a lock entry with no folder under `skills/` (restore the folder, or remove the entry); a folder with no entry (one that lacks the capability-map link every Anvil-written skill carries; add the link, or the maintainer records a vendored skill); a lock that cannot be read as an object of skill entries. An Anvil-owned skill may differ from its hash. No lock file, no check. These are lock-file findings: reported as given, credited to no owner.
 - With `work-tracking.md`: every repo is a member of the Orbit Board (`orbit repo list --json`).
 
 ## Notes, not problems

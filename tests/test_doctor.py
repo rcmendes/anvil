@@ -478,6 +478,39 @@ class VendoredSkills(Base):
         self.skill("boot", own=True)
         self.assertEqual(self.check(), ([], []))
 
+    def test_unreadable_or_malformed_lock_is_one_problem_and_no_traceback(self):
+        malformed = [
+            "{not json",
+            "[]",
+            json.dumps({"skills": []}),
+            json.dumps({"skills": {"tdd": "x"}}),
+        ]
+        for text in malformed:
+            with self.subTest(text=text):
+                self.single()
+                self.skill("tdd")
+                put(self.proj / doctor.LOCKFILE.LOCK_NAME, text)
+                found = self.vendored_faults()
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(doctor.LOCKFILE.LOCK_NAME, " ".join(f for f, _ in self.faults()))
+                self.assertNotIn("maintainer", found[0])
+                self.assertEqual(Cli.run_cli(self, "--scope", "project")[0], 1)
+
+    def test_mismatch_lines_give_a_step_that_does_not_exempt_an_anvil_skill(self):
+        self.single()
+        self.lock(tdd=("upstream", "0" * 64))
+        self.skill("handoff")
+        found = self.vendored_faults()
+        self.assertEqual(len(found), 2, found)
+        for line in found:
+            self.assertNotIn("record it", line)
+        self.assertIn("restore", [l for l in found if "tdd" in l][0])
+        self.assertIn("capability map", [l for l in found if "handoff" in l][0])
+
+    def test_skill_md_credits_no_owner_for_lock_findings(self):
+        text = (ROOT / "skills/doctor/SKILL.md").read_text()
+        self.assertIn("lock-file findings", text)
+
     def test_no_note_about_a_missing_pocock_skill(self):
         self.single()
         self.lock(tdd=self.recorded("tdd"))

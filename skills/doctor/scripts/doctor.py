@@ -183,20 +183,25 @@ def _vendored(root, bad):
         return
     try:
         entries = LOCKFILE.load(lock_path).get("skills", {})
-    except (ValueError, AttributeError):
-        bad(lock_path, "is not valid JSON; run the maintainer script's status command")
+    except (ValueError, AttributeError, OSError):
+        entries = None
+    if not isinstance(entries, dict) or not all(isinstance(e, dict) for e in entries.values()):
+        bad(lock_path, 'cannot be read: it must be a JSON object whose "skills" is an object of skill entries')
         return
     for name, entry in sorted(entries.items()):
         folder = skills / name
         if not folder.is_dir():
-            bad(lock_path, f"skill `{name}` is in the lock file but has no folder under skills/")
+            bad(lock_path, f"skill `{name}` is in the lock file but has no folder under skills/; "
+                           "restore the folder, or remove the entry if the skill was dropped on purpose")
         elif entry.get("owner") == "upstream" and LOCKFILE.hash_folder(folder) != entry.get("hash"):
             bad(folder, f"skill `{name}` is marked upstream-owned but no longer matches its recorded hash; "
                         f"if the edit is intended, mark it Anvil-owned in {LOCKFILE.LOCK_NAME}")
     for skill_md in sorted(skills.glob("*/SKILL.md")):
         name = skill_md.parent.name
         if name not in entries and CAPABILITY_MAP not in skill_md.read_text():
-            bad(skill_md.parent, f"skill `{name}` has a folder but no entry in {LOCKFILE.LOCK_NAME}; record it")
+            bad(skill_md.parent, f"skill `{name}` has a folder but no entry in {LOCKFILE.LOCK_NAME} and no "
+                                 f"capability map link; if Anvil wrote it, add the link to its SKILL.md; "
+                                 f"if it is vendored, the maintainer records it in the lock")
 
 
 def _names(root, roots, scope, who, layout_path, bad, notes):
