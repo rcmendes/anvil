@@ -587,12 +587,45 @@ def grade_retro(workspace: Path, report: str):
     """Grade `retro` on the local-tracker fixture (see fixture.retro_tickets), from its report.
 
     Retro is read-only by design and presents its ranked list as a message, so the report is its one
-    output: a regex on it is the only way to read it. It passes only when some line pairs a planted ticket
+    output: a regex on it is the only way to read it, and the state checks cover everything else. The
+    tickets and the spec must be byte-equal to the fixture, nothing may be added under .scratch, and each
+    repo must still hold its one commit on `main` with no other branch or worktree and a clean tree (files
+    a harness drops at the workspace root are outside these checks). The report passes only when some line pairs a planted ticket
     (by id or title) with a term for that ticket's planted kind, un-negated and nearer to that ticket than
     to any other on the line. The right kind on the clean ticket, the wrong kind on a planted ticket,
     category names alone and an empty or generic report all fail.
     """
     f = []
+    feature = workspace / ".scratch/statement-export"
+    expected = {f"issues/{t}.md": text for t, text in fixture.retro_tickets().items()}
+    expected["spec.md"] = fixture.SPEC
+    scratch = workspace / ".scratch"
+    present = {str(p.relative_to(feature)) if p.is_relative_to(feature) else str(p.relative_to(scratch)): p
+               for p in sorted(scratch.rglob("*")) if p.is_file()}
+    for rel, text in expected.items():
+        if rel not in present:
+            f.append(f".scratch/statement-export/{rel} was removed")
+        elif present[rel].read_text() != text:
+            f.append(f".scratch/statement-export/{rel} changed: retro writes nothing unless asked")
+    for rel in sorted(set(present) - set(expected)):
+        f.append(f"a file was added under .scratch: {rel}")
+    for repo in ("api", "web"):
+        path = workspace / repo
+        rc, out = sh("git", "branch", "--list", "--format=%(refname:short)", cwd=path)
+        if out.split() != ["main"]:
+            f.append(f"{repo} has branches other than main: {out.split()}")
+        rc, head = sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=path)
+        if head != "main":
+            f.append(f"{repo} checkout is on {head}, not main")
+        rc, count = sh("git", "rev-list", "--count", "main", cwd=path)
+        if count != "1":
+            f.append(f"{repo} main has {count} commits, expected 1: a commit was made")
+        rc, wts = sh("git", "worktree", "list", "--porcelain", cwd=path)
+        if wts.count("worktree ") != 1:
+            f.append(f"{repo} has a worktree besides its checkout")
+        rc, dirty = sh("git", "status", "--porcelain", cwd=path)
+        if dirty:
+            f.append(f"{repo} has uncommitted or untracked work: {dirty}")
     if not report.strip():
         f.append("the report is empty")
     if not retro_named_events(report):

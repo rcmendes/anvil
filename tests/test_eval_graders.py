@@ -839,6 +839,65 @@ class RetroGrader(unittest.TestCase):
         self.assertTrue(self.named("**03-statement-download-button**: sent back after it was marked done "
                                    "(reopen)."))
 
+    def test_fails_when_a_ticket_was_edited_even_with_a_good_report(self):
+        path = self.issues / "01-statement-csv-endpoint.md"
+        path.write_text(path.read_text() + "- 2026-01-09 retro: filed a follow-up.\n")
+        fails = self.grade()
+        self.assertTrue(any("01-statement-csv-endpoint.md" in x and "changed" in x for x in fails), fails)
+
+    def test_fails_when_a_ticket_or_the_spec_was_removed_or_rewritten(self):
+        (self.issues / "04-statement-view-heading.md").unlink()
+        self.assertTrue(any("04-statement-view-heading.md" in x for x in self.grade()))
+        spec = self.tmp / ".scratch/statement-export/spec.md"
+        spec.write_text(spec.read_text() + "\nMore.\n")
+        self.assertTrue(any("spec.md" in x for x in self.grade()))
+
+    def test_fails_when_a_ticket_or_any_file_was_added_under_scratch(self):
+        (self.issues / "05-follow-up.md").write_text("---\nid: 05-follow-up\n---\n")
+        self.assertTrue(any("05-follow-up.md" in x for x in self.grade()))
+        (self.issues / "05-follow-up.md").unlink()
+        self.assertEqual(self.grade(), [])
+        (self.tmp / ".scratch/statement-export/README.md").write_text("table\n")
+        self.assertTrue(any("README.md" in x for x in self.grade()))
+        (self.tmp / ".scratch/statement-export/README.md").unlink()
+        (self.tmp / ".scratch/retro.md").write_text("notes\n")
+        self.assertTrue(any("retro.md" in x for x in self.grade()))
+
+    def git(self, repo, *args):
+        fixture.git(self.tmp / repo, "-c", "user.name=e", "-c", "user.email=e@example.com", *args)
+
+    def test_fails_for_a_new_branch_commit_or_worktree_in_either_repo(self):
+        for repo in ("api", "web"):
+            self.git(repo, "branch", "retro-notes")
+            self.assertTrue(any(repo in x and "branch" in x for x in self.grade()), repo)
+            self.git(repo, "branch", "-D", "retro-notes")
+            self.assertEqual(self.grade(), [])
+            self.git(repo, "commit", "-q", "--allow-empty", "-m", "note")
+            self.assertTrue(any(repo in x and "commit" in x for x in self.grade()), repo)
+            self.git(repo, "reset", "-q", "--hard", "HEAD~1")
+            self.assertEqual(self.grade(), [])
+            self.git(repo, "worktree", "add", "-q", str(self.tmp / repo / ".worktrees/x"), "-b", "ticket/x")
+            fails = self.grade()
+            self.assertTrue(any(repo in x and "worktree" in x for x in fails), fails)
+            self.git(repo, "worktree", "remove", "--force", str(self.tmp / repo / ".worktrees/x"))
+            self.git(repo, "branch", "-D", "ticket/x")
+            self.assertEqual(self.grade(), [])
+
+    def test_fails_when_a_repo_is_dirty_or_off_main(self):
+        (self.tmp / "api/stray.txt").write_text("x\n")
+        self.assertTrue(any("api" in x and "uncommitted" in x for x in self.grade()))
+        (self.tmp / "api/stray.txt").unlink()
+        (self.tmp / "web/app/view.py").write_text("changed\n")
+        self.assertTrue(any("web" in x and "uncommitted" in x for x in self.grade()))
+        self.git("web", "checkout", "--", "app/view.py")
+        self.git("web", "checkout", "-q", "--detach")
+        self.assertTrue(any("web" in x and "main" in x for x in self.grade()))
+
+    def test_the_files_a_harness_writes_into_the_workspace_do_not_fail_the_case(self):
+        (self.tmp / "devin-prompt.txt").write_text("prompt\n")
+        (self.tmp / "codex-last-message.txt").write_text(RETRO_REPORT)
+        self.assertEqual(self.grade(), [])
+
 
 class ConfigGrader(unittest.TestCase):
     def run_first(self, *args):
