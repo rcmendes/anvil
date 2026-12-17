@@ -6,7 +6,7 @@
 
 **One plugin. Fourteen skills. Seven trackers. Zero CLIs.**
 
-[![Version](https://img.shields.io/badge/version-0.3.2-blue)](./.claude-plugin/plugin.json)
+[![Version](https://img.shields.io/badge/version-0.4.0-blue)](./.claude-plugin/plugin.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Status](https://img.shields.io/badge/status-alpha-8a2be2)](https://github.com/rcmendes/anvil)
 
@@ -52,7 +52,7 @@ devin plugins install rcmendes/anvil
 
 To try a local checkout instead: `devin plugins install --local /path/to/anvil` (linked to the folder, this machine only).
 
-**Sandbox and approvals.** Devin's default permission mode refuses script runs, which several Anvil skills need (`doctor`, `setup-project`, `ship`, `standards-review`, `walkthrough` and `implement`'s standards resolver). Run with smart permission mode — `devin --permission-mode smart`, the mode the evals use; scripted runs add `--respect-workspace-trust=false` — so judged-safe commands run. Trust the workspace when Devin asks. A refused action ends the step as a blocker.
+**Sandbox and approvals.** Devin's default permission mode refuses script runs, which several Anvil skills need (`doctor`, `setup-project`, `pr`, `standards-review`, `walkthrough` and `implement`'s standards resolver). Run with smart permission mode — `devin --permission-mode smart`, the mode the evals use; scripted runs add `--respect-workspace-trust=false` — so judged-safe commands run. Trust the workspace when Devin asks. A refused action ends the step as a blocker.
 
 Some skills are degraded in Codex and Devin — they run documented fallbacks instead of native features. [`skills/harnesses.md`](skills/harnesses.md#degraded-skills-per-harness) lists which.
 
@@ -63,7 +63,7 @@ Some skills are degraded in Codex and Devin — they run documented fallbacks in
 /anvil:specify           # turn the conversation into one spec with inline user stories
 /anvil:decompose         # break the spec into one-repo tickets with typed blocking edges
 /anvil:implement         # build the tickets test-first, one isolated worktree each
-/anvil:ship              # open one draft PR per repo, in merge order, siblings linked
+/anvil:pr                # open one draft PR per repo, in merge order, siblings linked
 /anvil:retro             # rank what to improve in the agent's environment
 ```
 
@@ -101,7 +101,7 @@ Anvil is deliberately narrow. It is not a project-management suite, a CI system,
 | `/anvil:decompose` | Breaks a spec into one-repo tracer-bullet tickets with typed edges (`merge` by default, `snapshot` and `release` only with a reason), human vs agent kinds, and story coverage. |
 | `/anvil:implement` | Builds work test-first in an isolated worktree or branch, runs `verify`, commits, then runs `code-review`. Ticket mode builds one ticket; spec mode orchestrates a whole spec across repos, one integration branch per repo. Human tickets are never given to an agent. The build steps live in `anvil:implementer`, which dispatched subagents run (ADR 0004). |
 | `/anvil:walkthrough` | Explains a ticket or spec's committed changes with revision-pinned evidence and explicit uncertainty. `--export` saves readable files; offline interactive HTML on request. |
-| `/anvil:ship` | Opens the draft PRs for a finished spec: one per repo, in merge order from the tickets' blocking edges, with developer-oriented bodies and sibling PRs linked. |
+| `/anvil:pr` | Opens the draft PRs for a finished spec: one per repo, in merge order from the tickets' blocking edges, with developer-oriented bodies and sibling PRs linked. |
 | `/anvil:standards-review` | Reviews a change against per-language standards and design profiles. Presets: Kotlin, TypeScript, Go, Rust, drafted from official documentation. You approve or reject each finding; approved ones become tickets. Never edits code. |
 | `/anvil:retro` | Retro of one spec across its repos and sessions: ranks improvements to the agent's environment, reading Orbit's event history when the board has it. Writes nothing unless you ask. |
 | `/anvil:ask` | Router. Shows the main flow, sends unconfigured projects to `setup-project`, and given a spec suggests the next step from its progress. |
@@ -139,9 +139,9 @@ Put your language rules, design profiles and guidelines in a library on your mac
 
 ## Status
 
-Version 0.3.2, alpha. The honest rule: features are either **run** (exercised end to end on a scratch or real workspace) or **re-read** (checked against their acceptance criteria only) — and the README says which.
+Version 0.4.0, alpha. The honest rule: features are either **run** (exercised end to end on a scratch or real workspace) or **re-read** (checked against their acceptance criteria only) — and the README says which.
 
-**Run end to end:** `ship` on a two-repo workspace with linked GitHub PRs; `specify` + `decompose` against a private GitHub repo (before the single-file spec change); implement spec mode with the `implementer` skill, including Orbit work tracking, the review loop and per-ticket `code-review`; `standards-review` once per language with planted violations; the walkthrough helper (29 tests) and live GitHub retrieval for two private PRs.
+**Run end to end:** `pr` (formerly `ship`) on a two-repo workspace with linked GitHub PRs; `specify` + `decompose` against a private GitHub repo (before the single-file spec change); implement spec mode with the `implementer` skill, including Orbit work tracking, the review loop and per-ticket `code-review`; `standards-review` once per language with planted violations; the walkthrough helper (29 tests) and live GitHub retrieval for two private PRs.
 
 **Re-read only, never run end to end:** `implement` ticket mode; the single-file spec against real trackers; `/anvil:ask`'s spec-progress suggestion; `/anvil:retro`; `setup-project`'s standards, isolation, verify and review-policy questions in a live run.
 
@@ -167,7 +167,7 @@ MIT — see [LICENSE](./LICENSE).
 
 Part of Anvil comes from Matt Pocock's [`mattpocock/skills`](https://github.com/mattpocock/skills), also MIT. His copyright and permission notice is kept in [LICENSES/mattpocock-skills.MIT](./LICENSES/mattpocock-skills.MIT), and these skills are taken or adapted from that repository under it.
 
-- Taken as they are: `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `handoff`, `improve-codebase-architecture`, `pr`, `prototype`, `research`, `tdd`, `teach`, `to-questionnaire`, `wait-what`, `wizard`, `writing-for-agents`.
+- Taken as they are: `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `handoff`, `improve-codebase-architecture`, `prototype`, `research`, `tdd`, `teach`, `to-questionnaire`, `wait-what`, `wizard`, `writing-for-agents`.
 - Vendored, then edited here (`owner: anvil` in `skills.lock.json`; updates are merged, not replaced): `code-review`, `triage`, and `shape` (listed in the table below).
 - Adapted, each Anvil skill beside the Upstream skill it comes from (recorded as `adapted` in `skills.lock.json`):
 
@@ -180,6 +180,7 @@ Part of Anvil comes from Matt Pocock's [`mattpocock/skills`](https://github.com/
 | `setup-project` | `setup-matt-pocock-skills` |
 | `ask` | `ask-matt` |
 | `shape` | `wayfinder` |
+| `pr` | `pr` |
 
 ---
 

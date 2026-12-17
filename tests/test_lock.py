@@ -14,7 +14,7 @@ import lockfile  # noqa: E402
 BASELINE = "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3"
 VENDORED = {
     "code-review", "codebase-design", "diagnosing-bugs", "domain-modeling", "grilling", "handoff",
-    "improve-codebase-architecture", "pr", "prototype", "research", "tdd", "teach",
+    "improve-codebase-architecture", "prototype", "research", "tdd", "teach",
     "to-questionnaire", "triage", "wait-what", "shape", "wizard", "writing-for-agents",
 }
 # Anvil-owned: edited only for the setup-command text, plus the shape rename.
@@ -35,7 +35,7 @@ class LockEntries(unittest.TestCase):
     def setUp(self):
         self.lock = lockfile.load(ROOT / lockfile.LOCK_NAME)
 
-    def test_the_eighteen_vendored_folders_have_an_entry(self):
+    def test_the_seventeen_vendored_folders_have_an_entry(self):
         self.assertEqual(set(self.lock["skills"]), VENDORED)
 
     def test_each_entry_has_the_expected_owner_at_the_baseline_commit(self):
@@ -52,7 +52,7 @@ class LockEntries(unittest.TestCase):
                 self.assertEqual(lockfile.hash_folder(ROOT / "skills" / name), entry["hash"])
 
 
-ADAPTED = ("grill", "specify", "decompose", "retro", "setup-project", "ask", "shape")
+ADAPTED = ("grill", "specify", "decompose", "retro", "setup-project", "ask", "shape", "pr")
 
 
 PAIRS = {
@@ -63,6 +63,7 @@ PAIRS = {
     "setup-project": "setup-matt-pocock-skills",
     "ask": "ask-matt",
     "shape": "wayfinder",
+    "pr": "pr",
 }
 
 
@@ -77,10 +78,10 @@ class AdaptedPairs(unittest.TestCase):
     def setUp(self):
         self.lock = lockfile.load(ROOT / lockfile.LOCK_NAME)
 
-    def test_lock_lists_exactly_the_seven_pairs(self):
+    def test_lock_lists_exactly_the_eight_pairs(self):
         self.assertEqual(self.lock["adapted"], PAIRS)
 
-    def test_readme_table_lists_exactly_the_seven_pairs(self):
+    def test_readme_table_lists_exactly_the_eight_pairs(self):
         self.assertEqual(readme_pairs(), PAIRS)
 
     def test_readme_table_and_lock_agree(self):

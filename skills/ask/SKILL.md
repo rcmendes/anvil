@@ -21,11 +21,11 @@ Check that `docs/agents/layout.md` exists. If it does not, the next step is `/an
 
 ## 2. Given a spec, suggest the next step
 
-If the user names a spec, read its progress through `docs/agents/issue-tracker.md` and nothing else (no session logs, no repo state). Expand the spec to its tickets as `/anvil:ship` step 1 does, with the adapter's "fetch" and every status kept; with the optional operation "spec rollup", take the counts from it. If the adapter gives no way to list them, ask the user for the ticket refs. Then:
+If the user names a spec, read its progress through `docs/agents/issue-tracker.md` and nothing else (no session logs, no repo state). Expand the spec to its tickets as `/anvil:pr` step 1 does, with the adapter's "fetch" and every status kept; with the optional operation "spec rollup", take the counts from it. If the adapter gives no way to list them, ask the user for the ticket refs. Then:
 
 - **No tickets** → `/anvil:decompose`.
 - **A non-empty frontier** (a `kind: agent` ticket that is not done and whose blockers are all satisfied, as `/anvil:implement` step 3 defines it) → `/anvil:implement`.
-- **Every ticket done** → `/anvil:ship`, then `/anvil:retro`.
+- **Every ticket done** → `/anvil:pr`, then `/anvil:retro`.
 - **Otherwise** (open tickets but an empty frontier: human tickets, open asks, unmet blockers) → say what each open ticket waits on; suggest no skill.
 
 With no spec named, show the flow below and ask which situation the user is in.
@@ -41,7 +41,7 @@ The route most work travels. Where a Anvil skill replaces a stock one, use the A
 5. **`/anvil:decompose`** splits the spec into one-repo tickets with typed blocking edges (replaces `to-tickets`).
 6. **`/anvil:implement`** builds a ticket, or the whole spec in spec mode (replaces `implement` and `implement-spec`).
 7. **`/anvil:standards-review`** reviews a change against the per-language standards files; stock `code-review` still runs inside `implement`.
-8. **`/anvil:ship`** opens the draft PRs (replaces `pr`).
+8. **`/anvil:pr`** opens the draft PRs (replaces Pocock's `pr`).
 9. **`/anvil:retro`** looks back over the spec and ranks improvements to the agent's environment. It is user-only: suggest it, never start it for the user. The stock `retro` stays the tool for one session.
 
 ## 4. On-ramps that route differently

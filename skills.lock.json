@@ -43,12 +43,6 @@
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
       "hash": "00c852e8b40ce9a6cf9d7b91aab149a7c73c25ff1a01c0231dee957e1b8ccf4f"
     },
-    "pr": {
-      "owner": "upstream",
-      "upstream_path": "skills/engineering/pr",
-      "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
-      "hash": "fd6364a4c6714b4978b23abcbb170eaddeb99da87f2efee1f6e9baf9dfc2a446"
-    },
     "prototype": {
       "owner": "upstream",
       "upstream_path": "skills/engineering/prototype",
@@ -117,7 +111,8 @@
     "retro": "retro",
     "setup-project": "setup-matt-pocock-skills",
     "ask": "ask-matt",
-    "shape": "wayfinder"
+    "shape": "wayfinder",
+    "pr": "pr"
   },
   "licenses": {
     "mattpocock-skills": {
