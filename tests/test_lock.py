@@ -14,9 +14,11 @@ BASELINE = "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3"
 VENDORED = {
     "code-review", "codebase-design", "diagnosing-bugs", "domain-modeling", "grilling", "handoff",
     "improve-codebase-architecture", "pr", "prototype", "research", "tdd", "teach",
-    "to-questionnaire", "triage", "wait-what", "wayfinder", "wizard", "writing-for-agents",
+    "to-questionnaire", "triage", "wait-what", "shape", "wizard", "writing-for-agents",
 }
-ANVIL_OWNED = {"code-review", "triage"}  # edited only for the setup-command text
+# Anvil-owned: edited only for the setup-command text, plus the shape rename.
+ANVIL_OWNED = {"code-review", "triage", "shape"}
+RENAMED = {"shape": "wayfinder"}  # the lock entry keeps the upstream folder name
 
 
 class SetupText(unittest.TestCase):
@@ -40,7 +42,7 @@ class LockEntries(unittest.TestCase):
             with self.subTest(skill=name):
                 self.assertEqual(entry["owner"], "anvil" if name in ANVIL_OWNED else "upstream")
                 self.assertEqual(entry["commit"], BASELINE)
-                self.assertTrue(entry["upstream_path"].endswith("/" + name))
+                self.assertTrue(entry["upstream_path"].endswith("/" + RENAMED.get(name, name)))
                 self.assertRegex(entry["hash"], r"^[0-9a-f]{64}$")
 
     def test_recorded_hash_matches_the_folder(self):

@@ -61,6 +61,12 @@
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
       "hash": "f2d6425b15cf3100d5c3eb4305a8e817174b8e5fa1fde6e06ad4b61321c32a60"
     },
+    "shape": {
+      "owner": "anvil",
+      "upstream_path": "skills/engineering/wayfinder",
+      "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
+      "hash": "0b6f379ad6b14539af93666f5d39c6b811b8e5667c9aaa3d3029a8b08e38ac41"
+    },
     "tdd": {
       "owner": "upstream",
       "upstream_path": "skills/engineering/tdd",
@@ -90,12 +96,6 @@
       "upstream_path": "skills/productivity/wait-what",
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
       "hash": "7eb4f8dd850b68708fb62fe2d7486b633246bd388e745f6cb6744d47b7a73b2c"
-    },
-    "wayfinder": {
-      "owner": "upstream",
-      "upstream_path": "skills/engineering/wayfinder",
-      "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
-      "hash": "ccd402e7e01e02d1e06fc2565b036c72ddb39d1b0e4d248f5f899f400063c618"
     },
     "wizard": {
       "owner": "upstream",

@@ -118,7 +118,7 @@ One ticket's event timeline, oldest first: `orbit history <key> --json`; `data.e
 
 ## Conventions
 
-Pocock's stock skills (`triage`, `to-tickets`, `wayfinder`) read this section and the three below by heading. Each maps onto the operations above.
+Pocock's stock skills (`triage`, `to-tickets`) and Anvil's `shape` read this section and the three below by heading. Each maps onto the operations above.
 
 - **Create an issue**: `orbit add "<title>" --type task --body-file -`, body on stdin. Pass `--source-key` when the caller has a stable identity.
 - **Read an issue**: `fetch`.
@@ -139,10 +139,10 @@ Run `orbit show <key> --json`; it returns the body, labels, links, parent and co
 
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is an `epic` issue with **child** issues as tickets.
+Used by `/anvil:shape`. The **map** is an `epic` issue with **child** issues as tickets.
 
-- **Map**: `orbit add "<title>" --type epic --body-file -` plus `orbit label add <map-key> wayfinder:map`, holding the Notes / Decisions-so-far / Fog body.
-- **Child ticket**: `orbit add "<title>" --type task --parent <map-key> --body-file -` plus `orbit label add <key> wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`).
+- **Map**: `orbit add "<title>" --type epic --body-file -` plus `orbit label add <map-key> shape:map`, holding the Notes / Decisions-so-far / Fog body.
+- **Child ticket**: `orbit add "<title>" --type task --parent <map-key> --body-file -` plus `orbit label add <key> shape:<type>` (`research`/`prototype`/`grilling`/`task`).
 - **Blocking**: `orbit depend <blocked-key> <blocker-key>`. A ticket is unblocked when every blocker is done or cancelled.
 - **Frontier query**: `orbit ready --parent <map-key> --json`. Orbit already drops blocked, held and claimed issues; first in the result wins.
 - **Claim**: `orbit claim <key> --by <name>`, the session's first write.
