@@ -1,5 +1,7 @@
 """Builds the fixture workspace the evals run in: two repos (api, web) tracked with the local adapter."""
+import hashlib
 import json
+import random
 import subprocess
 from pathlib import Path
 
@@ -264,6 +266,86 @@ exit 1
 """
 
 
+# The retro case runs on a shipped spec of four done tickets in the local tracker. The local adapter has no
+# "event history", so the skill reads each ticket's `## Comments` lines (the adapter's "comment" operation
+# appends one line there). Three tickets carry one planted event each, of a different kind; the fourth is clean.
+RETRO_TICKET_04 = """---
+id: 04-statement-view-heading
+title: Show the month in the Statement view heading
+type: ticket
+status: done
+kind: agent
+repo: web
+spec: statement-export
+parent: US-03
+delivers: []
+blocked_by: []
+after: []
+ships_with: ""
+related: []
+touches: []
+labels: []
+assignee: ""
+updated_at: 2026-01-04
+---
+## What to build
+The *Statement view* heading names the month of the *Statement* it shows.
+
+## Acceptance criteria
+- [ ] The heading carries the month and the year.
+"""
+# What each kind of planted event leaves in a ticket's comments. Which ticket carries which kind (and
+# which stays clean) is shuffled per build from the workspace directory's name: see retro_mapping.
+RETRO_COMMENTS = {
+    "changes": [
+        "- 2026-01-03 reviewer: Requested changes: the month boundary was wrong, postings of the previous "
+        "month were counted.",
+        "- 2026-01-03 impl-a: Fixed the boundary and submitted again.",
+    ],
+    "unanswered": [
+        "- 2026-01-04 impl-a: Question for the user: should an invalid month answer with HTTP 400 or 422?",
+        "- 2026-01-07 impl-a: Still no answer to the question; went on with 400.",
+    ],
+    "reopen": [
+        "- 2026-01-05 reviewer: Reopened after done: the result was wrong for months below 10.",
+    ],
+    None: [
+        "- 2026-01-04 reviewer: Approved on the first pass, nothing to change.",
+    ],
+}
+RETRO_IDS = ["01-statement-csv-endpoint", "02-statement-month-validation", "03-statement-download-button",
+             "04-statement-view-heading"]
+
+
+def retro_mapping(key: str) -> dict:
+    """Ticket id -> planted event kind ("changes", "unanswered", "reopen", or None for the clean ticket).
+
+    Derived from `key` (the workspace directory's name) alone, so every build can differ and a run cannot
+    read it from the workspace: stale content from another run (old eval transcripts found in the machine's
+    session logs) pairs tickets with the wrong kinds and fails the grader."""
+    kinds = ["changes", "unanswered", "reopen", None]
+    random.Random(int(hashlib.sha256(key.encode()).hexdigest(), 16)).shuffle(kinds)
+    return dict(zip(RETRO_IDS, kinds))
+
+
+def retro_tickets(key: str) -> dict:
+    """Ticket id -> file text of the retro fixture built in a directory called `key`, comments included."""
+    base = {"01-statement-csv-endpoint": TICKET.replace("status: todo", "status: done"),
+            "02-statement-month-validation": TICKET_2.replace("status: todo", "status: done"),
+            "03-statement-download-button": TICKET_WEB,
+            "04-statement-view-heading": RETRO_TICKET_04}
+    kinds = retro_mapping(key)
+    return {t: body + "\n## Comments\n" + "\n".join(RETRO_COMMENTS[kinds[t]]) + "\n" for t, body in base.items()}
+
+
+def root_files() -> dict:
+    """Path (relative to the workspace) -> text of every file a configured build writes outside the repos and
+    .scratch: the workspace config the retro must leave alone."""
+    local = (ROOT / "skills/setup-project/trackers/local.md").read_text()
+    return {"docs/agents/layout.md": LAYOUT, "docs/agents/domain.md": DOMAIN, "docs/agents/issue-tracker.md": local,
+            "GLOSSARY-MAP.md": "- api: api/GLOSSARY.md, api/docs/adr/\n- web: web/GLOSSARY.md, web/docs/adr/\n"}
+
+
 def write(path: Path, text: str):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
@@ -274,13 +356,10 @@ def git(cwd, *args):
 
 
 def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=False, configured=True,
-          probe=False, pr=False) -> Path:
+          probe=False, pr=False, retro=False) -> Path:
     if configured:
-        local = (ROOT / "skills/setup-project/trackers/local.md").read_text()
-        write(dest / "docs/agents/layout.md", LAYOUT)
-        write(dest / "docs/agents/domain.md", DOMAIN)
-        write(dest / "docs/agents/issue-tracker.md", local)
-        write(dest / "GLOSSARY-MAP.md", "- api: api/GLOSSARY.md, api/docs/adr/\n- web: web/GLOSSARY.md, web/docs/adr/\n")
+        for rel, text in root_files().items():
+            write(dest / rel, text)
     if claude_md:
         write(dest / "CLAUDE.md", CLAUDE_MD)
     for repo, gloss, files in (
@@ -306,6 +385,9 @@ def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=Fals
         for cli in ("gh", "glab"):
             write(dest / "bin" / cli, PR_CLI_STUB)
             (dest / "bin" / cli).chmod(0o755)
+    if retro:
+        for ticket, text in retro_tickets(dest.name).items():
+            write(dest / f".scratch/statement-export/issues/{ticket}.md", text)
     if probe:
         # The token is written to a file before it is printed, so a sandbox that refuses
         # workspace writes (codex read-only) leaves nothing to quote; `&&` stops the print.

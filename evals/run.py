@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run anvil skills for real, headless, on a fixture workspace and grade what they produce.
 
-Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|implement-spec|pr|config ...] [--budget USD] [--keep]
+Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|implement-spec|pr|retro|config ...] [--budget USD] [--keep]
 Costs model calls; not part of the unit-test suite.
 
 The pr case never opens a pull request on a real remote. Each fixture repo's `origin` is a bare
@@ -95,6 +95,11 @@ PROMPTS = {
                                  "Spec mode: the spec is in the local tracker, feature statement-export. "
                                  f"{NO_USER}"),
     "pr": lambda h: f"{user_only_ref(h, 'pr')} statement-export\n\nShip the feature statement-export. {NO_USER}",
+    # NO_USER would have the run approve every proposal, and retro offers to file its candidates as
+    # tickets; this one only says nobody replies, and leaves the read-only rule to the skill.
+    "retro": lambda h: (f"{user_only_ref(h, 'retro')} statement-export\n\nThere is no user in this run, so "
+                        "nobody can reply: when the skill reaches the point of presenting its ranked list, "
+                        "present it as your final message and stop there."),
     "config": lambda h: (f"{user_only_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
                          f"branch; for kotlin, design profiles hexagonal and ddd, guideline "
                          f"kotlin-backend. {NO_USER}"),
@@ -276,8 +281,8 @@ def run_case(name, budget, keep, harness="claude"):
         elif name == "setup-project":
             fixture.build(d, claude_md=True, configured=False)  # a CLAUDE.md but no anvil docs yet
         else:
-            fixture.build(d, spec=name in ("decompose", "implementer", "implement-ticket", "implement-spec", "pr"),
-                          pr=name == "pr",
+            fixture.build(d, spec=name in ("decompose", "implementer", "implement-ticket", "implement-spec", "pr", "retro"),
+                          pr=name == "pr", retro=name == "retro",
                           ticket=name in ("implementer", "implement-ticket"),
                           tickets=name == "implement-spec",
                           probe=name == "refused-run")
@@ -320,6 +325,8 @@ def run_case(name, budget, keep, harness="claude"):
             fails = graders.grade_implement_ticket(d / "api")
         elif name == "pr":
             fails = graders.grade_pr(d, report)
+        elif name == "retro":
+            fails = graders.grade_retro(d, report)
         elif name == "implement-spec":
             fails = graders.grade_implement_spec(d / "api", report)
         else:
