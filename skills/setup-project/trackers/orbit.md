@@ -118,7 +118,7 @@ One ticket's event timeline, oldest first: `orbit history <key> --json`; `data.e
 
 ## Conventions
 
-Pocock's stock skills (`triage`, `to-tickets`) and Anvil's `shape` read this section and the three below by heading. Each maps onto the operations above.
+The vendored skills `triage` and `shape` (both Anvil-owned, adapted from Pocock's) read this section and the three below by heading. Each maps onto the operations above.
 
 - **Create an issue**: `orbit add "<title>" --type task --body-file -`, body on stdin. Pass `--source-key` when the caller has a stable identity.
 - **Read an issue**: `fetch`.

@@ -9,6 +9,7 @@ import shutil
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_vendor_update import UpdateFixture, git, snapshot, write  # noqa: E402
@@ -139,6 +140,48 @@ class Merge(MergeFixture):
         self.assertEqual((self.delta / "old.md").read_text(), "edited here\n")
         self.assertIn("conflict skills/delta/old.md", out.splitlines())
         self.assertEqual(self.lock()["skills"]["delta"]["commit"], self.d1)
+
+    def assert_unresolved_conflict_is_stable(self, path):
+        """Two updates with no maintainer action: the second changes nothing and the commit never moves."""
+        self.run_update(self.up)
+        after_first = snapshot(self.project)
+        self.assertEqual(self.lock()["skills"]["delta"]["commit"], self.d1)
+        code, out, _ = self.run_update(self.up)
+        self.assertEqual(code, 0)
+        self.assertEqual(snapshot(self.project), after_first)
+        self.assertEqual(self.lock()["skills"]["delta"]["commit"], self.d1)
+        self.assertIn(f"conflict {path}", out.splitlines())
+
+    def test_a_marker_less_conflict_edited_here_removed_upstream_is_not_resolved_by_a_rerun(self):
+        write(self.delta / "old.md", "edited here\n")
+        self.assert_unresolved_conflict_is_stable("skills/delta/old.md")
+
+    def test_a_marker_less_conflict_deleted_here_changed_upstream_is_not_resolved_by_a_rerun(self):
+        (self.delta / "SKILL.md").unlink()
+        self.assert_unresolved_conflict_is_stable("skills/delta/SKILL.md")
+
+    def test_a_marker_less_conflict_git_cannot_merge_is_not_resolved_by_a_rerun(self):
+        write(self.delta / "SKILL.md", BASE_TEXT.replace("line 1", "line 1 local"))
+        with mock.patch.object(vendor_skills, "three_way", return_value=None):
+            self.assert_unresolved_conflict_is_stable("skills/delta/SKILL.md")
+
+    def test_a_marker_less_conflict_counts_as_resolved_once_the_maintainer_changes_the_file(self):
+        write(self.delta / "old.md", "edited here\n")
+        self.run_update(self.up)
+        write(self.delta / "old.md", "decided\n")
+        self.run_update(self.up)
+        self.assertEqual((self.delta / "old.md").read_text(), "decided\n")
+        entry = self.lock()["skills"]["delta"]
+        self.assertEqual(entry["commit"], self.d2)
+        self.assertNotIn("pending", entry)
+
+    def test_a_marker_less_conflict_counts_as_resolved_once_the_maintainer_deletes_the_file(self):
+        write(self.delta / "old.md", "edited here\n")
+        self.run_update(self.up)
+        (self.delta / "old.md").unlink()
+        self.run_update(self.up)
+        self.assertFalse((self.delta / "old.md").exists())
+        self.assertEqual(self.lock()["skills"]["delta"]["commit"], self.d2)
 
     def test_a_skill_untouched_locally_takes_upstream_exactly(self):
         self.run_update(self.up)
