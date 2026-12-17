@@ -25,7 +25,8 @@ def section(text, heading):
 specify, decompose = read("skills/specify/SKILL.md"), read("skills/decompose/SKILL.md")
 implement, implementer = read("skills/implement/SKILL.md"), read("skills/implementer/SKILL.md")
 spec_mode = read("skills/implement/spec-mode.md")
-both = implement + spec_mode
+impl_wt = read("skills/implement/work-tracking-dispatch.md")
+both = implement + spec_mode + impl_wt
 story_format = read("skills/specify/story-format.md")
 trackers = {p.stem: p.read_text() for p in (S / "setup-project/trackers").glob("*.md")
             if "." not in p.stem and p.stem not in ("README",)}
@@ -367,7 +368,7 @@ class ImplementDispatcher(unittest.TestCase):
                       "**Spec mode.**", "**Review loop (spec mode).**"):
             self.assertNotIn(moved, implement)
         self.assertIn("Work tracking (spec mode)", spec_mode)
-        self.assertIn("Work tracking (spec mode)", section(implement, "7. Work tracking"))
+        self.assertIn("Work tracking (spec mode)", impl_wt)
 
     def test_human_tickets_never_dispatched(self):
         self.assertIn("Never give it to an agent", implement)
@@ -505,6 +506,7 @@ class KeyRules(unittest.TestCase):
 
     def test_implement_work_tracking_gate(self):
         self.assertIn("when it is absent, ignore section 7 entirely", implement)
+        self.assertIn("[work-tracking-dispatch.md](work-tracking-dispatch.md)", implement)
         self.assertIn("`--steal`", spec_mode)
         self.assertIn("Surface every open ask at each status report", spec_mode)
         self.assertIn("`max_attempts` replaces step 5's 2-round cap", spec_mode)
@@ -608,5 +610,34 @@ class SetupProjectRename(unittest.TestCase):
                 self.assertIsNone(bare.search(p.read_text()))
 
 
+class ImplementWorkTrackingReference(unittest.TestCase):
+    def test_rules_live_in_a_reference_file_read_only_when_the_project_tracks_work(self):
+        self.assertTrue((S / "implement" / "work-tracking-dispatch.md").is_file())
+        pointer = section(implement, "7. Work tracking")
+        self.assertIn("[work-tracking-dispatch.md](work-tracking-dispatch.md)", pointer)
+        self.assertIn("`docs/agents/work-tracking.md` exists", pointer)
+        self.assertIn("[work-tracking-dispatch.md](work-tracking-dispatch.md)", implement.split("## Read first")[0])
+        # the dispatcher-side rules no longer sit in SKILL.md
+        for moved in ("Implementer side.", "renews its own lease", "keep that `<name>` for every re-dispatch"):
+            self.assertNotIn(moved, implement)
+            self.assertIn(moved, impl_wt)
+
+    def test_spec_mode_names_each_work_tracking_file_unambiguously(self):
+        # the project's file is only ever written with its docs/agents/ path
+        self.assertNotIn("`work-tracking.md`", spec_mode)
+        self.assertNotIn("work-tracking.md's", spec_mode)
+        # the skill's own file is reached only through a relative link
+        self.assertIn("[work-tracking-dispatch.md](work-tracking-dispatch.md)", spec_mode)
+        # the review loop and the open-ask rule live in spec-mode.md's own part
+        shared = next(l for l in spec_mode.splitlines() if l.lstrip().startswith("- Shared files:"))
+        self.assertIn('review loop in "Work tracking (spec mode)" below', shared)
+        repeat = next(l for l in spec_mode.splitlines() if l.startswith("6. **Repeat.**"))
+        self.assertIn('while an ask is open ("Work tracking (spec mode)" below)', repeat)
+
+    def test_skill_md_stays_within_the_character_limit(self):
+        self.assertLessEqual(len(implement), 8000)
+
+
 if __name__ == "__main__":
     unittest.main()
+
