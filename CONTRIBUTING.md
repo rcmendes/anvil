@@ -2,6 +2,20 @@
 
 Anvil is a set of prose skills (`skills/<name>/SKILL.md`). Write them as [CODING_STANDARDS.md](CODING_STANDARDS.md) says.
 
+## Scope
+
+Anvil accepts changes that make its skills work as one multi-repo workflow: wiring an issue tracker, repos, glossaries, ADR folders, coding standards and a verify command into one project configuration, and the skills that read it. It stays plain Markdown with small stdlib Python helpers; the tracker holds specs and tickets, so it adds no CLI, run directory, state file or gate.
+
+A new skill must show:
+
+- the gap: a job no existing skill covers, and why extending one does not do;
+- that it reads the project configuration under `docs/agents/` instead of asking for what is already recorded there;
+- how it was verified, as described under "Verifying a skill change".
+
+Skills vendored from upstream are changed by updating the pinned vendor copy (ADR 0008), not by editing them here.
+
+Declined ideas are recorded in `docs/adr/`, in the ADR that settled the question, under "Considered and rejected" or "Considered Options", with the reason, so nobody proposes them again unaware. Check there before you file one.
+
 ## Flow
 
 1. Pick or file an issue with `orbit` (`orbit ready`, `orbit add "title"`). Never edit the files under `issues/` by hand.

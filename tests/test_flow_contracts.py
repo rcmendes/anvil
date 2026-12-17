@@ -73,6 +73,16 @@ class Handoffs(unittest.TestCase):
         self.assertIn("`--root`", read("skills/boot/SKILL.md"))
 
 
+class ContributingScope(unittest.TestCase):
+    def test_scope_section_states_what_anvil_accepts(self):
+        scope = section(read("CONTRIBUTING.md"), "Scope")
+        # what Anvil accepts, what a new skill must show, where declined ideas are recorded
+        self.assertRegex(scope, r"(?i)\baccepts\b")
+        self.assertRegex(scope, r"(?i)new skill must")
+        self.assertRegex(scope, r"(?i)declined")
+        self.assertIn("docs/adr/", scope)
+
+
 class Specify(unittest.TestCase):
     def test_template_sections_in_order(self):
         tpl = re.search(r"```md\n(## Problem Statement.*?)```", specify, re.S).group(1)
