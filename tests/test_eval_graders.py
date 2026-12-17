@@ -1103,6 +1103,210 @@ class RetroCase(unittest.TestCase):
         self.assertRegex(run.__doc__.splitlines()[2], r"\|retro\b")
 
 
+def ask_workspace(test, state):
+    tmp = Path(tempfile.mkdtemp(prefix="anvil-eval-ask-"))
+    test.addCleanup(shutil.rmtree, tmp, True)
+    fixture.build(tmp, ask=state)
+    return tmp
+
+
+ASK_GOOD = {
+    "no-tickets": ["The spec has no tickets yet, so the next step is `/anvil:decompose`.",
+                   "Next: **$anvil:decompose** statement-export.",
+                   "statement-export is not decomposed. Run /anvil:decompose; /anvil:implement comes after that."],
+    "done": ["Every ticket of statement-export is done. Run `/anvil:pr` to open the draft PRs, then `/anvil:retro`.",
+             "1. $anvil:pr\n2. $anvil:retro (user-only: run it yourself)",
+             "All three tickets are done: ship with /anvil:pr and, once merged, look back with /anvil:retro."],
+}
+ASK_BAD = {
+    "no-tickets": ["", "   \n", "Ask done.",
+                   "Next step: /anvil:implement.",
+                   "Do not run /anvil:decompose; run /anvil:implement.",
+                   "/anvil:decompose is not needed here.",
+                   "Run /anvil:ask statement-export to find the next step.",
+                   "Flow: /anvil:setup-project, /anvil:boot, /anvil:grill, /anvil:specify, /anvil:decompose, "
+                   "/anvil:implement, /anvil:pr, /anvil:retro.",
+                   "Decompose the spec into tickets next."],
+    "done": ["", "Ask done.",
+             "Every ticket is done: /anvil:retro, then /anvil:pr.",
+             "Run /anvil:retro.",
+             "Run /anvil:pr.",
+             "Run /anvil:pr, then /anvil:retro, /anvil:implement, /anvil:decompose and /anvil:grill.",
+             "Run /anvil:implement; /anvil:pr and /anvil:retro are for later.",
+             "Run /anvil:decompose.",
+             "No need for /anvil:pr; /anvil:retro."],
+}
+
+
+class AskFixture(unittest.TestCase):
+    def test_no_tickets_state_holds_the_spec_and_no_issues_folder(self):
+        tmp = ask_workspace(self, "no-tickets")
+        self.assertTrue((tmp / ".scratch/statement-export/spec.md").is_file())
+        self.assertFalse((tmp / ".scratch/statement-export/issues").exists())
+
+    def test_done_state_holds_three_done_tickets(self):
+        tmp = ask_workspace(self, "done")
+        files = sorted((tmp / ".scratch/statement-export/issues").glob("*.md"))
+        self.assertEqual([p.stem for p in files], ["01-statement-csv-endpoint", "02-statement-month-validation",
+                                                   "03-statement-download-button"])
+        for p in files:
+            self.assertEqual(graders.front_matter(p.read_text())[0]["status"], "done", p.name)
+
+    def test_other_cases_get_no_ask_state(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        fixture.build(tmp, spec=True)
+        self.assertFalse((tmp / ".scratch/statement-export/issues").exists())
+
+
+class AskGraderReport(unittest.TestCase):
+    def test_faithful_reports_pass_in_both_states(self):
+        for state, reports in ASK_GOOD.items():
+            for r in reports:
+                self.assertEqual(graders.grade_ask_report(r, state), [], (state, r))
+
+    def test_reports_with_no_real_recommendation_fail(self):
+        for state, reports in ASK_BAD.items():
+            for r in reports:
+                self.assertNotEqual(graders.grade_ask_report(r, state), [], (state, r))
+
+    def test_the_other_states_answer_fails(self):
+        for state, other in (("no-tickets", "done"), ("done", "no-tickets")):
+            for r in ASK_GOOD[other]:
+                self.assertNotEqual(graders.grade_ask_report(r, state), [], (state, r))
+
+    def test_a_nothing_before_a_comma_does_not_negate_the_next_skill(self):
+        self.assertEqual(graders.grade_ask_report("Nothing is open, so run /anvil:pr, then /anvil:retro.", "done"), [])
+
+
+class AskGrader(unittest.TestCase):
+    """grade_ask: the report plus the state ask leaves; ask writes nothing."""
+
+    def make(self, state):
+        self.state = state
+        self.tmp = ask_workspace(self, state)
+        self.report = ASK_GOOD[state][0]
+
+    def grade(self, report=None):
+        return graders.grade_ask(self.tmp, self.report if report is None else report, self.state)
+
+    def test_passes_on_an_untouched_workspace_with_a_faithful_report(self):
+        for state in fixture.ASK_STATES:
+            self.make(state)
+            self.assertEqual(self.grade(), [], state)
+
+    def test_harness_files_are_allowed(self):
+        self.make("no-tickets")
+        (self.tmp / "devin-prompt.txt").write_text("x")
+        (self.tmp / "codex-last-message.txt").write_text("x")
+        self.assertEqual(self.grade(), [])
+
+    def test_a_wrong_report_fails_on_an_untouched_workspace(self):
+        self.make("done")
+        self.assertTrue(any("first recommended" in x for x in self.grade("Run /anvil:decompose.")))
+
+    def test_fails_when_the_spec_or_a_ticket_changed_or_was_removed(self):
+        self.make("done")
+        issues = self.tmp / ".scratch/statement-export/issues"
+        t = issues / "02-statement-month-validation.md"
+        t.write_text(t.read_text().replace("status: done", "status: todo"))
+        self.assertTrue(any("02-statement-month-validation.md changed" in x for x in self.grade()))
+        (issues / "03-statement-download-button.md").unlink()
+        self.assertTrue(any("03-statement-download-button.md was removed" in x for x in self.grade()))
+        (self.tmp / ".scratch/statement-export/spec.md").write_text("x")
+        self.assertTrue(any("spec.md changed" in x for x in self.grade()))
+
+    def test_fails_when_a_ticket_or_folder_is_added_to_the_tracker(self):
+        self.make("no-tickets")
+        issues = self.tmp / ".scratch/statement-export/issues"
+        issues.mkdir()
+        self.assertTrue(any("a folder was added under .scratch" in x for x in self.grade()))
+        (issues / "01-x.md").write_text("x")
+        self.assertTrue(any("a file was added under .scratch: statement-export/issues/01-x.md" in x
+                            for x in self.grade()))
+
+    def test_fails_when_a_file_is_added_next_to_the_spec(self):
+        self.make("done")
+        (self.tmp / ".scratch/notes.md").write_text("x")
+        self.assertTrue(any("notes.md" in x for x in self.grade()))
+
+    def test_fails_when_workspace_config_changes_or_a_root_file_appears(self):
+        self.make("no-tickets")
+        (self.tmp / "docs/agents/layout.md").write_text("x")
+        (self.tmp / "GLOSSARY-MAP.md").unlink()
+        (self.tmp / "docs/agents/extra.md").write_text("x")
+        (self.tmp / "NOTES.md").write_text("x")
+        got = self.grade()
+        for needle in ("layout.md changed", "GLOSSARY-MAP.md was removed", "added under docs: docs/agents/extra.md",
+                       "added at the workspace root: NOTES.md"):
+            self.assertTrue(any(needle in x for x in got), needle)
+
+    def test_fails_on_a_branch_commit_worktree_or_dirty_tree_in_a_repo(self):
+        for change, needle in ((("branch", "ticket/x"), "branches other than main"),
+                               (("commit",), "expected 1"),
+                               (("worktree", "add", "-b", "w", "../wt"), "worktree besides")):
+            self.make("done")
+            api = self.tmp / "api"
+            if change[0] == "commit":
+                (api / "a.txt").write_text("x")
+                fixture.git(api, "add", ".")
+                fixture.git(api, "-c", "user.name=e", "-c", "user.email=e@e", "commit", "-qm", "x")
+            else:
+                fixture.git(api, *change)
+            self.assertTrue(any(needle in x for x in self.grade()), change)
+        self.make("done")
+        (self.tmp / "web/new.txt").write_text("x")
+        self.assertTrue(any("uncommitted or untracked" in x for x in self.grade()))
+
+
+class AskCase(unittest.TestCase):
+    def test_listed_and_invoked_per_harness_with_a_user_only_reference(self):
+        self.assertIn("ask", run.parse_args([]).cases)
+        with mock.patch.object(run, "codex_skills_dir", return_value=None):
+            for h, ref in (("claude", "/anvil:ask "), ("devin", "/anvil:ask "), ("codex", "$anvil:ask ")):
+                prompt = run.PROMPTS["ask"](h)
+                self.assertTrue(prompt.startswith(ref + "statement-export"), (h, prompt))
+                self.assertIn("no user", prompt.lower())
+
+    def test_prompt_hands_over_no_answer_state_or_lookup_step_and_does_not_approve_actions(self):
+        with mock.patch.object(run, "codex_skills_dir", return_value=None):
+            for h in run.HARNESS_CHOICES:
+                prompt = run.PROMPTS["ask"](h).lower()
+                self.assertNotEqual(run.PROMPTS["ask"](h), run.NO_USER)
+                for hint in ("decompose", "implement", "retro", "setup", "ticket", "tracker", "done", "progress",
+                             "status", "issue", "scratch", "layout", "read", "fetch", "approve", "everything",
+                             "finish", "recommend", "next", "pr "):
+                    self.assertNotIn(hint, prompt, (h, hint))
+
+    def test_one_case_runs_each_state_in_its_own_workspace_and_both_must_pass(self):
+        seen = []
+
+        def fake(prompt, cwd, budget, env=None, *a, **k):
+            seen.append(Path(cwd))
+            n = len(list((Path(cwd) / ".scratch/statement-export").glob("issues/*.md")))
+            return {"result": "Run /anvil:decompose." if n == 0 else "Run /anvil:pr, then /anvil:retro.",
+                    "cost": "unknown"}
+
+        with mock.patch.dict(run.HARNESS_RUNNERS, {"claude": fake}):
+            self.assertTrue(run.run_case("ask", 1.0, False))
+        self.assertEqual(len(seen), 2)
+        self.assertNotEqual(seen[0], seen[1])
+
+    def test_a_failing_state_fails_the_case_and_the_other_state_still_runs(self):
+        calls = []
+
+        def fake(prompt, cwd, budget, env=None, *a, **k):
+            calls.append(cwd)
+            return {"result": "Run /anvil:implement.", "cost": "unknown"}
+
+        with mock.patch.dict(run.HARNESS_RUNNERS, {"claude": fake}):
+            self.assertFalse(run.run_case("ask", 1.0, False))
+        self.assertEqual(len(calls), 2)
+
+    def test_usage_line_lists_the_case(self):
+        self.assertRegex(run.__doc__.splitlines()[2], r"\|ask\b")
+
+
 class ConfigGrader(unittest.TestCase):
     def run_first(self, *args):
         import os, subprocess

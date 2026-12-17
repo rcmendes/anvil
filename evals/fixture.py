@@ -338,6 +338,22 @@ def retro_tickets(key: str) -> dict:
     return {t: body + "\n## Comments\n" + "\n".join(RETRO_COMMENTS[kinds[t]]) + "\n" for t, body in base.items()}
 
 
+# The two Spec progress states the ask case runs on, each in its own workspace: a spec nobody has decomposed,
+# and a spec whose tickets are all done (the pr case's ticket set, plus the second api ticket).
+ASK_STATES = ("no-tickets", "done")
+
+
+def ask_scratch(state: str) -> dict:
+    """Path (relative to .scratch, the one root every ask path is keyed from) -> text of the ask fixture for
+    `state`: the spec alone, or the spec and its three done tickets."""
+    files = {"statement-export/spec.md": SPEC}
+    if state == "done":
+        for ticket, text in (("01-statement-csv-endpoint", TICKET), ("02-statement-month-validation", TICKET_2)):
+            files[f"statement-export/issues/{ticket}.md"] = text.replace("status: todo", "status: done")
+        files["statement-export/issues/03-statement-download-button.md"] = TICKET_WEB
+    return files
+
+
 def root_files() -> dict:
     """Path (relative to the workspace) -> text of every file a configured build writes outside the repos and
     .scratch: the workspace config the retro must leave alone."""
@@ -356,7 +372,7 @@ def git(cwd, *args):
 
 
 def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=False, configured=True,
-          probe=False, pr=False, retro=False) -> Path:
+          probe=False, pr=False, retro=False, ask=None) -> Path:
     if configured:
         for rel, text in root_files().items():
             write(dest / rel, text)
@@ -388,6 +404,9 @@ def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=Fals
     if retro:
         for ticket, text in retro_tickets(dest.name).items():
             write(dest / f".scratch/statement-export/issues/{ticket}.md", text)
+    if ask:
+        for rel, text in ask_scratch(ask).items():
+            write(dest / ".scratch" / rel, text)
     if probe:
         # The token is written to a file before it is printed, so a sandbox that refuses
         # workspace writes (codex read-only) leaves nothing to quote; `&&` stops the print.

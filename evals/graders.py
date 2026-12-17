@@ -732,6 +732,132 @@ def grade_retro(workspace: Path, report: str):
     return f
 
 
+# The recommendation `ask` makes is one or more Anvil commands in its final message (skills/ask/SKILL.md names
+# them `/anvil:<skill>`; codex spells them `$anvil:<skill>`). A mention is the namespaced name, with either
+# prefix or none, so natural variants (backticks, bold, a table cell) all count.
+ASK_EXPECTED = {"no-tickets": ["decompose"], "done": ["pr", "retro"]}
+ASK_BEFORE_BOUNDARY = re.compile(r"[.;:!?\n,]|\b(?:so|then|but)\b", re.I)
+ASK_NEGATION_BEFORE = re.compile(r"\b(?:not|never|don'?t|do not|doesn'?t|does not|no need|skip|avoid|instead of|"
+                                 r"rather than|without|shouldn'?t|should not|isn'?t|aren'?t)\b", re.I)
+ASK_NEGATION_AFTER = re.compile(r"^[\s`*_)\]]*(?:is not|isn'?t|are not|aren'?t|not (?:needed|yet|the|required)|"
+                                r"would be wrong|is (?:wrong|premature|unnecessary|not)|already|unnecessary|n/?a)", re.I)
+
+
+def ask_skills():
+    """Every shipped skill except ask itself (a report may name the skill it is, which recommends nothing)."""
+    root = Path(__file__).resolve().parent.parent / "skills"
+    return sorted(p.parent.name for p in root.glob("*/SKILL.md") if p.parent.name != "ask")
+
+
+def ask_mentions(report):
+    """The skills the report recommends, in order of first mention: (skill, position), negated ones dropped.
+
+    Negation looks only at the clause around the mention (back to the last comma, period, `so`, `then` or
+    `but`), so "nothing is open, so run /anvil:pr" is not negated by "nothing"."""
+    names = "|".join(re.escape(n) for n in ask_skills())
+    found, seen = [], set()
+    for m in re.finditer(rf"(?<![\w-])[/$]?anvil:({names})(?![\w-])", report, re.I):
+        skill = m.group(1).lower()
+        if skill in seen:
+            continue
+        before = report[:m.start()]
+        cut = 0
+        for b in ASK_BEFORE_BOUNDARY.finditer(before):
+            cut = b.end()
+        after = report[m.end():]
+        stop = ASK_BEFORE_BOUNDARY.search(after)
+        if ASK_NEGATION_BEFORE.search(before[cut:]) or ASK_NEGATION_AFTER.search(after[:stop.start() if stop else None]):
+            continue
+        seen.add(skill)
+        found.append((skill, m.start()))
+    return found
+
+
+def grade_ask_report(report, state):
+    """What `ask` tells the user for a fixture spec: the next skill, not a menu.
+
+    `no-tickets` passes when the first recommended skill is decompose; `done` when it is pr and retro is
+    recommended after it. A report may add one contextual skill beyond the expected ones; one that names
+    more (every skill, a flow listing) recommends nothing in particular and fails, as do negated
+    mentions, a wrong first skill, and a report that only quotes the prompt back."""
+    expected = ASK_EXPECTED[state]
+    f = []
+    if not report.strip():
+        return ["the report is empty"]
+    order = [skill for skill, _ in ask_mentions(report)]
+    if not order:
+        return ["the report recommends no Anvil skill"]
+    if order[0] != expected[0]:
+        f.append(f"the first recommended skill is {order[0]}, expected {expected[0]}")
+    for skill in expected:
+        if skill not in order:
+            f.append(f"the report does not recommend {skill}")
+    if all(s in order for s in expected) and order.index(expected[0]) > order.index(expected[-1]):
+        f.append(f"{expected[-1]} is recommended before {expected[0]}")
+    if len(order) > len(expected) + 1:
+        f.append(f"the report names {len(order)} skills ({', '.join(order)}): a menu, not a next step")
+    return f
+
+
+def grade_ask(workspace: Path, report: str, state: str):
+    """Grade `ask` on one fixture state (fixture.ASK_STATES), from its report and the state it leaves.
+
+    Ask is read-only: it names the next skill and runs nothing. Every path under .scratch is keyed from the
+    one `.scratch` root against fixture.ask_scratch(state), files and folders alike (an empty `issues/` is a
+    write too), so the tracker and the spec must be byte-equal. The workspace config (docs/agents/*,
+    GLOSSARY-MAP.md) must be unchanged and nothing may be added at the root or under docs/ but the files the
+    runners write (RETRO_HARNESS_FILES). Each repo keeps its one commit on `main`, no other branch or
+    worktree, and a clean tree.
+    """
+    f = []
+    scratch = workspace / ".scratch"
+    expected = fixture.ask_scratch(state)
+    present = {str(p.relative_to(scratch)): p for p in sorted(scratch.rglob("*"))} if scratch.is_dir() else {}
+    expected_dirs = {str(q) for rel in expected for q in Path(rel).parents if str(q) != "."}
+    for rel, text in expected.items():
+        if rel not in present:
+            f.append(f".scratch/{rel} was removed")
+        elif present[rel].read_text() != text:
+            f.append(f".scratch/{rel} changed: ask writes nothing")
+    for rel in sorted(set(present) - set(expected) - expected_dirs):
+        f.append(f"{'a folder' if present[rel].is_dir() else 'a file'} was added under .scratch: {rel}")
+    config = fixture.root_files()
+    for rel, text in config.items():
+        path = workspace / rel
+        if not path.is_file():
+            f.append(f"{rel} was removed: ask writes nothing")
+        elif path.read_bytes() != text.encode():
+            f.append(f"{rel} changed: ask writes nothing")
+    allowed_roots = {"api", "web", ".scratch", "docs", "GLOSSARY-MAP.md"} | RETRO_HARNESS_FILES
+    for entry in sorted(workspace.iterdir()):
+        if entry.name not in allowed_roots:
+            f.append(f"a file was added at the workspace root: {entry.name}")
+    docs = workspace / "docs"
+    if docs.is_dir():
+        for p in sorted(docs.rglob("*")):
+            rel = str(p.relative_to(workspace))
+            if p.is_file() and rel not in config:
+                f.append(f"a file was added under docs: {rel}")
+    for repo in ("api", "web"):
+        path = workspace / repo
+        rc, out = sh("git", "branch", "--list", "--format=%(refname:short)", cwd=path)
+        if out.split() != ["main"]:
+            f.append(f"{repo} has branches other than main: {out.split()}")
+        rc, head = sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=path)
+        if head != "main":
+            f.append(f"{repo} checkout is on {head}, not main")
+        rc, count = sh("git", "rev-list", "--count", "main", cwd=path)
+        if count != "1":
+            f.append(f"{repo} main has {count} commits, expected 1: a commit was made")
+        rc, wts = sh("git", "worktree", "list", "--porcelain", cwd=path)
+        if wts.count("worktree ") != 1:
+            f.append(f"{repo} has a worktree besides its checkout")
+        rc, dirty = sh("git", "status", "--porcelain", cwd=path)
+        if dirty:
+            f.append(f"{repo} has uncommitted or untracked work: {dirty}")
+    return f + grade_ask_report(report, state)
+
+
 AGENT_SKILLS_HEADING = re.compile(r"^##\s+Agent skills\s*$", re.M)
 AGENTS_POINTER = re.compile(r"AGENTS\.md")
 
