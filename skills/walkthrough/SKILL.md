@@ -17,7 +17,7 @@ Inspired by the supplied `ticket-history` skill's separation of evidence, author
 
 Read `docs/agents/layout.md`, `docs/agents/domain.md` and `docs/agents/issue-tracker.md`. If one is missing, point at `/anvil:setup-project` and stop. Read the configured glossaries and ADRs for the affected area.
 
-Accept a ticket, spec, explicit GitHub PR URL, or explicit local base/head references. Ask when the reference or ticket-versus-spec scope is ambiguous. Fetch tickets through the adapter's `fetch`; expand specs to every ticket as `ship` step 1 does, keeping every status. If enumeration is unavailable, ask for the ticket references. A spec's blocking edges establish work scope, not runtime order. An unfinished ticket belongs in the gaps, not an invented implementation.
+Accept a ticket, spec, explicit GitHub PR URL, or explicit local base/head references. Ask when the reference or ticket-versus-spec scope is ambiguous. Fetch tickets through the adapter's `fetch`; expand specs to every ticket as `pr` step 1 does, keeping every status. If enumeration is unavailable, ask for the ticket references. A spec's blocking edges establish work scope, not runtime order. An unfinished ticket belongs in the gaps, not an invented implementation.
 
 Use the repos and paths in `layout.md`. Identify each repo by host and full owner/path when it has a remote, otherwise a unique `local:<context-name>` identity. For a fork PR, use the target repo identity and retain the PR URL. Distinct comparisons within one repo need distinct identities qualified by their change reference. Ticket/spec references are opaque strings; do not impose a key pattern.
 
@@ -65,7 +65,7 @@ Run the helper's `validate`, supplying every available local repository mapping 
 
 Re-read each observed claim against its cited evidence, each connection against its callers/events/data, and each rationale against its stated source. Check scope coverage: every requested repo/ticket is explained or listed as a gap. Remove misleading ordering and unsupported claims. Confirm the model records each repo's exact comparison and every known omission.
 
-Run `render <model-path>` and present its Markdown in the conversation. Highlight partial coverage, open/draft PRs and the most consequential inferences. A walkthrough is neither a deployment snapshot nor a review verdict. It marks no acceptance criteria done and writes nothing to the tracker. `ship` may link an existing walkthrough and `retro` may read it; neither requires or automatically starts this skill. Do not publish, commit or modify product code.
+Run `render <model-path>` and present its Markdown in the conversation. Highlight partial coverage, open/draft PRs and the most consequential inferences. A walkthrough is neither a deployment snapshot nor a review verdict. It marks no acceptance criteria done and writes nothing to the tracker. `pr` may link an existing walkthrough and `retro` may read it; neither requires or automatically starts this skill. Do not publish, commit or modify product code.
 
 ## 5. Export only on request
 
