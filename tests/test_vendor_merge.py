@@ -106,6 +106,23 @@ class Merge(MergeFixture):
         self.assertIn("conflict skills/delta/SKILL.md", out.splitlines())
         self.assertEqual(self.lock()["skills"]["delta"]["commit"], self.d1)
 
+    def test_a_resolved_conflict_advances_the_commit_and_keeps_the_resolution_untouched(self):
+        write(self.delta / "SKILL.md", BASE_TEXT.replace("line 5", "line 5 local"))
+        self.run_update(self.up)
+        resolved = BASE_TEXT.replace("line 5", "line 5 local")
+        write(self.delta / "SKILL.md", resolved)
+        code, out, _ = self.run_update(self.up)
+        self.assertEqual(code, 0)
+        self.assertEqual((self.delta / "SKILL.md").read_text(), resolved)
+        self.assertNotIn("conflict skills/delta/SKILL.md", out.splitlines())
+        entry = self.lock()["skills"]["delta"]
+        self.assertEqual(entry["commit"], self.d2)
+        self.assertEqual(entry["hash"], lockfile.hash_folder(self.delta))
+        self.assertNotIn("pending", entry)
+        after = snapshot(self.project)
+        self.run_update(self.up)
+        self.assertEqual(snapshot(self.project), after)
+
     def test_files_added_and_removed_upstream_are_applied_and_listed(self):
         code, out, _ = self.run_update(self.up)
         self.assertEqual(code, 0)

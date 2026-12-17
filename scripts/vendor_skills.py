@@ -22,7 +22,10 @@ read vendored executable files before committing.
 changes). `update` then merges that skill file by file instead of replacing it: a three-way
 `git merge-file` of the recorded commit's version (base), the current file and upstream's latest. Files
 added or removed upstream are applied and listed. A conflict stays in the file as markers naming it, and
-the skill's recorded commit moves only once no conflict remains.
+the skill's recorded commit moves only once no conflict remains. The lock entry records the conflicted
+files and the commit they were merged against under `pending`; the next update treats a skill whose
+pending files hold no marker as resolved: it moves the commit to the pending one and leaves the files
+exactly as the maintainer left them, without merging again.
 
 With no CLONE it fetches the upstream repository into a fresh scratch folder. With a CLONE path it
 reads that clone's checked-out commit and makes no network call. Either way the clone's `origin`
@@ -264,14 +267,28 @@ def update(clone, project):
         entry["commit"] = head
         entry["hash"] = lockfile.hash_folder(folder)
     for name, (base, latest) in owned.items():
+        entry = lock["skills"][name]
+        folder = project / "skills" / name
+        pending = entry.get("pending")
+        local = folder_files(folder) if pending else {}
+        if pending and not any(has_markers(local.get(rel, b"")) for rel in pending["files"]):
+            # A conflict was recorded and no marker remains: the maintainer resolved it. Keep their
+            # files exactly as they are and move the pin to the commit the conflict was against.
+            entry["commit"] = pending["commit"]
+            entry["hash"] = lockfile.hash_folder(folder)
+            del entry["pending"]
+            changes.append(("resolved", f"skills/{name}"))
+            continue
         merged, conflicts = merge_owned(project, name, base, latest)
         changes.extend(merged)
-        entry = lock["skills"][name]
         if conflicts:
+            files = sorted(path[len(f"skills/{name}/"):] for kind, path in merged if kind == "conflict")
+            entry["pending"] = {"commit": pending["commit"] if pending else head, "files": files}
             notes.append(f"{name}: {conflicts} conflicted file(s); recorded commit stays at {entry['commit']}")
         else:
             entry["commit"] = head
-            entry["hash"] = lockfile.hash_folder(project / "skills" / name)
+            entry["hash"] = lockfile.hash_folder(folder)
+            entry.pop("pending", None)
     for name, data in licences.items():
         entry = lock["licenses"][name]
         target = project / entry["path"]
