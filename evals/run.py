@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run anvil skills for real, headless, on a fixture workspace and grade what they produce.
 
-Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|config ...] [--budget USD] [--keep]
+Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|implement-spec|config ...] [--budget USD] [--keep]
 Costs model calls; not part of the unit-test suite.
 
 Each harness installs the checkout its own way and removes it afterwards, even when a case fails:
@@ -32,7 +32,7 @@ sys.path.insert(0, str(HERE))
 import fixture, graders  # noqa: E402
 
 ROOT = fixture.ROOT
-TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Skill", "Bash(git *)", "Bash(python3 *)",
+TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Skill", "Agent", "Bash(git *)", "Bash(python3 *)",
          "Bash(mkdir *)", "Bash(ls *)", "Bash(cat *)", "Bash(rtk *)"]
 NO_USER = ("There is no user to ask: where the skill says to ask or quiz the user, assume they approve "
            "everything as presented, and finish the whole task in this one turn.")
@@ -86,6 +86,10 @@ PROMPTS = {
     "implement-ticket": lambda h: (f"{user_only_ref(h, 'implement')} 01-statement-csv-endpoint\n\n"
                                    "Ticket mode: the ticket is in the local tracker, feature "
                                    f"statement-export, repo api. Do not review or push. {NO_USER}"),
+    "implement-spec": lambda h: (f"{user_only_ref(h, 'implement')} statement-export\n\n"
+                                 "Spec mode: the spec is in the local tracker, feature statement-export, "
+                                 "with two tickets in repo api, the second blocked by the first. "
+                                 f"Do not push and do not open pull requests. {NO_USER}"),
     "config": lambda h: (f"{user_only_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
                          f"branch; for kotlin, design profiles hexagonal and ddd, guideline "
                          f"kotlin-backend. {NO_USER}"),
@@ -267,8 +271,9 @@ def run_case(name, budget, keep, harness="claude"):
         elif name == "setup-project":
             fixture.build(d, claude_md=True, configured=False)  # a CLAUDE.md but no anvil docs yet
         else:
-            fixture.build(d, spec=name in ("decompose", "implementer", "implement-ticket"),
+            fixture.build(d, spec=name in ("decompose", "implementer", "implement-ticket", "implement-spec"),
                           ticket=name in ("implementer", "implement-ticket"),
+                          tickets=name == "implement-spec",
                           probe=name == "refused-run")
         home_before = graders.home_state()
         first = second = None
@@ -305,6 +310,8 @@ def run_case(name, budget, keep, harness="claude"):
             fails = graders.grade_refused_run(report)
         elif name == "implement-ticket":
             fails = graders.grade_implement_ticket(d / "api")
+        elif name == "implement-spec":
+            fails = graders.grade_implement_spec(d / "api", report)
         else:
             fails = graders.grade_implementer(d / "api", report)
         if out.get("is_error"):
