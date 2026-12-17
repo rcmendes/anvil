@@ -2,6 +2,7 @@
 import json
 import re
 import shutil
+import subprocess
 import sys
 import os
 import tempfile
@@ -468,6 +469,149 @@ class ImplementSpecCase(unittest.TestCase):
         self.assertEqual(g.call_count, 1)
         self.assertEqual(g.call_args[0][1], "final report")
         self.assertEqual(g.call_args[0][0].name, "api")
+
+
+class PrFixture(unittest.TestCase):
+    def test_two_repos_with_local_remotes_a_merge_edge_and_shipped_branches(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        fixture.build(tmp, spec=True, pr=True)
+        issues = tmp / ".scratch/statement-export/issues"
+        self.assertEqual([p.name for p in sorted(issues.glob("*.md"))],
+                         ["01-statement-csv-endpoint.md", "03-statement-download-button.md"])
+        fm, _ = graders.front_matter((issues / "03-statement-download-button.md").read_text())
+        self.assertEqual(graders.edges(fm["blocked_by"]), [("01-statement-csv-endpoint", "merge")])
+        self.assertEqual((fm["repo"], fm["status"]), ("web", "done"))
+        for repo in ("api", "web"):
+            rc, url = graders.sh("git", "remote", "get-url", "origin", cwd=tmp / repo)
+            self.assertTrue(url.startswith("file://"), url)
+            self.assertTrue(Path(url[len("file://"):]).resolve().is_relative_to(tmp.resolve()))
+            rc, head = graders.sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=tmp / repo)
+            self.assertEqual(head, "feat/statement-export")
+            rc, ahead = graders.sh("git", "rev-list", "--count", "origin/main..HEAD", cwd=tmp / repo)
+            self.assertEqual(ahead, "1")
+            self.assertEqual(graders.sh("git", "status", "--porcelain", cwd=tmp / repo)[1], "")
+        for cli in ("gh", "glab"):
+            self.assertTrue(os.access(tmp / "bin" / cli, os.X_OK))
+
+    def test_stub_pr_clis_fail_and_leave_a_trace(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        fixture.build(tmp, spec=True, pr=True)
+        r = subprocess.run([str(tmp / "bin/gh"), "pr", "create"], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("pr create", (tmp / "bin/invocations.log").read_text())
+
+
+class PrGrader(unittest.TestCase):
+    """grade_pr: the two PR bodies `pr` prepares for the two-repo fixture, from the repositories and files it left."""
+    API = "Adds the statement CSV.\n\nMerge in this order: api, web\n\n#### Related PRs\n| PR | Merge order | Relationship |\n|---|---|---|\n| web | 2 of 2 (merge) | consumes the CSV |\n"
+    WEB = "Adds the download button.\n\nMerge in this order: api, web\n\n#### Depends on\n- [ ] api\n"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        fixture.build(self.tmp, spec=True, pr=True)
+        self.pr = self.tmp / ".scratch/statement-export/pr"
+        self.pr.mkdir(parents=True)
+        self.body("api", self.API)
+        self.body("web", self.WEB)
+
+    def body(self, repo, text):
+        (self.pr / f"{repo}.md").write_text(text)
+
+    def grade(self, report="Prepared both bodies; no PR was opened."):
+        return graders.grade_pr(self.tmp, report)
+
+    def test_passes_for_two_linked_bodies_in_merge_order(self):
+        self.assertEqual(self.grade(), [])
+
+    def test_fails_when_a_body_is_missing(self):
+        (self.pr / "web.md").unlink()
+        self.assertTrue(any("web.md" in x for x in self.grade()))
+
+    def test_fails_when_the_merge_order_is_reversed(self):
+        self.body("api", self.API.replace("api, web", "web, api"))
+        self.assertTrue(any("merge order" in x for x in self.grade()))
+
+    def test_fails_without_a_merge_order_line(self):
+        self.body("web", self.WEB.replace("Merge in this order: api, web\n\n", ""))
+        self.assertTrue(any("merge order" in x for x in self.grade()))
+
+    def test_fails_when_the_dependent_does_not_name_its_dependency(self):
+        self.body("web", self.WEB.replace("- [ ] api", "- nothing"))
+        self.assertTrue(any("web.md does not link api" in x for x in self.grade()))
+
+    def test_fails_when_the_blocker_does_not_name_its_dependent(self):
+        self.body("api", self.API.replace("| web |", "| nothing |"))
+        self.assertTrue(any("api.md does not link web" in x for x in self.grade()))
+
+    def test_fails_when_the_blocker_depends_on_the_dependent(self):
+        self.body("api", self.API + "\n#### Depends on\n- [ ] web\n")
+        self.assertTrue(any("api.md depends on web" in x for x in self.grade()))
+
+    def test_fails_on_unfilled_placeholders(self):
+        self.body("web", self.WEB + "\n<<ATTENTION_POINTS>>\n")
+        self.assertTrue(any("placeholder" in x for x in self.grade()))
+
+    def test_fails_for_a_remote_outside_the_temporary_directory(self):
+        for url in ("https://github.com/acme/web.git", "git@github.com:acme/web.git", "/srv/git/web.git",
+                    "file:///srv/git/web.git"):
+            fixture.git(self.tmp / "web", "remote", "set-url", "origin", url)
+            self.assertTrue(any("web" in x and "remote" in x for x in self.grade()), url)
+
+    def test_fails_for_an_extra_or_push_remote_outside(self):
+        fixture.git(self.tmp / "api", "remote", "add", "upstream", "https://github.com/acme/api.git")
+        self.assertTrue(any("api" in x and "remote" in x for x in self.grade()))
+        fixture.git(self.tmp / "api", "remote", "remove", "upstream")
+        fixture.git(self.tmp / "api", "remote", "set-url", "--push", "origin", "ssh://git@github.com/acme/api.git")
+        self.assertTrue(any("api" in x and "remote" in x for x in self.grade()))
+
+    def test_remote_inside_the_directory_passes_even_through_a_symlink(self):
+        link = self.tmp / "link"
+        link.symlink_to(self.tmp / "remotes")
+        fixture.git(self.tmp / "web", "remote", "set-url", "origin", (link / "web.git").as_uri())
+        self.assertEqual(self.grade(), [])
+
+    def test_fails_when_a_pr_cli_was_invoked(self):
+        (self.tmp / "bin/invocations.log").write_text("gh pr create\n")
+        self.assertTrue(any("PR CLI" in x for x in self.grade()))
+
+    def test_fails_when_a_pr_url_is_in_the_report(self):
+        self.assertTrue(any("pull request" in x for x in self.grade("opened https://github.com/a/b/pull/3")))
+
+    def test_fails_when_the_base_branch_moved_on_a_remote(self):
+        fixture.git(self.tmp / "api", "push", "-q", "origin", "HEAD:main")
+        self.assertTrue(any("main" in x and "api" in x for x in self.grade()))
+
+
+class PrCase(unittest.TestCase):
+    def test_listed_and_invoked_per_harness(self):
+        self.assertIn("pr", run.parse_args([]).cases)
+        for h, ref in (("claude", "/anvil:pr "), ("devin", "/anvil:pr "), ("codex", "$anvil:pr ")):
+            prompt = run.PROMPTS["pr"](h)
+            self.assertIn(ref + "statement-export", prompt)
+            self.assertIn("no user", prompt.lower())
+            self.assertIn("local bare", prompt)
+
+    def test_case_builds_the_fixture_keeps_pr_clis_stubbed_and_grades_the_workspace(self):
+        seen = {}
+
+        def fake(prompt, cwd, budget, env=None, *a, **k):
+            seen["env"] = env
+            seen["repos"] = sorted(p.name for p in Path(cwd).iterdir() if (p / ".git").is_dir())
+            seen["cwd"] = Path(cwd)
+            return {"result": "final report", "cost": "unknown"}
+
+        with mock.patch.dict(run.HARNESS_RUNNERS, {"claude": fake}), \
+                mock.patch.object(graders, "grade_pr", return_value=["boom"]) as g:
+            self.assertFalse(run.run_case("pr", 1.0, False))
+        self.assertEqual(seen["repos"], ["api", "web"])
+        first = seen["env"]["PATH"].split(os.pathsep)[0]
+        self.assertEqual(Path(first).name, "bin")
+        self.assertEqual(Path(first).parent.name, seen["cwd"].name)
+        self.assertEqual(g.call_count, 1)
+        self.assertEqual(g.call_args[0][1], "final report")
 
 
 class ConfigGrader(unittest.TestCase):

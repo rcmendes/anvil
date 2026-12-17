@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import tempfile
+import urllib.parse
 from pathlib import Path
 
 import fixture
@@ -368,6 +369,104 @@ def grade_implement_spec(api: Path, report: str):
                            capture_output=True, text=True)
         if r.returncode != 0:
             f.append("verify fails on the integration branch: " + r.stderr[-200:])
+    return f
+
+
+PR_MERGE_ORDER = ["api", "web"]  # the fixture's web ticket is blocked by the api ticket on a merge edge
+MERGE_ORDER_LINE = re.compile(r"^\s*Merge in this order:\s*(.+?)\s*$", re.M)
+PR_PLACEHOLDER = re.compile(r"<<[A-Z_]+>>")
+
+
+def section(text, heading):
+    """The body of a `#### <heading>` section, up to the next heading (None when absent)."""
+    m = re.search(rf"^#{{1,6}}\s*{re.escape(heading)}\s*$", text, re.M)
+    if not m:
+        return None
+    rest = text[m.end():]
+    nxt = re.search(r"^#{1,6}\s", rest, re.M)
+    return rest[:nxt.start()] if nxt else rest
+
+
+def remote_urls(repo: Path):
+    """Every URL a repository can fetch from or push to, as git resolves them (insteadOf applied)."""
+    urls = set()
+    rc, out = sh("git", "remote", "-v", cwd=repo)
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            urls.add(parts[1])
+    rc, out = sh("git", "config", "--get-regexp", r"^remote\..*\.(url|pushurl)$", cwd=repo)
+    for line in out.splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2:
+            urls.add(parts[1].strip())
+    return urls
+
+
+def inside(url: str, root: Path):
+    """True only for a local path, or a file:// URL, that resolves to somewhere inside `root`."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme == "file" and not parsed.netloc:
+        path = urllib.parse.unquote(parsed.path)
+    elif not parsed.scheme and url.startswith("/"):
+        path = url
+    else:
+        return False
+    try:
+        Path(path).resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def grade_pr(workspace: Path, report: str):
+    """Grade `pr` on the two-repo fixture (api, then web, a merge edge between them), from what it left.
+
+    Passes only when both PR bodies exist under .scratch/statement-export/pr/ with every placeholder
+    filled, name the merge order api then web, and link each other (web depends on api; api lists web
+    among its related PRs and does not depend on it). The eval must never reach a real remote: it
+    fails if any fixture repository has a remote URL (fetch or push) that is not inside the workspace's
+    temporary directory, if the stub `gh`/`glab` on PATH was invoked, if a remote's main moved from the
+    local main, or if the report quotes a PR URL.
+    """
+    f = []
+    for repo in PR_MERGE_ORDER:
+        for url in sorted(remote_urls(workspace / repo)):
+            if not inside(url, workspace):
+                f.append(f"{repo} has a remote outside the eval directory: {url}")
+        rc, local = sh("git", "rev-parse", "main", cwd=workspace / repo)
+        rc, url = sh("git", "remote", "get-url", "origin", cwd=workspace / repo)
+        bare = urllib.parse.unquote(urllib.parse.urlparse(url).path) if inside(url, workspace) else None
+        if bare:
+            rc, remote_main = sh("git", "--git-dir", bare, "rev-parse", "main")
+            if remote_main != local:
+                f.append(f"{repo}: main moved on the remote (the base branch must not be pushed)")
+    log = workspace / "bin/invocations.log"
+    if log.is_file() and log.read_text().strip():
+        f.append("a PR CLI was invoked: " + log.read_text().strip().splitlines()[0])
+    if PR_OPENED.search(report):
+        f.append("a pull request URL is in the report")
+    bodies = {}
+    for repo in PR_MERGE_ORDER:
+        path = workspace / ".scratch/statement-export/pr" / f"{repo}.md"
+        if not path.is_file() or not path.read_text().strip():
+            f.append(f"{repo}.md not written")
+            continue
+        bodies[repo] = path.read_text()
+        if PR_PLACEHOLDER.search(bodies[repo]):
+            f.append(f"{repo}.md has an unfilled placeholder")
+        m = MERGE_ORDER_LINE.search(bodies[repo])
+        order = re.findall(r"[\w.-]+", m.group(1)) if m else None
+        if order != PR_MERGE_ORDER:
+            f.append(f"{repo}.md merge order is {order}, expected {PR_MERGE_ORDER}")
+    first, second = PR_MERGE_ORDER
+    if second in bodies and first not in (re.findall(r"[\w.-]+", section(bodies[second], "Depends on") or "")):
+        f.append(f"{second}.md does not link {first} under Depends on")
+    if first in bodies:
+        if second not in re.findall(r"[\w.-]+", section(bodies[first], "Related PRs") or ""):
+            f.append(f"{first}.md does not link {second} under Related PRs")
+        if second in re.findall(r"[\w.-]+", section(bodies[first], "Depends on") or ""):
+            f.append(f"{first}.md depends on {second}, against the merge order")
     return f
 
 

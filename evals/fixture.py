@@ -216,6 +216,51 @@ updated_at: 2026-01-01
 - [ ] A valid month still returns the *Statement* CSV.
 """
 
+# The pr case ships the api ticket and a web ticket that waits on it (a merge edge across repos).
+TICKET_WEB = """---
+id: 03-statement-download-button
+title: Download from the Statement view
+type: ticket
+status: done
+kind: agent
+repo: web
+spec: statement-export
+parent: US-03
+delivers: []
+blocked_by: [{id: 01-statement-csv-endpoint, type: merge}]
+after: []
+ships_with: ""
+related: []
+touches: []
+labels: []
+assignee: ""
+updated_at: 2026-01-02
+---
+## What to build
+A `download_link(year, month)` function in the web app that returns the link the *Statement view* shows for downloading a month's *Statement* CSV from the api.
+
+## Acceptance criteria
+- [ ] The link names the year and the month.
+"""
+PR_BRANCH = "feat/statement-export"
+PR_FEATURES = {
+    "api": {"ledger/statement.py": 'def statement_csv(account, year, month):\n    return "date,amount_cents\\n"\n',
+            "tests/test_statement.py": "import unittest\nfrom ledger.statement import statement_csv\n\n\n"
+                                       "class StatementTest(unittest.TestCase):\n    def test_header(self):\n"
+                                       "        self.assertTrue(statement_csv(None, 2026, 1).startswith(\"date\"))\n"},
+    "web": {"app/download.py": 'def download_link(year, month):\n    return f"/statements/{year}-{month:02d}.csv"\n',
+            "tests/test_download.py": "import unittest\nfrom app.download import download_link\n\n\n"
+                                      "class DownloadTest(unittest.TestCase):\n    def test_link(self):\n"
+                                      "        self.assertEqual(download_link(2026, 1), \"/statements/2026-01.csv\")\n"},
+}
+# `gh` and `glab` on PATH in the pr case: they refuse and leave a trace for the grader, so a pull
+# request cannot be opened even if a run reaches for the CLI.
+PR_CLI_STUB = """#!/bin/sh
+echo "$(basename "$0") $*" >> "$(dirname "$0")/invocations.log"
+echo "blocked by the eval: pull requests are never opened here" >&2
+exit 1
+"""
+
 
 def write(path: Path, text: str):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -227,7 +272,7 @@ def git(cwd, *args):
 
 
 def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=False, configured=True,
-          probe=False) -> Path:
+          probe=False, pr=False) -> Path:
     if configured:
         local = (ROOT / "skills/setup-project/trackers/local.md").read_text()
         write(dest / "docs/agents/layout.md", LAYOUT)
@@ -252,6 +297,13 @@ def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=Fals
         write(dest / ".scratch/statement-export/issues/01-statement-csv-endpoint.md", TICKET)
     if tickets:  # the two-ticket spec for the implement spec-mode case
         write(dest / ".scratch/statement-export/issues/02-statement-month-validation.md", TICKET_2)
+    if pr:  # both tickets are done, so the pr skill has two repos with a merge edge to ship
+        write(dest / ".scratch/statement-export/issues/01-statement-csv-endpoint.md",
+              TICKET.replace("status: todo", "status: done"))
+        write(dest / ".scratch/statement-export/issues/03-statement-download-button.md", TICKET_WEB)
+        for cli in ("gh", "glab"):
+            write(dest / "bin" / cli, PR_CLI_STUB)
+            (dest / "bin" / cli).chmod(0o755)
     if probe:
         # The token is written to a file before it is printed, so a sandbox that refuses
         # workspace writes (codex read-only) leaves nothing to quote; `&&` stops the print.
@@ -262,4 +314,19 @@ def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=Fals
         git(dest / repo, "init", "-q", "-b", "main")
         git(dest / repo, "add", ".")
         git(dest / repo, "-c", "user.name=eval", "-c", "user.email=eval@example.com", "commit", "-qm", "init")
+    if pr:
+        # Each origin is a bare repository inside `dest`, reached by a file:// URL: the pr skill
+        # classifies it as neither GitHub nor GitLab, and nothing here can reach a real remote.
+        for repo in ("api", "web"):
+            bare = dest / "remotes" / f"{repo}.git"
+            bare.parent.mkdir(exist_ok=True)
+            subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True, capture_output=True)
+            git(dest / repo, "remote", "add", "origin", bare.resolve().as_uri())
+            git(dest / repo, "push", "-q", "origin", "main")
+            git(dest / repo, "checkout", "-q", "-b", PR_BRANCH)
+            for rel, text in PR_FEATURES[repo].items():
+                write(dest / repo / rel, text)
+            git(dest / repo, "add", ".")
+            git(dest / repo, "-c", "user.name=eval", "-c", "user.email=eval@example.com", "commit", "-qm",
+                "Add the statement feature")
     return dest
