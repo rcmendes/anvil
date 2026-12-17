@@ -23,9 +23,13 @@ changes). `update` then merges that skill file by file instead of replacing it: 
 `git merge-file` of the recorded commit's version (base), the current file and upstream's latest. Files
 added or removed upstream are applied and listed. A conflict stays in the file as markers naming it, and
 the skill's recorded commit moves only once no conflict remains. The lock entry records the conflicted
-files and the commit they were merged against under `pending`; the next update treats a skill whose
-pending files hold no marker as resolved: it moves the commit to the pending one and leaves the files
-exactly as the maintainer left them, without merging again.
+files and the commit they were merged against under `pending`, with each file's content hash at
+conflict time (`state`; null for an absent file). Some conflicts write no marker (edited here and
+removed upstream, deleted here and changed upstream, a file git cannot merge): such a file counts as
+resolved only once its state differs from the recorded one, so the maintainer must edit or delete it
+(or edit it to keep it). The next update treats a skill whose pending files hold no marker and have
+all changed as resolved: it moves the commit to the pending one and leaves the files exactly as the
+maintainer left them, without merging again. Until then a rerun changes nothing.
 
 With no CLONE it fetches the upstream repository into a fresh scratch folder. With a CLONE path it
 reads that clone's checked-out commit and makes no network call. Either way the clone's `origin`
@@ -129,6 +133,30 @@ def mark(path):
 
 def has_markers(data):
     return any(line.startswith(b"<<<<<<< ") for line in data.splitlines())
+
+
+def file_state(data):
+    """A file's identity for `pending.state`: its content hash, or None when the file is absent."""
+    return None if data is None else hashlib.sha256(data).hexdigest()
+
+
+def pending_resolved(pending, local):
+    """True once the maintainer acted on every conflicted file.
+
+    A conflict without markers (edited here and removed upstream, deleted here and changed upstream,
+    a file git cannot merge) leaves the file as it was, so absence of markers proves nothing. Each
+    pending file's state at conflict time is recorded; it counts as acted on only once its current
+    state differs from that record and it holds no markers. A lock without a record falls back to
+    the markers alone.
+    """
+    state = pending.get("state")
+    for rel in pending["files"]:
+        data = local.get(rel)
+        if data is not None and has_markers(data):
+            return False
+        if state is not None and rel in state and file_state(data) == state[rel]:
+            return False
+    return True
 
 
 def three_way(name, rel, base, local, latest):
@@ -271,9 +299,10 @@ def update(clone, project):
         folder = project / "skills" / name
         pending = entry.get("pending")
         local = folder_files(folder) if pending else {}
-        if pending and not any(has_markers(local.get(rel, b"")) for rel in pending["files"]):
-            # A conflict was recorded and no marker remains: the maintainer resolved it. Keep their
-            # files exactly as they are and move the pin to the commit the conflict was against.
+        if pending and pending_resolved(pending, local):
+            # A conflict was recorded, no marker remains and every conflicted file differs from how
+            # the conflict left it: the maintainer resolved it. Keep their files exactly as they are
+            # and move the pin to the commit the conflict was against.
             entry["commit"] = pending["commit"]
             entry["hash"] = lockfile.hash_folder(folder)
             del entry["pending"]
@@ -283,7 +312,11 @@ def update(clone, project):
         changes.extend(merged)
         if conflicts:
             files = sorted(path[len(f"skills/{name}/"):] for kind, path in merged if kind == "conflict")
-            entry["pending"] = {"commit": pending["commit"] if pending else head, "files": files}
+            after = folder_files(folder)
+            kept = pending.get("state", {}) if pending else {}
+            state = {rel: kept[rel] if rel in kept else file_state(after.get(rel)) for rel in files}
+            entry["pending"] = {"commit": pending["commit"] if pending else head, "files": files,
+                                "state": state}
             notes.append(f"{name}: {conflicts} conflicted file(s); recorded commit stays at {entry['commit']}")
         else:
             entry["commit"] = head
