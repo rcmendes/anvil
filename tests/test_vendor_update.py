@@ -80,13 +80,13 @@ class Update(UpdateFixture):
         self.run_update(self.up)
         self.assertFalse((self.project / "skills" / "alpha" / "stale.md").exists())
 
-    def test_a_skill_the_project_owns_is_left_alone(self):
+    def test_a_skill_the_project_owns_keeps_its_local_edit_when_upstream_did_not_touch_it(self):
         lock = self.lock()
         lock["skills"]["gamma"]["owner"] = "anvil"
         write(self.project / lockfile.LOCK_NAME, json.dumps(lock, indent=2) + "\n")
         self.run_update(self.up)
         self.assertEqual((self.project / "skills" / "gamma" / "SKILL.md").read_text(), "gamma edited here\n")
-        self.assertEqual(self.lock()["skills"]["gamma"]["commit"], self.base)
+        self.assertEqual(self.lock()["skills"]["gamma"]["owner"], "anvil")
 
     def test_a_second_run_in_a_row_changes_nothing(self):
         self.run_update(self.up)

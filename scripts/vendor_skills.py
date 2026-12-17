@@ -16,6 +16,17 @@ changing nothing, when an upstream licence text differs from the recorded one. I
 never pushes: it lists every changed file, marking any under a `scripts/` folder, so a maintainer can
 read vendored executable files before committing.
 
+    python3 scripts/vendor_skills.py own SKILL [--project DIR]
+
+`own` marks a vendored skill as Anvil-owned in the lock file (its `owner` becomes `anvil`; nothing else
+changes). `update` then merges that skill file by file instead of replacing it: a three-way
+`git merge-file` of the recorded commit's version (base), the current file and upstream's latest. Files
+added or removed upstream are applied and listed. A conflict stays in the file as markers naming it, and
+the skill's recorded commit moves only once no conflict remains. The lock entry records the conflicted
+files and the commit they were merged against under `pending`; the next update treats a skill whose
+pending files hold no marker as resolved: it moves the commit to the pending one and leaves the files
+exactly as the maintainer left them, without merging again.
+
 With no CLONE it fetches the upstream repository into a fresh scratch folder. With a CLONE path it
 reads that clone's checked-out commit and makes no network call. Either way the clone's `origin`
 must be exactly UPSTREAM_URL. Only git reads the clone: nothing in it is imported or run.
@@ -79,15 +90,16 @@ def status(clone, project):
     return [f"{name}: {skill_state(clone, project, name, entry)}" for name, entry in sorted(lock["skills"].items())]
 
 
-def upstream_files(clone, path):
-    """The files at `path` in the clone's checked-out commit, as {relative path: (bytes, executable)}.
+def upstream_files(clone, path, rev="HEAD"):
+    """The files at `path` in the clone's commit `rev`, as {relative path: (bytes, executable)}.
 
     Read with `git archive`: the clone's files are never imported, run or checked out.
     """
-    result = subprocess.run(["git", "--no-pager", "-C", str(clone), "archive", "HEAD", "--", path],
+    where = "upstream's checked-out commit" if rev == "HEAD" else f"commit {rev}"
+    result = subprocess.run(["git", "--no-pager", "-C", str(clone), "archive", rev, "--", path],
                             capture_output=True)
     if result.returncode:
-        raise Stop(f"{path} is not in upstream's checked-out commit")
+        raise Stop(f"{path} is not in {where}")
     files = {}
     with tarfile.open(fileobj=io.BytesIO(result.stdout)) as tar:
         for member in tar:
@@ -95,7 +107,7 @@ def upstream_files(clone, path):
                 rel = member.name[len(path) + 1:] if member.name != path else ""
                 files[rel] = (tar.extractfile(member).read(), bool(member.mode & 0o111))
     if not files:
-        raise Stop(f"{path} holds no files in upstream's checked-out commit")
+        raise Stop(f"{path} holds no files in {where}")
     return files
 
 
@@ -113,6 +125,94 @@ def text_hash(data):
 
 def mark(path):
     return "  [scripts/]" if "scripts" in Path(path).parts[:-1] else ""
+
+
+def has_markers(data):
+    return any(line.startswith(b"<<<<<<< ") for line in data.splitlines())
+
+
+def three_way(name, rel, base, local, latest):
+    """`git merge-file` of one file: (merged bytes, conflict count); None when git cannot merge it."""
+    path = f"skills/{name}/{rel}"
+    with tempfile.TemporaryDirectory(prefix="vendor-merge-") as scratch:
+        files = []
+        for label, data in (("local", local), ("base", base), ("latest", latest)):
+            files.append(Path(scratch) / label)
+            files[-1].write_bytes(data)
+        result = subprocess.run(
+            ["git", "merge-file", "-p", "-L", f"{path} (anvil)", "-L", f"{path} (recorded upstream)",
+             "-L", f"{path} (upstream latest)", *map(str, files)], capture_output=True)
+    if result.returncode > 127:
+        return None
+    return result.stdout, result.returncode
+
+
+def merge_owned(project, name, base, latest):
+    """Merge upstream's latest into an Anvil-owned skill; return ([(kind, path)], conflicted files)."""
+    folder = project / "skills" / name
+    local = folder_files(folder)
+    changes, conflicts = [], 0
+
+    def put(rel, data, executable=False):
+        target = folder / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        if executable:
+            target.chmod(target.stat().st_mode | 0o111)
+
+    for rel in sorted(set(base) | set(local) | set(latest)):
+        path = f"skills/{name}/{rel}"
+        b = base[rel][0] if rel in base else None
+        u = latest[rel][0] if rel in latest else None
+        mine = local.get(rel)
+        if u == b or mine == u:
+            continue
+        if mine is not None and has_markers(mine):
+            changes.append(("conflict", path))
+            conflicts += 1
+        elif u is None:
+            if mine == b:
+                (folder / rel).unlink()
+                changes.append(("removed", path))
+            else:
+                changes.append(("conflict", path))
+                conflicts += 1
+        elif mine is None:
+            if b is None:
+                put(rel, u, latest[rel][1])
+                changes.append(("added", path))
+            else:
+                changes.append(("conflict", path))
+                conflicts += 1
+        elif mine == b:
+            put(rel, u, latest[rel][1])
+            changes.append(("changed", path))
+        else:
+            merged = three_way(name, rel, b or b"", mine, u)
+            if merged is None:
+                changes.append(("conflict", path))
+                conflicts += 1
+            elif merged[1]:
+                put(rel, merged[0])
+                changes.append(("conflict", path))
+                conflicts += 1
+            else:
+                put(rel, merged[0])
+                changes.append(("merged", path))
+    return changes, conflicts
+
+
+def own(project, name):
+    """Mark a vendored skill as Anvil-owned; nothing else in the lock file changes."""
+    lock_path = Path(project) / lockfile.LOCK_NAME
+    lock = json.loads(lock_path.read_text())
+    if name not in lock["skills"]:
+        raise Stop(f"{name} is not a vendored skill in {lockfile.LOCK_NAME}")
+    if lock["skills"][name]["owner"] == "anvil":
+        return [f"{name}: already owned by anvil"]
+    lock["skills"][name]["owner"] = "anvil"
+    lock_path.write_text(json.dumps(lock, indent=2) + "\n")
+    return [f"{name}: owner is now anvil"]
 
 
 def update(clone, project):
@@ -133,8 +233,17 @@ def update(clone, project):
         licences[name] = data
     skills = {name: upstream_files(clone, entry["upstream_path"])
               for name, entry in sorted(lock["skills"].items()) if entry["owner"] == "upstream"}
+    owned = {}
+    for name, entry in sorted(lock["skills"].items()):
+        if entry["owner"] != "anvil":
+            continue
+        if git(clone, "cat-file", "-e", entry["commit"] + "^{commit}", check=False).returncode:
+            raise Stop(f"the clone lacks commit {entry['commit']} recorded for {name}; "
+                       "fetch it and run again. Nothing was changed")
+        owned[name] = (upstream_files(clone, entry["upstream_path"], entry["commit"]),
+                       upstream_files(clone, entry["upstream_path"]))
 
-    changes = []
+    changes, notes = [], []
     for name, files in skills.items():
         folder = project / "skills" / name
         old = folder_files(folder)
@@ -157,6 +266,29 @@ def update(clone, project):
         entry = lock["skills"][name]
         entry["commit"] = head
         entry["hash"] = lockfile.hash_folder(folder)
+    for name, (base, latest) in owned.items():
+        entry = lock["skills"][name]
+        folder = project / "skills" / name
+        pending = entry.get("pending")
+        local = folder_files(folder) if pending else {}
+        if pending and not any(has_markers(local.get(rel, b"")) for rel in pending["files"]):
+            # A conflict was recorded and no marker remains: the maintainer resolved it. Keep their
+            # files exactly as they are and move the pin to the commit the conflict was against.
+            entry["commit"] = pending["commit"]
+            entry["hash"] = lockfile.hash_folder(folder)
+            del entry["pending"]
+            changes.append(("resolved", f"skills/{name}"))
+            continue
+        merged, conflicts = merge_owned(project, name, base, latest)
+        changes.extend(merged)
+        if conflicts:
+            files = sorted(path[len(f"skills/{name}/"):] for kind, path in merged if kind == "conflict")
+            entry["pending"] = {"commit": pending["commit"] if pending else head, "files": files}
+            notes.append(f"{name}: {conflicts} conflicted file(s); recorded commit stays at {entry['commit']}")
+        else:
+            entry["commit"] = head
+            entry["hash"] = lockfile.hash_folder(folder)
+            entry.pop("pending", None)
     for name, data in licences.items():
         entry = lock["licenses"][name]
         target = project / entry["path"]
@@ -171,7 +303,7 @@ def update(clone, project):
         lock_path.write_text(updated)
     if not changes:
         return [f"nothing to change: already at {head}"]
-    return [f"{kind} {path}{mark(path)}" for kind, path in changes]
+    return [f"{kind} {path}{mark(path)}" for kind, path in changes] + notes
 
 
 def main(argv=None, clone=None):
@@ -182,7 +314,19 @@ def main(argv=None, clone=None):
         cmd = sub.add_parser(command, help=text)
         cmd.add_argument("source", nargs="?", help="a local clone of upstream; omit to fetch from GitHub")
         cmd.add_argument("--project", default=str(ROOT), help="the repo holding skills/ and the lock file")
+    owner = sub.add_parser("own", help="mark a vendored skill as Anvil-owned in the lock file")
+    owner.add_argument("skill")
+    owner.add_argument("--project", default=str(ROOT), help="the repo holding skills/ and the lock file")
     args = parser.parse_args(argv)
+
+    if args.command == "own":
+        try:
+            lines = own(args.project, args.skill)
+        except Stop as stop:
+            print(f"error: {stop}", file=sys.stderr)
+            return 1
+        print("\n".join(lines))
+        return 0
 
     scratch = None
     try:
