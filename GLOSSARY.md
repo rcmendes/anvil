@@ -113,7 +113,7 @@ Matt Pocock's `mattpocock/skills` repository, the source of every skill Anvil ca
 _Avoid_: stock, Pocock's plugin
 
 **Vendored skill**:
-A skill folder Anvil carries from **Upstream**, either a copy under its upstream name or an **Adapted skill** under an Anvil name, with the **Upstream** commit it came from recorded in the **Lock file**.
+A copy of an **Upstream** skill folder under its upstream name, recorded in the **Lock file**'s `skills` with its owner, upstream path, the **Upstream** commit it came from and its content hash (plus `pending` while an update has an unresolved conflict). An **Adapted skill** is not recorded there under its own name.
 _Avoid_: copied skill, forked skill
 
 **Anvil-owned skill**:
@@ -121,11 +121,11 @@ A **Vendored skill** Anvil has edited. From the first edit it is Anvil's, and an
 _Avoid_: patched skill, modified copy
 
 **Adapted skill**:
-An Anvil skill that replaces an upstream one under a different name (`specify` for `to-spec`); the **Lock file** and the README map each pair.
-_Avoid_: wrapper, alias
+An Anvil skill written from an upstream one, usually under a different name (`specify` for `to-spec`) but not always (`retro` for `retro`); the **Lock file**'s `adapted` map and the README map each pair, by name only, with no commit. One that only adds anvil context to the upstream skill is a wrapper (`grill`); that is a kind of Adapted skill, not a separate thing.
+_Avoid_: alias
 
 **Lock file**:
-The one file that records, for each **Vendored skill**, its upstream path, the **Upstream** commit it came from and its content hash.
+The one file (`skills.lock.json`) with three parts: `skills`, one entry per **Vendored skill** (owner, upstream path, **Upstream** commit, content hash, optional `pending`); `adapted`, a map from each **Adapted skill** to its upstream skill's name; and `licenses`, the upstream licence texts with their hashes.
 _Avoid_: manifest, version file
 
 ### Retro
