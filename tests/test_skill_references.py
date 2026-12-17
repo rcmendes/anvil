@@ -11,11 +11,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = ROOT / "skills"
 
-COMMENT = re.compile(r"<!--.*?-->", re.S)
-# `/anvil:<name>`: a plugin-qualified reference.
-QUALIFIED = re.compile(r"(?<![\w/.:<>-])/anvil:([a-z][a-z0-9-]*)")
+# A comment that only holds `anvil:<name>` or `/anvil:<name>` is a region marker (`<!-- /anvil:table -->`), not a
+# reference. Any other comment keeps its text checked: only its `<!--` and `-->` markers are dropped.
+MARKER = re.compile(r"<!--\s*/?anvil:[a-z][a-z0-9-]*\s*-->")
+COMMENT_MARKS = re.compile(r"<!--|-->")
+# `anvil:<name>` or `/anvil:<name>`: a plugin-qualified reference. A `:<word>` after it is a key, not a name.
+QUALIFIED = re.compile(r"(?<![\w/.:<-])/?anvil:([a-z][a-z0-9-]*)(?![\w-]|:\w)")
 # `/<name>`: a bare reference. Not part of a path (`src/triage/x`, `/prototype/<name>`) or a file name.
-BARE = re.compile(r"(?<![\w/.:<>~$-])/([a-z][a-z0-9-]*)(?![\w/:-]|\.\w)")
+BARE = re.compile(r"(?<![\w/.:<~$-])/([a-z][a-z0-9-]*)(?![\w/-]|:\w|\.\w)")
 
 
 def skill_folders() -> set:
@@ -38,11 +41,11 @@ def is_scanned(relative: Path, lock: dict) -> bool:
 
 
 def problems(text: str, folders: set, bare_names: set) -> list:
-    text = COMMENT.sub("", text)
+    text = COMMENT_MARKS.sub(" ", MARKER.sub(" ", text))
     found = []
-    for name in QUALIFIED.findall(text):
-        if name not in folders:
-            found.append(f"/anvil:{name} names a skill that is not in skills/")
+    for match in QUALIFIED.finditer(text):
+        if match.group(1) not in folders:
+            found.append(f"{match.group(0)} names a skill that is not in skills/")
     for name in BARE.findall(text):
         if name in bare_names | folders:
             found.append(f"/{name} is a bare reference; write /anvil:{name}")
@@ -70,6 +73,41 @@ class Checker(unittest.TestCase):
     def test_paths_comment_markers_and_upstream_names_in_prose_pass(self):
         text = "route `/tdd/<name>`, src/ship/x.ts, <!-- /anvil:table -->, the upstream `ask-matt` skill"
         self.assertEqual(problems(text, self.FOLDERS, self.BARE), [])
+
+
+class Stricter(unittest.TestCase):
+    FOLDERS = Checker.FOLDERS
+    BARE = Checker.BARE
+
+    def check(self, text):
+        return problems(text, self.FOLDERS, self.BARE)
+
+    def test_a_namespaced_name_without_a_slash_is_checked(self):
+        self.assertEqual(self.check("run the `anvil:nope` skill"),
+                         ["anvil:nope names a skill that is not in skills/"])
+        self.assertEqual(self.check("run the `anvil:tdd` skill, `anvil:feat:01-x` keys, a/anvil:nope"), [])
+
+    def test_a_bare_reference_followed_by_a_colon_is_reported(self):
+        self.assertEqual(self.check("run /tdd: then stop"), ["/tdd is a bare reference; write /anvil:tdd"])
+        self.assertEqual(self.check("see /anvil:nope: gone"),
+                         ["/anvil:nope names a skill that is not in skills/"])
+
+    def test_a_reference_right_after_a_closing_tag_is_checked(self):
+        self.assertEqual(self.check("<code>/tdd</code>"), ["/tdd is a bare reference; write /anvil:tdd"])
+        self.assertEqual(self.check("<code>/anvil:nope</code>"),
+                         ["/anvil:nope names a skill that is not in skills/"])
+
+    def test_references_inside_comments_are_checked(self):
+        self.assertEqual(self.check("<!-- see /tdd -->"), ["/tdd is a bare reference; write /anvil:tdd"])
+        self.assertEqual(self.check("<!-- see /anvil:nope -->"),
+                         ["/anvil:nope names a skill that is not in skills/"])
+
+    def test_a_stray_comment_opener_does_not_hide_text_up_to_a_later_closer(self):
+        self.assertEqual(self.check("a <!-- stray\nrun /tdd\nmore\n<!-- end -->"),
+                         ["/tdd is a bare reference; write /anvil:tdd"])
+
+    def test_the_repo_s_comment_markers_pass(self):
+        self.assertEqual(self.check("<!-- anvil:table --> rows <!-- /anvil:table -->"), [])
 
 
 class Scope(unittest.TestCase):
