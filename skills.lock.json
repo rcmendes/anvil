@@ -103,5 +103,13 @@
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
       "hash": "dc53f07d1f662137317789b9b5d74cfcc26dbcfc15038a7faf676c844d8638e8"
     }
+  },
+  "licenses": {
+    "mattpocock-skills": {
+      "path": "LICENSES/mattpocock-skills.MIT",
+      "upstream_path": "LICENSE",
+      "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
+      "hash": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5"
+    }
   }
 }

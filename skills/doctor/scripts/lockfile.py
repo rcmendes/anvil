@@ -29,3 +29,8 @@ def hash_folder(folder) -> str:
         digest.update(p.relative_to(folder).as_posix().encode() + b"\0")
         digest.update(p.read_bytes().replace(b"\r\n", b"\n") + b"\0")
     return digest.hexdigest()
+
+
+def hash_file(path) -> str:
+    """SHA-256 of one file's content, line endings normalised to LF."""
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
