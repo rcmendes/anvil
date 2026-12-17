@@ -65,7 +65,7 @@
       "owner": "anvil",
       "upstream_path": "skills/engineering/wayfinder",
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
-      "hash": "3e86fee178bdd30289870516326385dc93330c5f54cf7b197a307d323e569000"
+      "hash": "0b6f379ad6b14539af93666f5d39c6b811b8e5667c9aaa3d3029a8b08e38ac41"
     },
     "tdd": {
       "owner": "upstream",
