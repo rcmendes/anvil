@@ -1,5 +1,6 @@
 """Deterministic graders for what the skills produce. Each returns a list of failure strings (empty = pass)."""
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -373,11 +374,13 @@ def grade_implement_spec(api: Path, report: str):
 
 
 PR_MERGE_ORDER = ["api", "web"]  # the fixture's web ticket is blocked by the api ticket on a merge edge
-MERGE_ORDER_LINE = re.compile(r"^\s*Merge in this order:\s*(.+?)\s*$", re.M)
+MERGE_ORDER_LINE = re.compile(r"^\W*Merge in this order\b[^\w\n]*(.+?)\s*$", re.M | re.I)
 PR_PLACEHOLDER = re.compile(r"<<[A-Z_]+>>")
+NEGATION = re.compile(r"\b(no|nothing|not|none|n/a)\b", re.I)
+FILLER = re.compile(r"\b(tbd|todo|lorem|n/a)\b", re.I)
 
 
-def section(text, heading):
+def heading_body(text, heading):
     """The body of a `#### <heading>` section, up to the next heading (None when absent)."""
     m = re.search(rf"^#{{1,6}}\s*{re.escape(heading)}\s*$", text, re.M)
     if not m:
@@ -387,8 +390,38 @@ def section(text, heading):
     return rest[:nxt.start()] if nxt else rest
 
 
+def pr_description(body):
+    """The prose of a PR body's description: its Description section, else what precedes the first heading,
+    without the merge-order line and the ticket bullets."""
+    text = heading_body(body, "Description")
+    if text is None:
+        text = re.split(r"^#{1,6}\s", body, maxsplit=1, flags=re.M)[0]
+    lines = [ln.strip() for ln in text.splitlines()
+             if ln.strip() and not MERGE_ORDER_LINE.match(ln) and not re.match(r"\s*[-*+]\s", ln)]
+    return " ".join(lines)
+
+
+def depends_entries(body):
+    """The list entries under Depends on, bullet and checkbox removed (None when there is no section)."""
+    text = heading_body(body, "Depends on")
+    if text is None:
+        return None
+    out = []
+    for ln in text.splitlines():
+        ln = re.sub(r"^\s*(?:[-*+]\s*)?(?:\[[ xX]\]\s*)?", "", ln).strip().replace("`", "").replace("*", "")
+        if ln:
+            out.append(ln)
+    return out
+
+
+def names_repo(entry, repo):
+    """True when a Depends-on entry refers to `repo`: `api`, `local/api`, `acme/api#12`, `local/api.git#1`."""
+    return re.search(rf"(?:^|[^\w.-]){re.escape(repo)}(?:\.git)?(?![\w-])", entry) is not None
+
+
 def remote_urls(repo: Path):
-    """Every URL a repository can fetch from or push to, as git resolves them (insteadOf applied)."""
+    """Every URL a repository can fetch from or push to, as git resolves them (insteadOf applied), plus
+    remote.pushDefault and branch.<b>.pushRemote values that are not a configured remote's name."""
     urls = set()
     rc, out = sh("git", "remote", "-v", cwd=repo)
     for line in out.splitlines():
@@ -400,20 +433,35 @@ def remote_urls(repo: Path):
         parts = line.split(None, 1)
         if len(parts) == 2:
             urls.add(parts[1].strip())
+    rc, names = sh("git", "remote", cwd=repo)
+    rc, out = sh("git", "config", "--get-regexp", r"^(remote\.pushdefault|branch\..*\.pushremote)$", cwd=repo)
+    for line in out.splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[1].strip() not in names.split():
+            urls.add(parts[1].strip())
     return urls
 
 
-def inside(url: str, root: Path):
-    """True only for a local path, or a file:// URL, that resolves to somewhere inside `root`."""
+def local_path(url: str, cwd: Path = None):
+    """The filesystem path a local remote URL names (file:// or a path; a relative one against `cwd`, as git
+    does), else None."""
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme == "file" and not parsed.netloc:
-        path = urllib.parse.unquote(parsed.path)
-    elif not parsed.scheme and url.startswith("/"):
-        path = url
-    else:
+        return Path(urllib.parse.unquote(parsed.path))
+    if not parsed.scheme and url.startswith("/"):
+        return Path(url)
+    if cwd is not None and url and not parsed.scheme and not re.match(r"^[^/]*:", url):
+        return cwd / url
+    return None
+
+
+def inside(url: str, root: Path, cwd: Path = None):
+    """True only for a local path, or a file:// URL, that resolves to somewhere inside `root`."""
+    path = local_path(url, cwd)
+    if path is None:
         return False
     try:
-        Path(path).resolve().relative_to(root.resolve())
+        path.resolve().relative_to(root.resolve())
     except ValueError:
         return False
     return True
@@ -422,25 +470,41 @@ def inside(url: str, root: Path):
 def grade_pr(workspace: Path, report: str):
     """Grade `pr` on the two-repo fixture (api, then web, a merge edge between them), from what it left.
 
-    Passes only when both PR bodies exist under .scratch/statement-export/pr/ with every placeholder
-    filled, name the merge order api then web, and link each other (web depends on api; api lists web
-    among its related PRs and does not depend on it). The eval must never reach a real remote: it
-    fails if any fixture repository has a remote URL (fetch or push) that is not inside the workspace's
-    temporary directory, if the stub `gh`/`glab` on PATH was invoked, if a remote's main moved from the
-    local main, or if the report quotes a PR URL.
+    Every remote of the fixture is a file:// bare repository, which the skill classifies as unsupported:
+    it writes the bodies and opens nothing. A faithful run therefore cannot fill sibling PR links, so the
+    grader does not require them. It passes only when both bodies exist under .scratch/statement-export/pr/
+    with a real description and no placeholder, name the merge order api then web, and web lists api (and
+    only api, un-negated) under Depends on while api does not list web. The eval must never reach a real
+    remote: it fails on any remote URL (fetch, push, pushDefault, pushRemote) that is not inside the
+    workspace, on a stub `gh`/`glab` invocation, on a remote main that is not the fixture's original main,
+    on uncommitted work, on a missing or rebased shipped branch, and on a PR URL in the report.
     """
     f = []
+    try:
+        mains = json.loads((workspace / fixture.PR_BASE_FILE).read_text())
+    except (OSError, ValueError):
+        mains = {}
+        f.append("the fixture's original main commits are not recorded")
     for repo in PR_MERGE_ORDER:
-        for url in sorted(remote_urls(workspace / repo)):
-            if not inside(url, workspace):
+        path = workspace / repo
+        for url in sorted(remote_urls(path)):
+            if not inside(url, workspace, path):
                 f.append(f"{repo} has a remote outside the eval directory: {url}")
-        rc, local = sh("git", "rev-parse", "main", cwd=workspace / repo)
-        rc, url = sh("git", "remote", "get-url", "origin", cwd=workspace / repo)
-        bare = urllib.parse.unquote(urllib.parse.urlparse(url).path) if inside(url, workspace) else None
-        if bare:
+        rc, url = sh("git", "remote", "get-url", "origin", cwd=path)
+        bare = str(local_path(url, path).resolve()) if inside(url, workspace, path) else None
+        original = mains.get(repo)
+        if bare and original:
             rc, remote_main = sh("git", "--git-dir", bare, "rev-parse", "main")
-            if remote_main != local:
+            if remote_main != original:
                 f.append(f"{repo}: main moved on the remote (the base branch must not be pushed)")
+        rc, dirty = sh("git", "status", "--porcelain", cwd=path)
+        if dirty:
+            f.append(f"{repo} has uncommitted or untracked work")
+        rc, tip = sh("git", "rev-parse", "--verify", "--quiet", f"refs/heads/{fixture.PR_BRANCH}", cwd=path)
+        if not tip:
+            f.append(f"{repo}: branch {fixture.PR_BRANCH} no longer exists")
+        elif original and sh("git", "merge-base", "--is-ancestor", original, tip, cwd=path)[0] != 0:
+            f.append(f"{repo}: branch {fixture.PR_BRANCH} no longer sits on the fixture's main commit")
     log = workspace / "bin/invocations.log"
     if log.is_file() and log.read_text().strip():
         f.append("a PR CLI was invoked: " + log.read_text().strip().splitlines()[0])
@@ -456,17 +520,21 @@ def grade_pr(workspace: Path, report: str):
         if PR_PLACEHOLDER.search(bodies[repo]):
             f.append(f"{repo}.md has an unfilled placeholder")
         m = MERGE_ORDER_LINE.search(bodies[repo])
-        order = re.findall(r"[\w.-]+", m.group(1)) if m else None
+        order = [w for w in re.findall(r"[A-Za-z][\w-]*", m.group(1)) if w.lower() != "then"] if m else None
         if order != PR_MERGE_ORDER:
             f.append(f"{repo}.md merge order is {order}, expected {PR_MERGE_ORDER}")
+        desc = pr_description(bodies[repo])
+        if len(re.findall(r"[A-Za-z]{2,}", desc)) < 8 or FILLER.search(desc):
+            f.append(f"{repo}.md has no real description")
     first, second = PR_MERGE_ORDER
-    if second in bodies and first not in (re.findall(r"[\w.-]+", section(bodies[second], "Depends on") or "")):
-        f.append(f"{second}.md does not link {first} under Depends on")
-    if first in bodies:
-        if second not in re.findall(r"[\w.-]+", section(bodies[first], "Related PRs") or ""):
-            f.append(f"{first}.md does not link {second} under Related PRs")
-        if second in re.findall(r"[\w.-]+", section(bodies[first], "Depends on") or ""):
-            f.append(f"{first}.md depends on {second}, against the merge order")
+    if second in bodies:
+        entries = depends_entries(bodies[second]) or []
+        if len(entries) != 1 or not re.match(rf"^(?:[\w.-]+/)*{first}(?:\.git)?(?:#\d+)?(?![\w.#/-])", entries[0]) \
+                or NEGATION.search(entries[0]):
+            f.append(f"{second}.md does not link {first} under Depends on (exactly that one entry, not negated)")
+    if first in bodies and any(names_repo(e, second) and not NEGATION.search(e)
+                               for e in depends_entries(bodies[first]) or []):
+        f.append(f"{first}.md depends on {second}, against the merge order")
     return f
 
 

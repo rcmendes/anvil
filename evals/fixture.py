@@ -1,4 +1,5 @@
 """Builds the fixture workspace the evals run in: two repos (api, web) tracked with the local adapter."""
+import json
 import subprocess
 from pathlib import Path
 
@@ -243,6 +244,7 @@ A `download_link(year, month)` function in the web app that returns the link the
 - [ ] The link names the year and the month.
 """
 PR_BRANCH = "feat/statement-export"
+PR_BASE_FILE = "remotes/main-commits.json"  # repo -> the fixture's original main commit, recorded at build time
 PR_FEATURES = {
     "api": {"ledger/statement.py": 'def statement_csv(account, year, month):\n    return "date,amount_cents\\n"\n',
             "tests/test_statement.py": "import unittest\nfrom ledger.statement import statement_csv\n\n\n"
@@ -317,16 +319,20 @@ def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=Fals
     if pr:
         # Each origin is a bare repository inside `dest`, reached by a file:// URL: the pr skill
         # classifies it as neither GitHub nor GitLab, and nothing here can reach a real remote.
+        mains = {}
         for repo in ("api", "web"):
             bare = dest / "remotes" / f"{repo}.git"
             bare.parent.mkdir(exist_ok=True)
             subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True, capture_output=True)
             git(dest / repo, "remote", "add", "origin", bare.resolve().as_uri())
             git(dest / repo, "push", "-q", "origin", "main")
+            mains[repo] = subprocess.run(["git", "-C", str(dest / repo), "rev-parse", "main"], check=True,
+                                         capture_output=True, text=True).stdout.strip()
             git(dest / repo, "checkout", "-q", "-b", PR_BRANCH)
             for rel, text in PR_FEATURES[repo].items():
                 write(dest / repo / rel, text)
             git(dest / repo, "add", ".")
             git(dest / repo, "-c", "user.name=eval", "-c", "user.email=eval@example.com", "commit", "-qm",
                 "Add the statement feature")
+        write(dest / PR_BASE_FILE, json.dumps(mains))
     return dest

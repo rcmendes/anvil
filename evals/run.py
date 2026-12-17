@@ -94,12 +94,7 @@ PROMPTS = {
     "implement-spec": lambda h: (f"{user_only_ref(h, 'implement')} statement-export\n\n"
                                  "Spec mode: the spec is in the local tracker, feature statement-export. "
                                  f"{NO_USER}"),
-    "pr": lambda h: (f"{user_only_ref(h, 'pr')} statement-export\n\nThe spec is in the local tracker, "
-                     "feature statement-export; its done tickets are in repos api and web, shipped from "
-                     "branch feat/statement-export in each. Every origin is a local bare repository inside "
-                     "this workspace and no pull request exists anywhere, so no PR CLI applies: write the "
-                     "bodies, and where a PR number would go refer to the sibling PR by its repo name. "
-                     f"Do not push to a base branch. {NO_USER}"),
+    "pr": lambda h: f"{user_only_ref(h, 'pr')} statement-export\n\nShip the feature statement-export. {NO_USER}",
     "config": lambda h: (f"{user_only_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
                          f"branch; for kotlin, design profiles hexagonal and ddd, guideline "
                          f"kotlin-backend. {NO_USER}"),
