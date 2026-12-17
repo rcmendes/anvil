@@ -18,3 +18,4 @@ Anvil used to ship only its own skills and leave Pocock's to the user (ADR 0007)
 - Pocock's skills are MIT-licensed, so his copyright and permission notice ships with the vendored and adapted skills: his `LICENSE` is kept in the repo and recorded in the lock file, and an update stops if the upstream licence text changes.
 - Anvil's own skills refer to vendored skills as `/anvil:<name>`.
 - doctor flags a skill the lock marks as upstream-owned whose hash no longer matches, and names the step: mark it Anvil-owned in the lock.
+- Skills the lock marks `owner: upstream` are exempt from the structural checks that enforce Anvil's own harness wording (the capability-map link, the user-only flags across harnesses, the description length), because they are carried verbatim and Anvil does not edit them. The exemption follows the lock entry, not the folder: once a skill is marked Anvil-owned it is checked like any other.
