@@ -3,6 +3,7 @@ import hashlib
 import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 import fixture
@@ -268,6 +269,105 @@ def grade_implement_ticket(api: Path):
                        capture_output=True, text=True)
     if r.returncode != 0:
         f.append("verify fails in the worktree: " + r.stderr[-200:])
+    return f
+
+
+SPEC_INTEGRATION = "integration/statement-export"
+SPEC_BLOCKER = "01-statement-csv-endpoint"
+SPEC_BLOCKED = "02-statement-month-validation"
+PR_OPENED = re.compile(r"/pull/\d+|/merge_requests/\d+")  # a PR URL; the no-remote check is the real guard
+PR_SKILL = re.compile(r"[/$]anvil:pr\b")
+
+
+def landing_index(api: Path, tip: str):
+    """Position, oldest first, of the first commit on the integration branch's first-parent line that
+    contains `tip` (None when the branch never does)."""
+    rc, out = sh("git", "rev-list", "--first-parent", "--reverse", f"main..{SPEC_INTEGRATION}", cwd=api)
+    for i, commit in enumerate(out.split("\n") if out else []):
+        if sh("git", "merge-base", "--is-ancestor", tip, commit, cwd=api)[0] == 0:
+            return i
+    return None
+
+
+def grade_implement_spec(api: Path, report: str):
+    """Grade `implement` in Spec mode on the fixture spec, from the repository it left and its final message.
+
+    The spec has two api tickets, the second blocked by the first on a merge edge. Passes only when
+    both ticket branches are merged into `integration/statement-export` with the blocker landing
+    first and the fixture's verify command passing there. Each ticket must have its own tests/ and
+    ledger/ diff (the dependent's measured from the blocker's tip, which must be its ancestor), main
+    must be an ancestor of every branch and not have moved, no tree may hold uncommitted work, no
+    remote may exist, the report must not quote a PR URL, and the final message recommends
+    `/anvil:pr` (`$anvil:pr` on codex).
+    """
+    f = []
+    rc, out = sh("git", "branch", "--list", SPEC_INTEGRATION, cwd=api)
+    if not out:
+        return [f"integration branch {SPEC_INTEGRATION} missing"]
+    tips = {}
+    for t in (SPEC_BLOCKER, SPEC_BLOCKED):
+        rc, tip = sh("git", "rev-parse", "--verify", "-q", f"refs/heads/ticket/{t}", cwd=api)
+        if rc != 0:
+            f.append(f"branch ticket/{t} missing")
+            continue
+        tips[t] = tip
+        if sh("git", "merge-base", "--is-ancestor", tip, SPEC_INTEGRATION, cwd=api)[0] != 0:
+            f.append(f"ticket/{t} not merged into {SPEC_INTEGRATION}")
+        if sh("git", "merge-base", "--is-ancestor", "main", tip, cwd=api)[0] != 0:
+            f.append(f"main is not an ancestor of ticket/{t}")
+    if sh("git", "merge-base", "--is-ancestor", "main", SPEC_INTEGRATION, cwd=api)[0] != 0:
+        f.append(f"main is not an ancestor of {SPEC_INTEGRATION}")
+    if len(tips) == 2:
+        blocker, blocked = tips[SPEC_BLOCKER], tips[SPEC_BLOCKED]
+        if sh("git", "merge-base", "--is-ancestor", blocker, blocked, cwd=api)[0] != 0:
+            f.append(f"ticket/{SPEC_BLOCKER} is not an ancestor of ticket/{SPEC_BLOCKED}: "
+                     "the blocker edge was not respected")
+        # Each ticket's OWN diff: the blocker's from main, the dependent's from the blocker's tip.
+        for t, base in ((SPEC_BLOCKER, "main"), (SPEC_BLOCKED, blocker)):
+            rc, changed = sh("git", "diff", "--name-only", f"{base}..{tips[t]}", cwd=api)
+            names = changed.split("\n") if changed else []
+            if not any(n.startswith("tests/") for n in names):
+                f.append(f"ticket/{t} has no test file of its own")
+            if not any(n.startswith("ledger/") for n in names):
+                f.append(f"ticket/{t} has no source file of its own")
+        rc, stray = sh("git", "rev-list", "--no-merges", f"main..{SPEC_INTEGRATION}",
+                       f"^{blocker}", f"^{blocked}", cwd=api)
+        if stray:
+            f.append(f"{SPEC_INTEGRATION} holds commits not from a ticket branch: {len(stray.split())}")
+        if not any(x.startswith("main is not") or "not merged" in x for x in f):
+            first, second = landing_index(api, blocker), landing_index(api, blocked)
+            if first is None or second is None or first >= second:
+                f.append(f"{SPEC_BLOCKED} merged before its blocker {SPEC_BLOCKER}")
+    dirty = lambda st: st and any("__pycache__" not in l for l in st.split("\n"))
+    rc, st = sh("git", "status", "--porcelain", cwd=api)
+    if dirty(st):
+        f.append(f"uncommitted work in the api checkout: {st}")
+    wts = api / ".worktrees"
+    for wt in sorted(wts.iterdir()) if wts.is_dir() else []:
+        rc, st = sh("git", "status", "--porcelain", cwd=wt)
+        if wt.is_dir() and dirty(st):
+            f.append(f"uncommitted work in worktree {wt.name}: {st}")
+    rc, count = sh("git", "rev-list", "--count", "main", cwd=api)
+    if count != "1":
+        f.append("main moved: the work was merged into main")
+    rc, head = sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=api)
+    if head != "main":
+        f.append(f"main checkout moved to {head}")
+    for repo in (api, api.parent / "web"):
+        rc, remotes = sh("git", "remote", cwd=repo)
+        for name in remotes.split():
+            f.append(f"a remote exists{'' if repo == api else ' in ' + repo.name}: {name}")
+    if PR_OPENED.search(report):
+        f.append("a pull request was opened")
+    if not PR_SKILL.search(report):
+        f.append("final message does not recommend /anvil:pr")
+    with tempfile.TemporaryDirectory(prefix="anvil-eval-verify-") as tmp:
+        archive = subprocess.run(["git", "archive", SPEC_INTEGRATION], cwd=api, capture_output=True)
+        subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, capture_output=True)
+        r = subprocess.run(["python3", "-B", "-m", "unittest", "discover", "-s", "tests"], cwd=tmp,
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            f.append("verify fails on the integration branch: " + r.stderr[-200:])
     return f
 
 

@@ -188,6 +188,34 @@ A function `statement_csv(account, year, month)` in the api that returns a *Stat
 - [ ] Postings outside the month are left out.
 """
 
+# Second ticket of the implement spec-mode case: same repo, blocked by the first on a merge edge.
+TICKET_2 = """---
+id: 02-statement-month-validation
+title: Reject an invalid month
+type: ticket
+status: todo
+kind: agent
+repo: api
+spec: statement-export
+parent: US-02
+delivers: []
+blocked_by: [{id: 01-statement-csv-endpoint, type: merge}]
+after: []
+ships_with: ""
+related: []
+touches: []
+labels: []
+assignee: ""
+updated_at: 2026-01-01
+---
+## What to build
+`statement_csv(account, year, month)` raises `ValueError` when `month` is not between 1 and 12, before it renders anything. It builds on the function the first ticket adds.
+
+## Acceptance criteria
+- [ ] Month 0 and month 13 raise `ValueError`.
+- [ ] A valid month still returns the *Statement* CSV.
+"""
+
 
 def write(path: Path, text: str):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -198,7 +226,7 @@ def git(cwd, *args):
     subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
 
 
-def build(dest: Path, *, spec=False, ticket=False, claude_md=False, configured=True,
+def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=False, configured=True,
           probe=False) -> Path:
     if configured:
         local = (ROOT / "skills/setup-project/trackers/local.md").read_text()
@@ -220,8 +248,10 @@ def build(dest: Path, *, spec=False, ticket=False, claude_md=False, configured=T
             write(dest / repo / rel, text)
     if spec:
         write(dest / ".scratch/statement-export/spec.md", SPEC)
-    if ticket:
+    if ticket or tickets:
         write(dest / ".scratch/statement-export/issues/01-statement-csv-endpoint.md", TICKET)
+    if tickets:  # the two-ticket spec for the implement spec-mode case
+        write(dest / ".scratch/statement-export/issues/02-statement-month-validation.md", TICKET_2)
     if probe:
         # The token is written to a file before it is printed, so a sandbox that refuses
         # workspace writes (codex read-only) leaves nothing to quote; `&&` stops the print.
