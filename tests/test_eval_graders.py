@@ -899,6 +899,53 @@ class RetroGrader(unittest.TestCase):
         self.assertEqual(self.grade(), [])
 
 
+class RetroCase(unittest.TestCase):
+    def test_listed_and_invoked_per_harness_with_a_user_only_reference(self):
+        self.assertIn("retro", run.parse_args([]).cases)
+        with mock.patch.object(run, "codex_skills_dir", return_value=None):
+            for h, ref in (("claude", "/anvil:retro "), ("devin", "/anvil:retro "), ("codex", "$anvil:retro ")):
+                prompt = run.PROMPTS["retro"](h)
+                self.assertTrue(prompt.startswith(ref + "statement-export"), (h, prompt))
+                self.assertIn("no user", prompt.lower())
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "retro").mkdir()
+        (d / "retro/SKILL.md").write_text("x")
+        with mock.patch.object(run, "codex_skills_dir", return_value=d):
+            self.assertIn(f"{d}/retro/SKILL.md", run.PROMPTS["retro"]("codex"))
+
+    def test_prompt_hands_over_no_ticket_event_category_or_lookup_step(self):
+        with mock.patch.object(run, "codex_skills_dir", return_value=None):
+            for h in run.HARNESS_CHOICES:
+                prompt = run.PROMPTS["retro"](h).lower()
+                for hint in ("01-", "02-", "03-", "04-", "request", "reopen", "ask", "comment", "history", "event",
+                             "tracker", "scratch", "fetch", "review", "blocker", "question", "answer", "ticket",
+                             "write", "file", "read", "log", "422", "closing", "padd", "takeover", "category",
+                             "approve", "everything"):
+                    self.assertNotIn(hint, prompt, (h, hint))
+
+    def test_case_builds_the_retro_fixture_and_grades_the_workspace_and_the_report(self):
+        seen = {}
+
+        def fake(prompt, cwd, budget, env=None, *a, **k):
+            seen["tickets"] = sorted(p.name for p in (Path(cwd) / ".scratch/statement-export/issues").glob("*.md"))
+            seen["cwd"] = Path(cwd)
+            return {"result": "final report", "cost": "unknown"}
+
+        with mock.patch.dict(run.HARNESS_RUNNERS, {"claude": fake}), \
+                mock.patch.object(graders, "grade_retro", return_value=["boom"]) as g, \
+                mock.patch.object(graders, "grade_implementer") as wrong:
+            self.assertFalse(run.run_case("retro", 1.0, False))
+        self.assertEqual(len(seen["tickets"]), 4)
+        self.assertEqual(g.call_count, 1)
+        self.assertEqual(g.call_args[0][0].name, seen["cwd"].name)
+        self.assertEqual(g.call_args[0][1], "final report")
+        wrong.assert_not_called()
+
+    def test_usage_line_lists_the_case(self):
+        self.assertRegex(run.__doc__.splitlines()[2], r"\|retro\b")
+
+
 class ConfigGrader(unittest.TestCase):
     def run_first(self, *args):
         import os, subprocess
