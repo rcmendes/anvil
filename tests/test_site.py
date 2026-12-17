@@ -24,6 +24,17 @@ class Page(HTMLParser):
 
 
 class LandingPageTests(unittest.TestCase):
+    def test_pages_publishes_only_the_site_on_main_push(self):
+        workflow = (ROOT / ".github/workflows/pages.yml").read_text()
+        self.assertRegex(workflow, r"push:\s+branches: \[main\]")
+        self.assertIn("path: site", workflow)
+        self.assertIn("actions/deploy-pages@v4", workflow)
+        self.assertIn("pages: write", workflow)
+        self.assertIn("id-token: write", workflow)
+        for path in (ROOT / "site").rglob("*"):
+            self.assertFalse(path.is_symlink(), str(path))
+            self.assertNotIn(path.suffix, (".md", ".py", ".yaml", ".yml"))
+
     def test_visitors_can_install_and_follow_the_workflow(self):
         source = (ROOT / "site/index.html").read_text()
         page = Page(source)
