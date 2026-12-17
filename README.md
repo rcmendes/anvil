@@ -12,27 +12,21 @@
 
 </div>
 
-Anvil is a Claude Code plugin that sits beside [Matt Pocock's engineering skills](https://github.com/mattpocock/skills) and does the setup work they assume away: it wires your issue tracker, your repos, your glossaries and ADR folders, your coding standards, and your verification command into one project configuration — then every skill reads from it. Specs hold their user stories inline, tickets carry typed blocking edges, and one spec can span several repositories with one integration branch and one draft PR per repo.
+Anvil is a plugin that ships [Matt Pocock's engineering skills](https://github.com/mattpocock/skills) alongside its own, and does the setup work they assume away: it wires your issue tracker, your repos, your glossaries and ADR folders, your coding standards, and your verification command into one project configuration — then every skill reads from it. Specs hold their user stories inline, tickets carry typed blocking edges, and one spec can span several repositories with one integration branch and one draft PR per repo.
 
-Anvil does not replace Pocock's plugin. Skills it doesn't change (`tdd`, `grilling`, `domain-modeling`, `code-review`, `prototype`, `research`, ...) are his, and Anvil points at them. There is no CLI, no run directory, no state file, no gate — the tracker is the source of truth for specs and tickets, and `docs/agents/` is the source of truth for how skills read them.
+Skills it doesn't change (`tdd`, `grilling`, `domain-modeling`, `code-review`, `prototype`, `research`, ...) are his, vendored into Anvil, so installing Anvil is all you need. There is no CLI, no run directory, no state file, no gate — the tracker is the source of truth for specs and tickets, and `docs/agents/` is the source of truth for how skills read them.
 
 **14 skills · 7 trackers · 0 CLIs · 0 state files · 100% Markdown config**
 
 ## Install
 
-Anvil is a plugin in each harness; install it, then Pocock's skills for the same harness — Anvil's skills call into them. Run `setup-project` once per project afterwards (see Quickstart).
+Anvil is a plugin in each harness; installing it is all you need. Run `setup-project` once per project afterwards (see Quickstart).
 
 ### Claude Code
 
 ```
 /plugin marketplace add rcmendes/anvil
 /plugin install anvil@anvil
-```
-
-Pocock's skills:
-
-```
-claude plugin install mattpocock-skills@claude-plugins-official
 ```
 
 To try a local checkout instead: `claude --plugin-dir /path/to/anvil`.
@@ -46,13 +40,6 @@ codex plugin marketplace add rcmendes/anvil
 codex plugin add anvil@anvil
 ```
 
-Pocock's skills:
-
-```
-codex plugin marketplace add mattpocock/skills
-codex plugin add mattpocock-skills@mattpocock
-```
-
 To try a local checkout instead: `codex plugin marketplace add /path/to/anvil`, then `codex plugin add anvil@anvil`.
 
 **Sandbox and approvals.** Run with `--sandbox workspace-write --ask-for-approval on-request` (Codex's Auto preset): edits, git commits and local commands inside the workspace run on their own, while network calls and writes outside it pause for approval. `--ask-for-approval never` skips the pauses but keeps the workspace sandbox, so anything outside it is refused — widen to `danger-full-access` only inside a disposable environment. A refused action ends the step as a blocker.
@@ -61,12 +48,6 @@ To try a local checkout instead: `codex plugin marketplace add /path/to/anvil`, 
 
 ```
 devin plugins install rcmendes/anvil
-```
-
-Pocock's skills (his documented Devin path is the skills.sh installer, which copies editable files — updates are manual):
-
-```
-npx skills@latest add mattpocock/skills -a devin
 ```
 
 To try a local checkout instead: `devin plugins install --local /path/to/anvil` (linked to the folder, this machine only).
