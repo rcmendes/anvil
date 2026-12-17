@@ -110,7 +110,7 @@ class LicenceChanged(UpdateFixture):
         before = snapshot(self.project)
         code, out, err = self.run_update(self.up)
         self.assertNotEqual(code, 0)
-        self.assertIn("up", err)
+        self.assertIn("licence up (", err)
         self.assertIn("LICENSE", err)
         self.assertEqual(out, "")
         self.assertEqual(snapshot(self.project), before)
