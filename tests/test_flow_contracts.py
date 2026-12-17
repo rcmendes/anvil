@@ -24,6 +24,8 @@ def section(text, heading):
 
 specify, decompose = read("skills/specify/SKILL.md"), read("skills/decompose/SKILL.md")
 implement, implementer = read("skills/implement/SKILL.md"), read("skills/implementer/SKILL.md")
+spec_mode = read("skills/implement/spec-mode.md")
+both = implement + spec_mode
 story_format = read("skills/specify/story-format.md")
 trackers = {p.stem: p.read_text() for p in (S / "setup-project/trackers").glob("*.md")
             if "." not in p.stem and p.stem not in ("README",)}
@@ -63,7 +65,7 @@ class Handoffs(unittest.TestCase):
         for name in ("specify", "decompose", "implement"):
             self.assertIn("disable-model-invocation: true", FLOW[name].split("\n---\n")[0], name)
         self.assertNotIn("disable-model-invocation", implementer.split("\n---\n")[0])
-        self.assertIn("never this skill, which is user-only", implement)
+        self.assertIn("never this skill, which is user-only", spec_mode)
 
     def test_skills_invoked_by_skills_are_model_invocable_and_documented(self):
         # boot invokes doctor with the Skill tool, so doctor must stay model-invocable and be named.
@@ -274,7 +276,7 @@ class AdapterOperations(unittest.TestCase):
                    "finish", "takeover", "claim without overlap", "submit", "review verdict"):
             with self.subTest(op=op):
                 self.assertIn(op, heads)
-                self.assertIn(f'"{op}"', implement + implementer)
+                self.assertIn(f'"{op}"', both + implementer)
 
     def test_optional_ops_are_gated(self):
         for op in ("claim without overlap", "submit", "review verdict"):
@@ -296,17 +298,17 @@ class ImplementerProtocol(unittest.TestCase):
             self.assertRegex(implementer, rf"(?s){reason}.*blocked: <id>|blocked: <id>.*{reason}")
 
     def test_branch_and_worktree_naming_agree(self):
-        for text in (implement, implementer):
+        for text in (both, implementer):
             self.assertIn("ticket/<id>", text)
         self.assertIn(".worktrees/<id>", implementer)
-        self.assertIn(".worktrees/<id>", implement)
-        self.assertIn("integration/<spec>", implement)
+        self.assertIn(".worktrees/<id>", spec_mode)
+        self.assertIn("integration/<spec>", spec_mode)
 
     def test_isolation_values_agree(self):
         for v in ("worktree", "branch", "current"):
             self.assertIn(f"`{v}`", implementer)
         for v in ("worktree", "branch"):
-            self.assertIn(f"`{v}`", implement)
+            self.assertIn(f"`{v}`", both)
         # 'current' is only ever user-requested, never persisted
         self.assertIn("only from the brief, never from `layout.md`", implementer)
         self.assertIn("only when the user asks for it in words", implement)
@@ -344,7 +346,7 @@ class ImplementerProtocol(unittest.TestCase):
         for mode in ("Review findings", "answer", "merge conflict"):
             self.assertIn(mode, rd)
         for needle in ("same `<name>`", "same brief"):
-            self.assertIn(needle, implement)
+            self.assertIn(needle, both)
 
     def test_work_tracking_claim_forms(self):
         wt = section(implementer, "Work tracking")
@@ -354,41 +356,54 @@ class ImplementerProtocol(unittest.TestCase):
 
 
 class ImplementDispatcher(unittest.TestCase):
+    def test_spec_mode_lives_in_a_reference_file_read_only_for_a_spec(self):
+        self.assertTrue((S / "implement" / "spec-mode.md").is_file())
+        pointer = section(implement, "6. Spec mode")
+        self.assertIn("[spec-mode.md](spec-mode.md)", pointer)
+        self.assertIn("only when the input is a spec", pointer.lower())
+        self.assertIn("ticket mode", pointer.lower())
+        # none of the moved steps stay behind in SKILL.md
+        for moved in ("Integration branches.", "Frontier.", "A merger subagent", "Clean up.",
+                      "**Spec mode.**", "**Review loop (spec mode).**"):
+            self.assertNotIn(moved, implement)
+        self.assertIn("Work tracking (spec mode)", spec_mode)
+        self.assertIn("Work tracking (spec mode)", section(implement, "7. Work tracking"))
+
     def test_human_tickets_never_dispatched(self):
         self.assertIn("Never give it to an agent", implement)
-        self.assertIn("never dispatched", implement)
+        self.assertIn("never dispatched", spec_mode)
 
     def test_review_rules_adr_0004(self):
         adr = read("docs/adr/0004-implementers-run-a-model-invocable-steering-skill.md")
-        self.assertIn("never the spec itself", implement)
+        self.assertIn("never the spec itself", spec_mode)
         self.assertIn("never the spec itself", adr)
-        self.assertIn("2 rounds", implement)
+        self.assertIn("2 rounds", spec_mode)
         self.assertIn("2-round cap", adr)
-        self.assertIn("The author never reviews its own work (ADR 0004)", implement)
-        self.assertIn("never merge", implement.lower())
+        self.assertIn("The author never reviews its own work (ADR 0004)", spec_mode)
+        self.assertIn("never merge", spec_mode.lower())
 
     def test_whole_spec_review_only_at_the_end(self):
-        s7 = re.search(r"7\. \*\*Review\.\*\*.*", implement).group(0)
+        s7 = re.search(r"7\. \*\*Review\.\*\*.*", spec_mode).group(0)
         self.assertIn("and only this one, gets the whole spec", s7)
         self.assertIn("Open no PRs here", s7)
 
     def test_edge_semantics_match_decompose(self):
         for t in ("merge", "snapshot", "release"):
             self.assertIn(f"`{t}`", decompose)
-            self.assertIn(f"`{t}`", implement)
-        self.assertIn("`after`, `related` and `ships_with` never block", implement)
+            self.assertIn(f"`{t}`", spec_mode)
+        self.assertIn("`after`, `related` and `ships_with` never block", spec_mode)
 
     def test_orchestrator_does_no_hands_on_work(self):
-        self.assertIn("you never do hands-on work", implement)
-        self.assertIn("code-review", implement)
+        self.assertIn("you never do hands-on work", spec_mode)
+        self.assertIn("code-review", spec_mode)
 
     def test_branches_kept_on_cleanup(self):
-        self.assertIn("Keep the `ticket/<id>` branches", implement)
-        self.assertNotRegex(implement, r"branch -D")
+        self.assertIn("Keep the `ticket/<id>` branches", spec_mode)
+        self.assertNotRegex(both, r"branch -D")
 
     def test_no_pushing_without_go_ahead(self):
         self.assertIn("do not push unless asked", implement)
-        self.assertIn("Open no PRs here", implement)
+        self.assertIn("Open no PRs here", spec_mode)
 
     def test_layout_is_never_given_verify_by_implement(self):
         self.assertIn("Never write `verify` into `layout.md` here", implement)
@@ -464,35 +479,35 @@ class KeyRules(unittest.TestCase):
         self.assertIn("Do not merge, and do not push unless asked", implement)
 
     def test_implement_spec_mode_orchestration(self):
-        self.assertIn("Pass context pointers only", implement)
-        self.assertIn("git -C <repo> branch integration/<spec> <base>", implement)
-        self.assertIn("Stop on a dirty tree under `branch` isolation", implement)
-        self.assertIn("a ticket is on the frontier when it is `kind: agent`, not done", implement.lower())
-        self.assertIn("never repeat ticket text to a subagent", implement.lower().replace("; never", "; never"))
+        self.assertIn("Pass context pointers only", spec_mode)
+        self.assertIn("git -C <repo> branch integration/<spec> <base>", spec_mode)
+        self.assertIn("Stop on a dirty tree under `branch` isolation", spec_mode)
+        self.assertIn("a ticket is on the frontier when it is `kind: agent`, not done", spec_mode.lower())
+        self.assertIn("never repeat ticket text to a subagent", spec_mode.lower().replace("; never", "; never"))
 
     def test_implement_frontier_and_merge(self):
-        self.assertIn("the upstream ticket is merged into its repo's integration branch", implement)
-        self.assertIn("the user has confirmed the artifact and the version to pin", implement)
-        self.assertIn("When two frontier tickets of one repo list the same path in `touches`".lower(), implement.lower())
-        self.assertIn("A merger subagent merges the reviewed `ticket/<id>` into `integration/<spec>`", implement)
-        self.assertIn("On a conflict it does not resolve anything: abort the merge and re-dispatch", implement)
-        self.assertIn("mark the ticket done through the adapter's \"move status\"", implement)
-        self.assertIn("not merged: report it and keep its dependents blocked", implement)
-        self.assertIn("A ticket that fails or leaves an acceptance criterion unmet", implement)
+        self.assertIn("the upstream ticket is merged into its repo's integration branch", spec_mode)
+        self.assertIn("the user has confirmed the artifact and the version to pin", spec_mode)
+        self.assertIn("When two frontier tickets of one repo list the same path in `touches`".lower(), spec_mode.lower())
+        self.assertIn("A merger subagent merges the reviewed `ticket/<id>` into `integration/<spec>`", spec_mode)
+        self.assertIn("On a conflict it does not resolve anything: abort the merge and re-dispatch", spec_mode)
+        self.assertIn("mark the ticket done through the adapter's \"move status\"", spec_mode)
+        self.assertIn("not merged: report it and keep its dependents blocked", spec_mode)
+        self.assertIn("A ticket that fails or leaves an acceptance criterion unmet", spec_mode)
 
     def test_implement_loop_and_summary(self):
-        self.assertIn("Stop when nothing is runnable", implement)
-        self.assertIn("waiting on you", implement)
-        self.assertIn("recommending that the user open the PRs by running `/anvil:pr <spec ref>`", implement)
-        self.assertNotIn("draft PR", implement)
-        self.assertIn("`git branch -d` refuses them", implement)
-        self.assertIn("tickets waiting on the user, tickets not done and why, and any unmet acceptance criteria", implement)
+        self.assertIn("Stop when nothing is runnable", spec_mode)
+        self.assertIn("waiting on you", spec_mode)
+        self.assertIn("recommending that the user open the PRs by running `/anvil:pr <spec ref>`", spec_mode)
+        self.assertNotIn("draft PR", both)
+        self.assertIn("`git branch -d` refuses them", spec_mode)
+        self.assertIn("tickets waiting on the user, tickets not done and why, and any unmet acceptance criteria", spec_mode)
 
     def test_implement_work_tracking_gate(self):
         self.assertIn("when it is absent, ignore section 7 entirely", implement)
-        self.assertIn("`--steal`", implement)
-        self.assertIn("Surface every open ask at each status report", implement)
-        self.assertIn("`max_attempts` replaces step 5's 2-round cap", implement)
+        self.assertIn("`--steal`", spec_mode)
+        self.assertIn("Surface every open ask at each status report", spec_mode)
+        self.assertIn("`max_attempts` replaces step 5's 2-round cap", spec_mode)
 
     def test_implementer_brief_and_flow(self):
         self.assertIn("the base ref (the integration branch in spec mode)", implementer)
@@ -526,7 +541,7 @@ class RuleSetHandoff(unittest.TestCase):
         self.assertIn(".scratch/standards/<context>.md", implement)
         self.assertIn("`rules` path", section(implement, "4. Build"))
         self.assertIn("same `rules` path", section(implement, "5. Review"))
-        self.assertIn("same `rules` path", section(implement, "6. Spec mode"))
+        self.assertIn("same `rules` path", section(spec_mode, "6. Spec mode"))
 
     def test_resolver_call_contract(self):
         build = section(implement, "4. Build")
@@ -548,7 +563,7 @@ class RuleSetHandoff(unittest.TestCase):
                 self.assertIn(text, build)
 
     def test_spec_mode_builds_one_rules_file_per_context(self):
-        spec = section(implement, "6. Spec mode")
+        spec = section(spec_mode, "6. Spec mode")
         self.assertIn("one rules file per context, so a repo with several contexts gets several", spec)
         self.assertIn("the `rules` path of the ticket's context", spec)
         self.assertNotIn("each repo's `rules` path", spec)
@@ -559,13 +574,13 @@ class RuleSetHandoff(unittest.TestCase):
         self.assertIn("a review whose only findings are `judgement` ones ends the loop", section(implement, "5. Review"))
 
     def test_re_dispatch_policy(self):
-        for name in ("5. Review", "6. Spec mode"):
+        for name, text in (("5. Review", implement), ("6. Spec mode", spec_mode)):
             with self.subTest(section=name):
-                body = section(implement, name)
+                body = section(text, name)
                 self.assertIn("Only `hard` findings from presets and findings against the ticket", body)
                 self.assertIn("`judgement` findings", body)
                 self.assertIn("status report", body)
-        self.assertIn("in the summary", section(implement, "6. Spec mode"))
+        self.assertIn("in the summary", section(spec_mode, "6. Spec mode"))
 
     def test_implementer_follows_the_rules(self):
         self.assertIn("`rules`: the path of the effective rule set", implementer)
