@@ -25,6 +25,15 @@ class Page(HTMLParser):
 
 
 class LandingPageTests(unittest.TestCase):
+    def test_installation_precedes_optional_catalog_and_links_real_evidence(self):
+        source = (ROOT / "site/index.html").read_text()
+        self.assertLess(source.index('id="install"'), source.index('id="skills"'))
+        self.assertIn("Explore all 31 skills", source)
+        self.assertIn("https://github.com/rcmendes/anvil/pull/52", source)
+        self.assertIn("https://github.com/rcmendes/anvil/actions/runs/50135520927", source)
+        self.assertIn('role="status"', source)
+        self.assertIn('href="anvil.svg"', source)
+
     def test_public_commands_match_the_installed_plugin(self):
         source = (ROOT / "site/index.html").read_text()
         commands = set(re.findall(r"/anvil:([a-z-]+)", source))

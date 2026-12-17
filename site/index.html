@@ -5,23 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Anvil connects your repos, issue tracker, and engineering standards to a spec-to-PR workflow for Claude Code, Codex, and Devin.">
   <meta name="theme-color" content="#142d4e">
-  <title>Anvil — Put your engineering workflow to work</title>
+  <title>Anvil — From spec to reviewed PRs</title>
+  <link rel="icon" type="image/svg+xml" href="anvil.svg">
+  <script src="site.js" defer></script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="wrap masthead">
-    <a class="brand" href="#main" aria-label="Anvil home"><span aria-hidden="true">⚒</span> Anvil</a>
+    <a class="brand" href="#main" aria-label="Anvil home"><img src="anvil.svg" width="32" height="32" alt=""> Anvil</a>
     <nav aria-label="Main navigation"><a href="#skills">Skills</a><a href="#walkthrough">How it works</a><a href="https://github.com/rcmendes/anvil">GitHub</a></nav>
   </header>
   <main id="main">
     <section class="wrap hero">
       <div class="intro">
         <p class="release">Open source · Alpha 0.4.0</p>
-        <h1>Good engineering.<br>Your project’s way.</h1>
-        <p class="lead">Give your coding harness the context it needs. Anvil connects your repos, tracker, and standards to a workflow that takes a spec all the way to draft PRs.</p>
+        <h1>From spec to reviewed PRs. Across your repos.</h1>
+        <p class="lead">One plugin for Claude Code, Codex, and Devin—with Matt Pocock’s engineering skills included. Connect your repos, tracker, and standards, then take a spec through implementation and review.</p>
         <div class="actions"><a class="button" href="#install">Install Anvil</a><a class="text-link" href="#walkthrough">See the workflow</a></div>
-        <p class="compatibility">For Claude Code, Codex, and Devin.<br>Matt Pocock’s engineering skills included.</p>
+        <p class="compatibility">Open source. Your tracker stays the source of truth.</p>
       </div>
       <div class="workbench" aria-label="Illustrative Anvil workflow">
         <div class="terminal-bar"><span aria-hidden="true">● ● ●</span> A feature, across your repos</div>
@@ -31,7 +33,7 @@
     </section>
     <section class="context-band"><div class="wrap context-grid"><p><strong>Your tracker</strong>Seven adapters, one operation set.</p><p><strong>Your repositories</strong>One spec can span several repos.</p><p><strong>Your standards</strong>Shared context for every skill.</p></div></section>
     <section class="wrap section" id="walkthrough">
-      <div class="section-heading"><h2>From a conversation<br>to reviewable work.</h2><p>No second source of truth. Specs and tickets live in your tracker; project configuration lives in <code>docs/agents/</code>.</p></div>
+      <div class="section-heading"><h2>From a conversation to reviewable work.</h2><p>No second source of truth. Specs and tickets live in your tracker; project configuration lives in <code>docs/agents/</code>.</p></div>
       <ol class="steps">
         <li><h3>Set the context once</h3><code>/anvil:setup-project</code><p>Choose your topology, tracker, glossary, ADRs, standards, and verify command.</p></li>
         <li><h3>Shape the work</h3><code>/anvil:specify<br>/anvil:decompose</code><p>Write one spec with inline stories. Break it into tickets, each owned by one repo.</p></li>
@@ -39,8 +41,36 @@
         <li><h3>Bring it to review</h3><code>/anvil:pr</code><p>Open one draft PR per repo, with sibling PRs linked and merge order made clear.</p></li>
       </ol>
     </section>
+    <section class="wrap section evidence" id="example" aria-labelledby="example-title">
+      <div class="section-heading"><h2 id="example-title">This page went through the workflow.</h2><p>A real example from this repository: ISSUES-105, “Create GitHub Pages landing site for Anvil.” This was one ticket in one repo; the multi-repo flow above is illustrative.</p></div>
+      <ol class="evidence-trail">
+        <li><strong>Ticket → isolated implementation</strong><p>The ticket called for a landing page, mobile layout, and a deployment that excludes project docs. The work was built on its own branch.</p></li>
+        <li><strong>Verification → review</strong><p>400 unit tests passed, with browser checks at 375px and 1440px. Standards and ticket reviews completed before merge.</p><a href="https://github.com/rcmendes/anvil/pull/52">Inspect PR #52 and its changes</a></li>
+        <li><strong>Merge → published site</strong><p>The main-branch workflow checked the publication boundary and deployed only the site directory.</p><a href="https://github.com/rcmendes/anvil/actions/runs/50135520927">Inspect the successful deployment</a></li>
+      </ol>
+    </section>
+    <section class="wrap section install" id="install">
+      <div><h2>Start with your next project.</h2><p>Install Anvil for your harness, then run <code>/anvil:setup-project</code> in your repository.</p><p>Already have a tracker and conventions? Keep them. That’s the point.</p><a class="text-link" href="https://github.com/rcmendes/anvil#install">Full installation and permissions guide</a></div>
+      <div class="install-options">
+        <p id="copy-status" class="copy-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        <details open><summary>Claude Code</summary><button type="button" class="copy-button" aria-label="Copy Claude Code install commands" hidden>Copy commands</button><pre><code>/plugin marketplace add rcmendes/anvil
+/plugin install anvil@anvil</code></pre></details>
+        <details><summary>Codex</summary><button type="button" class="copy-button" aria-label="Copy Codex install commands" hidden>Copy commands</button><pre><code>codex plugin marketplace add rcmendes/anvil
+codex plugin add anvil@anvil</code></pre></details>
+        <details><summary>Devin</summary><button type="button" class="copy-button" aria-label="Copy Devin install commands" hidden>Copy commands</button><pre><code>devin plugins install rcmendes/anvil</code></pre></details>
+      </div>
+    </section>
     <section class="skills-section" id="skills"><div class="wrap section">
-      <div class="section-heading"><h2>A small layer.<br>A complete workflow.</h2><p>Anvil supplies the project context and includes <a href="https://github.com/mattpocock/skills">Matt Pocock’s engineering skills</a>, with practices for TDD, code review, debugging, and more. One plugin install is all you need.</p></div>
+      <div class="section-heading"><h2>The skills for your next feature.</h2><p>Anvil supplies the project context and includes <a href="https://github.com/mattpocock/skills">Matt Pocock’s engineering skills</a>, with practices for TDD, code review, debugging, and more. One plugin install is all you need.</p></div>
+      <dl class="skill-list">
+        <div><dt>/anvil:setup-project</dt><dd>Configure the project once.</dd></div>
+        <div><dt>/anvil:specify</dt><dd>Turn the conversation into one spec.</dd></div>
+        <div><dt>/anvil:decompose</dt><dd>Break a spec into tickets per repo.</dd></div>
+        <div><dt>/anvil:implement</dt><dd>Build, verify, commit, and review.</dd></div>
+        <div><dt>/anvil:pr</dt><dd>Open linked draft PRs in merge order.</dd></div>
+        <div><dt>/anvil:retro</dt><dd>Find improvements to the harness environment.</dd></div>
+      </dl>
+      <details class="catalog"><summary>Explore all 31 skills</summary>
       <dl class="skill-list">
         <div><dt>/anvil:setup-project</dt><dd>Configure the project once.</dd></div>
         <div><dt>/anvil:boot</dt><dd>Load context and report mismatches.</dd></div>
@@ -74,20 +104,11 @@
         <div><dt>/anvil:wizard</dt><dd>Work through a task interactively.</dd></div>
         <div><dt>/anvil:writing-for-agents</dt><dd>Write instructions a coding harness can act on.</dd></div>
       </dl>
+      </details>
       <p class="tracker-note">GitHub · GitLab · Jira · Linear · Orbit · local files · your own adapter</p>
     </div></section>
-    <section class="wrap section install" id="install">
-      <div><h2>Start with your<br>next project.</h2><p>Install Anvil for your harness, then run <code>/anvil:setup-project</code> in your repository.</p><p>Already have a tracker and conventions? Keep them. That’s the point.</p><a class="text-link" href="https://github.com/rcmendes/anvil#install">Full installation and permissions guide</a></div>
-      <div class="install-options">
-        <details open><summary>Claude Code</summary><pre><code>/plugin marketplace add rcmendes/anvil
-/plugin install anvil@anvil</code></pre></details>
-        <details><summary>Codex</summary><pre><code>codex plugin marketplace add rcmendes/anvil
-codex plugin add anvil@anvil</code></pre></details>
-        <details><summary>Devin</summary><pre><code>devin plugins install rcmendes/anvil</code></pre></details>
-      </div>
-    </section>
     <aside class="wrap status-note"><strong>Early software. Explicit evidence.</strong><p>Anvil is in alpha. Harness capabilities and adapter verification vary. Read the <a href="https://github.com/rcmendes/anvil/blob/main/docs/STATUS.md">verification record</a> before relying on a workflow.</p></aside>
   </main>
-  <footer class="wrap"><a class="brand" href="#main">Anvil</a><p>Open source. MIT licensed.</p><a href="https://github.com/rcmendes/anvil">Source &amp; documentation</a></footer>
+  <footer class="wrap"><a class="brand" href="#main"><img src="anvil.svg" width="32" height="32" alt=""> Anvil</a><p>Open source. MIT licensed.</p><a href="https://github.com/rcmendes/anvil">Source &amp; documentation</a></footer>
 </body>
 </html>
