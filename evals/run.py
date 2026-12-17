@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Run anvil skills for real, headless, on a fixture workspace and grade what they produce.
 
-Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|implement-spec|config ...] [--budget USD] [--keep]
+Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|implement-spec|pr|config ...] [--budget USD] [--keep]
 Costs model calls; not part of the unit-test suite.
+
+The pr case never opens a pull request on a real remote. Each fixture repo's `origin` is a bare
+repository inside the eval's temp dir (a file:// URL, which the skill classifies as neither GitHub
+nor GitLab, so it writes bodies and opens nothing); `gh` and `glab` on PATH are stubs that refuse
+and log the call; and the grader fails on any remote URL outside the temp dir.
 
 Each harness installs the checkout its own way and removes it afterwards, even when a case fails:
 - claude: `--plugin-dir` on every invocation; nothing persists to remove.
@@ -89,6 +94,7 @@ PROMPTS = {
     "implement-spec": lambda h: (f"{user_only_ref(h, 'implement')} statement-export\n\n"
                                  "Spec mode: the spec is in the local tracker, feature statement-export. "
                                  f"{NO_USER}"),
+    "pr": lambda h: f"{user_only_ref(h, 'pr')} statement-export\n\nShip the feature statement-export. {NO_USER}",
     "config": lambda h: (f"{user_only_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
                          f"branch; for kotlin, design profiles hexagonal and ddd, guideline "
                          f"kotlin-backend. {NO_USER}"),
@@ -270,7 +276,8 @@ def run_case(name, budget, keep, harness="claude"):
         elif name == "setup-project":
             fixture.build(d, claude_md=True, configured=False)  # a CLAUDE.md but no anvil docs yet
         else:
-            fixture.build(d, spec=name in ("decompose", "implementer", "implement-ticket", "implement-spec"),
+            fixture.build(d, spec=name in ("decompose", "implementer", "implement-ticket", "implement-spec", "pr"),
+                          pr=name == "pr",
                           ticket=name in ("implementer", "implement-ticket"),
                           tickets=name == "implement-spec",
                           probe=name == "refused-run")
@@ -279,6 +286,8 @@ def run_case(name, budget, keep, harness="claude"):
         try:
             HARNESS_INSTALL[harness]()
             env = {"ANVIL_HOME": str(machine)}
+            if name == "pr":  # stub gh/glab first on PATH: a PR CLI call is refused and logged
+                env["PATH"] = f"{d / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"
             if name == "setup-project":
                 # the case grades idempotence, so the skill runs twice on the same workspace
                 first_out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env)
@@ -309,6 +318,8 @@ def run_case(name, budget, keep, harness="claude"):
             fails = graders.grade_refused_run(report)
         elif name == "implement-ticket":
             fails = graders.grade_implement_ticket(d / "api")
+        elif name == "pr":
+            fails = graders.grade_pr(d, report)
         elif name == "implement-spec":
             fails = graders.grade_implement_spec(d / "api", report)
         else:
