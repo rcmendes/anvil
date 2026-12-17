@@ -6,7 +6,7 @@ Anvil's code is prose: `skills/<name>/SKILL.md`. These are the rules `code-revie
 
 - One folder per skill, one `SKILL.md` inside. The folder name equals the frontmatter `name`.
 - Frontmatter has `name` and a quoted `description`. The description says what the skill does and when to use it, in one or two sentences.
-- Set `disable-model-invocation: true` on skills the user starts on purpose (`setup-project`, `specify`, `decompose`, `implement`, `ship`, `standards-review`, `ask`, `retro`, `config`, `walkthrough`). Leave it off for skills a model should reach for on its own (`boot`, `grill`, `doctor` (called by `boot`)).
+- Set `disable-model-invocation: true` on skills the user starts on purpose (`setup-project`, `specify`, `decompose`, `implement`, `ship`, `standards-review`, `ask`, `shape`, `retro`, `config`, `walkthrough`). Leave it off for skills a model should reach for on its own (`boot`, `grill`, `doctor` (called by `boot`)).
 - Start the body with `# <Name>` and a one-line statement of the job.
 - A skill adapted from another source says so right after that line: `Adapted from <source> (<skill>), <licence>.`
 - Steps are numbered, imperative, and name the exact file, command or skill they use. No step says "as appropriate" without saying who decides.

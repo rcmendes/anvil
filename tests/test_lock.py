@@ -14,8 +14,11 @@ BASELINE = "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3"
 VENDORED = {
     "code-review", "codebase-design", "diagnosing-bugs", "domain-modeling", "grilling", "handoff",
     "improve-codebase-architecture", "pr", "prototype", "research", "tdd", "teach",
-    "to-questionnaire", "triage", "wait-what", "wayfinder", "writing-for-agents",
+    "to-questionnaire", "triage", "wait-what", "shape", "writing-for-agents",
 }
+# Adapted skills: Anvil-owned from the rename on, the lock entry keeps the upstream folder name.
+ANVIL_OWNED = {"shape": "anvil"}
+RENAMED = {"shape": "wayfinder"}
 
 
 class LockEntries(unittest.TestCase):
@@ -25,12 +28,12 @@ class LockEntries(unittest.TestCase):
     def test_the_seventeen_vendored_folders_have_an_entry(self):
         self.assertEqual(set(self.lock["skills"]), VENDORED)
 
-    def test_each_entry_is_upstream_owned_at_the_baseline_commit(self):
+    def test_each_entry_is_owned_as_expected_at_the_baseline_commit(self):
         for name, entry in self.lock["skills"].items():
             with self.subTest(skill=name):
-                self.assertEqual(entry["owner"], "upstream")
+                self.assertEqual(entry["owner"], ANVIL_OWNED.get(name, "upstream"))
                 self.assertEqual(entry["commit"], BASELINE)
-                self.assertTrue(entry["upstream_path"].endswith("/" + name))
+                self.assertTrue(entry["upstream_path"].endswith("/" + RENAMED.get(name, name)))
                 self.assertRegex(entry["hash"], r"^[0-9a-f]{64}$")
 
     def test_recorded_hash_matches_the_folder(self):

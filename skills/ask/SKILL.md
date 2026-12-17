@@ -46,7 +46,7 @@ The route most work travels. Where a Anvil skill replaces a stock one, use the A
 
 ## 4. On-ramps that route differently
 
-- **A huge, foggy effort** → `/wayfinder` (stock) charts the map; when it clears, go to `/anvil:specify`, not `to-spec`.
+- **A huge, foggy effort** → `/anvil:shape` charts the map; when it clears, go to `/anvil:specify`, not `to-spec`.
 - **Bugs and requests piling up** → `/triage` (stock); the agent-ready issues it produces go to `/anvil:implement`.
 - **Something broken** → `/diagnosing-bugs` (stock); the fix goes through `/anvil:implement`.
 - **Explain how a ticket or spec's committed changes fit together** → `/anvil:walkthrough`. Optional, before or after shipping; not a review gate. `--export` asks where to save Markdown and, on request, offline HTML. A flow explanation describes the system at a revision; a walkthrough describes a change; `retro` improves the working environment.

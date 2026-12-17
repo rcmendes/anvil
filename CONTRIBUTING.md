@@ -13,7 +13,7 @@ Anvil is a set of prose skills (`skills/<name>/SKILL.md`). Write them as [CODING
 
 ## Model invocation
 
-`disable-model-invocation: true` makes a skill user-only: the model cannot start it with the Skill tool. Set it on skills that write or publish (`specify`, `decompose`, `implement`, `ship`, `setup-project`, `standards-review`, `ask`, `retro`, `config`, `walkthrough`). A skill that another anvil skill invokes with the Skill tool (`boot`, called by `grill`; `doctor`, called by `boot`) must not set it, or the caller breaks silently.
+`disable-model-invocation: true` makes a skill user-only: the model cannot start it with the Skill tool. Set it on skills that write or publish (`specify`, `decompose`, `implement`, `ship`, `setup-project`, `standards-review`, `ask`, `shape`, `retro`, `config`, `walkthrough`). A skill that another anvil skill invokes with the Skill tool (`boot`, called by `grill`; `doctor`, called by `boot`) must not set it, or the caller breaks silently.
 
 ## Verifying a skill change
 
