@@ -1,11 +1,11 @@
 ---
-name: ship
+name: pr
 description: "Open the draft PRs for a finished spec or ticket set across the workspace's repos: merge order from the tickets' blocking edges, developer-oriented bodies, sibling PRs linked. Use after the work is done and before review."
 disable-model-invocation: true
 triggers: [user]
 ---
 
-# Ship
+# PR
 
 When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
 
@@ -180,4 +180,4 @@ Add one line under Description in every body when there are two or more PRs: "Me
 - GitHub markdown for readability, not decoration: tables for decisions and related PRs, the alert for merge blockers only, task lists for dependencies, `<org>/<repo>#<n>` shorthand so links autolink, backticks for identifiers. Long evidence goes in `<details><summary>...</summary>`. No headings deeper than `####`.
 - No CI directive lines; Depends on and the merge order carry the dependency.
 
-Door and blast radius adapted from mattpocock/skills (pr), MIT License. Ported from kinetic's ship skill. The `scripts/ship.py` helpers adapt ideas from investor-toolkit's open-multi-repo-prs (remote parsing, three-state PR lookup, dependency ordering); the implementation is original.
+Adapted from mattpocock/skills (`pr`), MIT License. It takes the door and the blast radius. Ported from kinetic's ship skill. The `scripts/ship.py` helpers adapt ideas from investor-toolkit's open-multi-repo-prs (remote parsing, three-state PR lookup, dependency ordering); the implementation is original.

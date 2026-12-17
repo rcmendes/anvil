@@ -2,7 +2,7 @@
 
 Anvil's skills are written once, in Claude Code's words (ADR 0007). This file is not a skill: it is the shared reference every `SKILL.md` links once. For each Claude feature it gives the Codex and Devin equivalent, or the fallback a skill follows when the feature is missing or unusable. A skill decides by the tools it has in front of it — never by detecting which harness it is running in.
 
-The fallbacks apply to every skill the harness runs for Anvil, Pocock's skills included: while Anvil runs `grilling`, `domain-modeling`, `tdd`, `code-review` or any other Pocock skill, the same rules below govern it, and Anvil does not patch or vendor them.
+The fallbacks apply to every skill the harness runs for Anvil, the skills taken from Pocock's repository included: while Anvil runs `grilling`, `domain-modeling`, `tdd`, `code-review` or any other skill it ships, the same rules below govern it.
 
 ## Feature map
 
@@ -50,15 +50,15 @@ No skill is degraded: the Skill tool, `AskUserQuestion`, parallel sub-agents and
 
 ### Codex
 
-- **Skill calls use the fallback** (no Skill tool): `boot` (calls `doctor`), `grill` (calls `boot`, `grilling`, `domain-modeling`), `implement` (calls `implementer`, `code-review`, `pr`), `implementer` (calls `tdd`). Pocock's skills called this way degrade the same way.
-- **Questions outside Plan mode** (no usable multiple-choice tool): `ask`, `config`, `decompose`, `grill`, `implement`, `retro`, `setup-project`, `ship`, `standards-review` and `walkthrough` ask in numbered text blocks.
+- **Skill calls use the fallback** (no Skill tool): `boot` (calls `doctor`), `grill` (calls `boot`, `grilling`, `domain-modeling`), `implement` (calls `implementer`, `code-review`), `implementer` (calls `tdd`). Pocock's skills called this way degrade the same way.
+- **Questions outside Plan mode** (no usable multiple-choice tool): `ask`, `config`, `decompose`, `grill`, `implement`, `retro`, `setup-project`, `pr`, `standards-review` and `walkthrough` ask in numbered text blocks.
 - **Spec mode**: `implement` dispatches Implementers one at a time where parallel sub-agents are unavailable or capped.
 - **Refusals**: Codex's sandbox and approval settings can refuse a git write, script run or network call; the skill stops as a blocker rather than working around it.
 - **Explicit `$skill` invocation in `codex exec`**: broken upstream — explicit-only skills are excluded from the advertised list and the `$skill` mention never expands (openai/codex#40600, #23454; the TUI picker works). The eval runner works around it by pointing codex at the installed `SKILL.md` path; interactive Codex CLI users invoke `$anvil:<skill>` normally.
 
 ### Devin
 
-- **Script runs under the default permission mode**: the default print mode refuses script runs (spike, ADR 0007). `doctor`, `config`, `setup-project`, `ship`, `standards-review` and `walkthrough` run bundled scripts, and `implement` runs the standards resolver; each stops as a blocker on a refusal. The fix is the permission setting, not a workaround: Devin's smart permission mode lets judged-safe commands run (the evals use it).
+- **Script runs under the default permission mode**: the default print mode refuses script runs (spike, ADR 0007). `doctor`, `config`, `setup-project`, `pr`, `standards-review` and `walkthrough` run bundled scripts, and `implement` runs the standards resolver; each stops as a blocker on a refusal. The fix is the permission setting, not a workaround: Devin's smart permission mode lets judged-safe commands run (the evals use it).
 - **Skill calls**: native — Devin calls a skill in another plugin by name as `<plugin>:<skill>`, so no skill-call fallback is needed.
 - **Questions and sub-agents**: Devin's own prompt and foreground/background sub-agents cover the Claude features; where a question prompt is unusable, the numbered text-block fallback applies.
 - **Refusals**: Devin's permission mode can refuse a git write, script run or network call; the skill stops as a blocker rather than working around it.

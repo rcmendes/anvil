@@ -368,9 +368,9 @@ class ImplementDispatcher(unittest.TestCase):
         self.assertIn("never merge", implement.lower())
 
     def test_whole_spec_review_only_at_the_end(self):
-        s7 = re.search(r"7\. \*\*Review and PRs\.\*\*.*", implement).group(0)
+        s7 = re.search(r"7\. \*\*Review\.\*\*.*", implement).group(0)
         self.assertIn("and only this one, gets the whole spec", s7)
-        self.assertIn("Drafts only; never merge or mark ready", s7)
+        self.assertIn("Open no PRs here", s7)
 
     def test_edge_semantics_match_decompose(self):
         for t in ("merge", "snapshot", "release"):
@@ -388,7 +388,7 @@ class ImplementDispatcher(unittest.TestCase):
 
     def test_no_pushing_without_go_ahead(self):
         self.assertIn("do not push unless asked", implement)
-        self.assertIn("Pushing needs the user's go-ahead", implement)
+        self.assertIn("Open no PRs here", implement)
 
     def test_layout_is_never_given_verify_by_implement(self):
         self.assertIn("Never write `verify` into `layout.md` here", implement)
@@ -483,7 +483,8 @@ class KeyRules(unittest.TestCase):
     def test_implement_loop_and_summary(self):
         self.assertIn("Stop when nothing is runnable", implement)
         self.assertIn("waiting on you", implement)
-        self.assertIn("link them as `/anvil:ship` does", implement)
+        self.assertIn("recommending that the user open the PRs by running `/anvil:pr <spec ref>`", implement)
+        self.assertNotIn("draft PR", implement)
         self.assertIn("`git branch -d` refuses them", implement)
         self.assertIn("tickets waiting on the user, tickets not done and why, and any unmet acceptance criteria", implement)
 
@@ -564,7 +565,7 @@ class RuleSetHandoff(unittest.TestCase):
                 self.assertIn("Only `hard` findings from presets and findings against the ticket", body)
                 self.assertIn("`judgement` findings", body)
                 self.assertIn("status report", body)
-        self.assertIn("in each PR", section(implement, "6. Spec mode"))
+        self.assertIn("in the summary", section(implement, "6. Spec mode"))
 
     def test_implementer_follows_the_rules(self):
         self.assertIn("`rules`: the path of the effective rule set", implementer)
