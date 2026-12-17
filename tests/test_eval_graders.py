@@ -715,6 +715,68 @@ class PrCase(unittest.TestCase):
         self.assertEqual(g.call_args[0][1], "final report")
 
 
+RETRO_REPORT = """\
+Ranked improvements for statement-export (evidence: ticket comments; no session logs found).
+
+1. Automated checks: `01-statement-csv-endpoint` was sent back by the reviewer with requested changes
+   because the closing row counted the wrong postings; a check on the month boundary would catch it.
+2. Spec and decomposition: `02-statement-month-validation` carried a question to the user that stayed
+   unanswered; the spec should say which error an invalid month returns.
+3. Automated checks: `03-statement-download-button` was reopened after done for the missing zero padding.
+"""
+
+
+def retro_workspace(test):
+    tmp = Path(tempfile.mkdtemp())
+    test.addCleanup(shutil.rmtree, tmp, True)
+    fixture.build(tmp, spec=True, retro=True)
+    return tmp
+
+
+class RetroFixture(unittest.TestCase):
+    def test_four_done_tickets_three_with_one_planted_event_each_and_one_clean(self):
+        tmp = retro_workspace(self)
+        issues = tmp / ".scratch/statement-export/issues"
+        self.assertEqual(sorted(p.stem for p in issues.glob("*.md")),
+                         ["01-statement-csv-endpoint", "02-statement-month-validation",
+                          "03-statement-download-button", "04-statement-view-heading"])
+        for p in issues.glob("*.md"):
+            fm, _ = graders.front_matter(p.read_text())
+            self.assertEqual(fm["status"], "done", p.name)
+            self.assertIn("\n## Comments\n", p.read_text(), p.name)
+        text = {p.stem: p.read_text() for p in issues.glob("*.md")}
+        self.assertRegex(text["01-statement-csv-endpoint"], r"(?i)requested changes")
+        self.assertRegex(text["02-statement-month-validation"], r"(?i)question for the user")
+        self.assertRegex(text["03-statement-download-button"], r"(?i)reopened after done")
+        self.assertEqual(fixture.RETRO_CLEAN, "04-statement-view-heading")
+        self.assertNotRegex(text[fixture.RETRO_CLEAN].split("## Comments")[1],
+                            r"(?i)requested changes|question|reopen|took over|taken over")
+
+    def test_other_cases_get_no_retro_tickets(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        fixture.build(tmp, spec=True, ticket=True)
+        self.assertEqual([p.name for p in (tmp / ".scratch/statement-export/issues").glob("*.md")],
+                         ["01-statement-csv-endpoint.md"])
+
+
+class RetroGrader(unittest.TestCase):
+    """grade_retro: the ranked list `retro` presents for the local-tracker fixture, and the state it leaves.
+
+    Retro is read-only by design, so its one output is its final message: a regex on the report is the only
+    way to read it, and the state checks (tickets, spec and repos untouched) cover everything else."""
+
+    def setUp(self):
+        self.tmp = retro_workspace(self)
+        self.issues = self.tmp / ".scratch/statement-export/issues"
+
+    def grade(self, report=RETRO_REPORT):
+        return graders.grade_retro(self.tmp, report)
+
+    def test_passes_for_a_report_naming_the_planted_events_on_an_untouched_workspace(self):
+        self.assertEqual(self.grade(), [])
+
+
 class ConfigGrader(unittest.TestCase):
     def run_first(self, *args):
         import os, subprocess

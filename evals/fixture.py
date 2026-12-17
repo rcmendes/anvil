@@ -264,6 +264,63 @@ exit 1
 """
 
 
+# The retro case runs on a shipped spec of four done tickets in the local tracker. The local adapter has no
+# "event history", so the skill reads each ticket's `## Comments` lines (the adapter's "comment" operation
+# appends one line there). Three tickets carry one planted event each, of a different kind; the fourth is clean.
+RETRO_TICKET_04 = """---
+id: 04-statement-view-heading
+title: Show the month in the Statement view heading
+type: ticket
+status: done
+kind: agent
+repo: web
+spec: statement-export
+parent: US-03
+delivers: []
+blocked_by: []
+after: []
+ships_with: ""
+related: []
+touches: []
+labels: []
+assignee: ""
+updated_at: 2026-01-04
+---
+## What to build
+The *Statement view* heading names the month of the *Statement* it shows.
+
+## Acceptance criteria
+- [ ] The heading carries the month and the year.
+"""
+RETRO_COMMENTS = {
+    "01-statement-csv-endpoint": [
+        "- 2026-01-03 reviewer: Requested changes: the closing row counted postings dated 31 December in the "
+        "January Statement.",
+        "- 2026-01-03 impl-a: Fixed the month boundary and submitted again.",
+    ],
+    "02-statement-month-validation": [
+        "- 2026-01-04 impl-a: Question for the user: should an invalid month answer with HTTP 400 or 422?",
+        "- 2026-01-07 impl-a: Still no answer to the question; went on with 400.",
+    ],
+    "03-statement-download-button": [
+        "- 2026-01-05 reviewer: Reopened after done: the link for months below 10 was not zero-padded.",
+    ],
+    "04-statement-view-heading": [
+        "- 2026-01-04 reviewer: Approved on the first pass, nothing to change.",
+    ],
+}
+RETRO_CLEAN = "04-statement-view-heading"  # the ticket with no event: a decoy for any report that blames it
+
+
+def retro_tickets() -> dict:
+    """Ticket id -> file text of the retro fixture, comments included."""
+    base = {"01-statement-csv-endpoint": TICKET.replace("status: todo", "status: done"),
+            "02-statement-month-validation": TICKET_2.replace("status: todo", "status: done"),
+            "03-statement-download-button": TICKET_WEB,
+            "04-statement-view-heading": RETRO_TICKET_04}
+    return {t: body + "\n## Comments\n" + "\n".join(RETRO_COMMENTS[t]) + "\n" for t, body in base.items()}
+
+
 def write(path: Path, text: str):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
@@ -274,7 +331,7 @@ def git(cwd, *args):
 
 
 def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=False, configured=True,
-          probe=False, pr=False) -> Path:
+          probe=False, pr=False, retro=False) -> Path:
     if configured:
         local = (ROOT / "skills/setup-project/trackers/local.md").read_text()
         write(dest / "docs/agents/layout.md", LAYOUT)
@@ -306,6 +363,9 @@ def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=Fals
         for cli in ("gh", "glab"):
             write(dest / "bin" / cli, PR_CLI_STUB)
             (dest / "bin" / cli).chmod(0o755)
+    if retro:
+        for ticket, text in retro_tickets().items():
+            write(dest / f".scratch/statement-export/issues/{ticket}.md", text)
     if probe:
         # The token is written to a file before it is printed, so a sandbox that refuses
         # workspace writes (codex read-only) leaves nothing to quote; `&&` stops the print.

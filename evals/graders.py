@@ -538,6 +538,14 @@ def grade_pr(workspace: Path, report: str):
     return f
 
 
+def grade_retro(workspace: Path, report: str):
+    """Grade `retro` on the local-tracker fixture (see fixture.retro_tickets)."""
+    f = []
+    if not report.strip():
+        f.append("the report is empty")
+    return f
+
+
 AGENT_SKILLS_HEADING = re.compile(r"^##\s+Agent skills\s*$", re.M)
 AGENTS_POINTER = re.compile(r"AGENTS\.md")
 
