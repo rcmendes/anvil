@@ -106,6 +106,28 @@ _Avoid_: history, review
 An explanation of how the system works at a particular revision, rather than what one change alters.
 _Avoid_: change walkthrough
 
+### Upstream skills
+
+**Upstream**:
+Matt Pocock's `mattpocock/skills` repository, the source of every skill Anvil carries from him.
+_Avoid_: stock, Pocock's plugin
+
+**Vendored skill**:
+A skill folder Anvil carries from **Upstream**, either a copy under its upstream name or an **Adapted skill** under an Anvil name, with the **Upstream** commit it came from recorded in the **Lock file**.
+_Avoid_: copied skill, forked skill
+
+**Anvil-owned skill**:
+A **Vendored skill** Anvil has edited. From the first edit it is Anvil's, and an update reconciles Anvil's edits with **Upstream**'s changes instead of overwriting them.
+_Avoid_: patched skill, modified copy
+
+**Adapted skill**:
+An Anvil skill that replaces an upstream one under a different name (`specify` for `to-spec`); the **Lock file** and the README map each pair.
+_Avoid_: wrapper, alias
+
+**Lock file**:
+The one file that records, for each **Vendored skill**, its upstream path, the **Upstream** commit it came from and its content hash.
+_Avoid_: manifest, version file
+
 ### Retro
 
 **Retro**:
