@@ -7,8 +7,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = sorted(p.parent for p in (ROOT / "skills").glob("*/SKILL.md"))
 # Vendored skills (ADR 0008) are carried verbatim from upstream, so the harness-wording checks below
-# do not apply to the ones the lock file records; Anvil's own skills are checked as before.
-VENDORED = set(json.loads((ROOT / "skills.lock.json").read_text())["skills"])
+# do not apply to the lock entries whose owner is `upstream`; Anvil's own skills, and any skill later
+# marked Anvil-owned in the lock, are checked as before.
+
+
+def upstream_owned(lock: dict) -> set:
+    return {name for name, entry in lock["skills"].items() if entry.get("owner") == "upstream"}
+
+
+VENDORED = upstream_owned(json.loads((ROOT / "skills.lock.json").read_text()))
 OWN_SKILLS = [s for s in SKILLS if s.name not in VENDORED]
 # Backticked paths inside a skill dir, e.g. `scripts/ship.py`, `format.md`, `trackers/orbit.md`.
 REF = re.compile(r"`((?:[\w-]+/)*[\w.-]+\.(?:md|py|html))`")
@@ -25,6 +32,15 @@ def frontmatter(skill: Path) -> dict:
 
 
 class SkillStructure(unittest.TestCase):
+    def test_exemption_covers_only_upstream_owned_entries(self):
+        lock = {"skills": {"a": {"owner": "upstream"}, "b": {"owner": "anvil"}}}
+        self.assertEqual(upstream_owned(lock), {"a"})
+
+    def test_vendored_folder_has_no_nested_copy_of_itself(self):
+        for name in VENDORED:
+            with self.subTest(skill=name):
+                self.assertFalse((ROOT / "skills" / name / name).exists())
+
     def test_user_only_lists_name_every_user_only_skill(self):
         user_only = {s.name for s in OWN_SKILLS if frontmatter(s).get("disable-model-invocation") == "true"}
         for doc in ("CODING_STANDARDS.md", "CONTRIBUTING.md"):
