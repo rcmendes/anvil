@@ -15,7 +15,7 @@ Build one piece of work, test-first, in its own worktree or branch.
 
 Adapted from mattpocock/skills (`implement`), MIT License.
 
-Two modes: ticket mode (sections 1-5, build steps in the `implementer` skill) builds one ticket; spec mode (section 6, in `spec-mode.md`) orchestrates a whole spec across its tickets and repos. When `docs/agents/work-tracking.md` exists, both modes also follow section 7; when it is absent, ignore section 7 entirely.
+Two modes: ticket mode (sections 1-5, build steps in the `implementer` skill) builds one ticket; spec mode (section 6, in `spec-mode.md`) orchestrates a whole spec across its tickets and repos. When `docs/agents/work-tracking.md` exists, both modes also follow section 7 ([work-tracking.md](work-tracking.md)); when it is absent, ignore section 7 entirely.
 
 ## Read first
 
@@ -71,7 +71,4 @@ Only when the input is a spec (not a ticket), read [spec-mode.md](spec-mode.md) 
 
 ## 7. Work tracking
 
-Only when `docs/agents/work-tracking.md` exists; otherwise nothing here applies. Use its operations by name, with one agent identity `<name>` for the whole run (in spec mode, the dispatcher gives each implementer its own).
-
-- **Implementer side.** Claim, heartbeat, checkpoint, blocked, submit and failure handling are written in the `implementer` skill (ADR 0004); this section covers only the dispatcher side. Give each implementer its own `<name>`, and keep that `<name>` for every re-dispatch on the same ticket: its plain "claim" then renews its own lease, live or stale, with no takeover.
-- When the input is a spec, also read "Work tracking (spec mode)" in [spec-mode.md](spec-mode.md).
+Only when `docs/agents/work-tracking.md` exists, read [work-tracking.md](work-tracking.md) and follow it; otherwise do not read it and nothing here applies.
