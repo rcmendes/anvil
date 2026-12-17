@@ -25,7 +25,7 @@ Adapted from mattpocock/skills (`retro`), MIT License.
 
 ## 1. Collect the spec's tickets
 
-Expand the spec to its tickets as `/anvil:ship` step 1 does (through the adapter's `fetch`), keeping every status, and note each ticket's `repo`. With the optional operation "spec rollup", take the totals from it.
+Expand the spec to its tickets as `/anvil:pr` step 1 does (through the adapter's `fetch`), keeping every status, and note each ticket's `repo`. With the optional operation "spec rollup", take the totals from it.
 
 ## 2. Gather the evidence
 

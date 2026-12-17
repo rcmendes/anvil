@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Deterministic helpers for the ship skill: remote parsing, PR lookup, merge order.
+"""Deterministic helpers for the pr skill: remote parsing, PR lookup, merge order.
 
-Anvil's ship skill keeps repo scope in layout.md and merge edges in the tickets'
+Anvil's pr skill keeps repo scope in layout.md and merge edges in the tickets'
 declared blocking edges; this script only covers the three judgment-free steps an
 agent is most likely to get wrong:
 
