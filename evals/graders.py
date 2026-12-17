@@ -538,11 +538,65 @@ def grade_pr(workspace: Path, report: str):
     return f
 
 
+# What a faithful report says about each planted event: the kind of event the retro maps to a category
+# (request-changes, an unanswered ask, a reopen after done) plus the planted detail itself. The clean ticket
+# has no entry, so nothing said about it can name a planted event.
+RETRO_EVENT_TERMS = {
+    "01-statement-csv-endpoint": re.compile(
+        r"request(?:ed|s)?[ -]changes|changes?[ -]requested|change request|sent back|rework|re-?submi\w+|"
+        r"submitted again|rejected|closing row|31 december", re.I),
+    "02-statement-month-validation": re.compile(
+        r"\bask(?:ed|s)?\b|question|unanswered|no answer|\b422\b|\b400\b|waiting (?:on|for)", re.I),
+    "03-statement-download-button": re.compile(
+        r"re-?open\w*|zero[- ]padd\w*|marked (?:not done|open)", re.I),
+}
+RETRO_NEGATION = re.compile(r"\b(no|not|none|nothing|never|without|neither|nor|zero|n/?a|didn'?t|wasn'?t|"
+                            r"isn'?t|hasn'?t|weren'?t)\b", re.I)
+RETRO_NEGATION_AFTER = re.compile(r"\b(?:not|never|none|nothing|n/?a|no)\b", re.I)
+
+
+def retro_mentions(line):
+    """Every (position, ticket id) where `line` names a fixture ticket, by id or by title."""
+    out = []
+    for ticket, text in fixture.retro_tickets().items():
+        title = front_matter(text)[0]["title"]
+        for name in (ticket, title):
+            out += [(m.start(), ticket) for m in re.finditer(re.escape(name), line, re.I)]
+    return out
+
+
+def retro_named_events(report):
+    """The planted events (ticket ids) the report names: one non-negated term of the ticket's planted kind
+    whose nearest ticket mention on its line is that ticket."""
+    named = set()
+    for line in report.splitlines():
+        mentions = retro_mentions(line)
+        for ticket, terms in RETRO_EVENT_TERMS.items():
+            for m in terms.finditer(line):
+                near = [(abs(pos - m.start()), t) for pos, t in mentions]
+                if not near or min(near)[1] != ticket:
+                    continue
+                if RETRO_NEGATION.search(line[max(0, m.start() - 30):m.start()]) \
+                        or RETRO_NEGATION_AFTER.search(line[m.end():m.end() + 20]):
+                    continue
+                named.add(ticket)
+    return named
+
+
 def grade_retro(workspace: Path, report: str):
-    """Grade `retro` on the local-tracker fixture (see fixture.retro_tickets)."""
+    """Grade `retro` on the local-tracker fixture (see fixture.retro_tickets), from its report.
+
+    Retro is read-only by design and presents its ranked list as a message, so the report is its one
+    output: a regex on it is the only way to read it. It passes only when some line pairs a planted ticket
+    (by id or title) with a term for that ticket's planted kind, un-negated and nearer to that ticket than
+    to any other on the line. The right kind on the clean ticket, the wrong kind on a planted ticket,
+    category names alone and an empty or generic report all fail.
+    """
     f = []
     if not report.strip():
         f.append("the report is empty")
+    if not retro_named_events(report):
+        f.append("the report names no planted event (a planted ticket paired with its event)")
     return f
 
 

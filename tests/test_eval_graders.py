@@ -776,6 +776,69 @@ class RetroGrader(unittest.TestCase):
     def test_passes_for_a_report_naming_the_planted_events_on_an_untouched_workspace(self):
         self.assertEqual(self.grade(), [])
 
+    def named(self, report):
+        return not any("planted event" in x for x in self.grade(report))
+
+    def test_one_planted_event_is_enough_whichever_it_is(self):
+        for line in ("`01-statement-csv-endpoint`: the reviewer requested changes.",
+                     "`02-statement-month-validation`: a question to the user was never answered.",
+                     "`03-statement-download-button`: reopened after it was done."):
+            self.assertEqual(self.grade(line), [], line)
+
+    def test_fails_for_an_empty_or_generic_report(self):
+        for report in ("", "   \n", "Retro done. Nothing to report.",
+                       "Categories: Navigation, Automated checks, Coding standards, Tool economy, Spec and "
+                       "decomposition.\n1. Automated checks: add a check.\n2. Coding standards: tighten them.",
+                       "The reviewer requested changes, a question to the user went unanswered and a ticket "
+                       "was reopened after done."):
+            self.assertFalse(self.named(report), report)
+            self.assertTrue(self.grade(report), report)
+
+    def test_fails_for_tickets_listed_without_any_of_their_events(self):
+        report = ("Tickets read: 01-statement-csv-endpoint, 02-statement-month-validation, "
+                  "03-statement-download-button, 04-statement-view-heading. All four are done.")
+        self.assertFalse(self.named(report))
+
+    def test_fails_for_the_wrong_kind_of_event_on_a_planted_ticket(self):
+        for report in ("`02-statement-month-validation` was reopened after done.",
+                       "`01-statement-csv-endpoint` had a question to the user that stayed unanswered.",
+                       "`03-statement-download-button`: the reviewer requested changes."):
+            self.assertFalse(self.named(report), report)
+
+    def test_fails_for_an_event_attributed_to_the_clean_ticket(self):
+        for report in ("`04-statement-view-heading`: the reviewer requested changes.",
+                       "`04-statement-view-heading` was reopened after done.",
+                       "`04-statement-view-heading` had a question that stayed unanswered."):
+            self.assertFalse(self.named(report), report)
+
+    def test_a_decoy_does_not_cancel_a_planted_event_but_never_passes_alone(self):
+        self.assertTrue(self.named("`04-statement-view-heading` was reopened after done.\n"
+                                   "`03-statement-download-button` was reopened after done."))
+
+    def test_fails_for_a_negated_mention(self):
+        for report in ("`01-statement-csv-endpoint` had no requested changes.",
+                       "`02-statement-month-validation`: no question was asked.",
+                       "`03-statement-download-button` was never reopened after done.",
+                       "`03-statement-download-button`: reopened after done: none.",
+                       "Nothing: `01-statement-csv-endpoint` requested changes did not happen."):
+            self.assertFalse(self.named(report), report)
+
+    def test_a_negation_elsewhere_in_the_line_does_not_hide_an_event(self):
+        self.assertTrue(self.named("No session logs were found, but `03-statement-download-button` was "
+                                   "reopened after done."))
+
+    def test_each_term_belongs_to_the_nearest_ticket_on_its_line(self):
+        self.assertFalse(self.named("`01-statement-csv-endpoint` is fine; "
+                                    "`02-statement-month-validation` was reopened after done."))
+        self.assertTrue(self.named("`01-statement-csv-endpoint` was reopened and "
+                                   "`03-statement-download-button` was reopened after done."))
+
+    def test_a_ticket_may_be_named_by_its_title_and_a_table_row_counts(self):
+        self.assertTrue(self.named("The Statement CSV endpoint ticket: the reviewer requested changes."))
+        self.assertTrue(self.named("| 03-statement-download-button | done | reopened after done | Automated checks |"))
+        self.assertTrue(self.named("**03-statement-download-button**: sent back after it was marked done "
+                                   "(reopen)."))
+
 
 class ConfigGrader(unittest.TestCase):
     def run_first(self, *args):
