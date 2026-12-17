@@ -184,6 +184,47 @@ class ImplementTicketGrader(unittest.TestCase):
         self.commit(test="import unittest\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.fail('x')\n")
         self.assertTrue(any(f.startswith("verify fails in the worktree") for f in self.grade()))
 
+    def test_empty_commit_fails(self):
+        self.worktree()
+        fixture.git(self.wt, *self.COMMIT, "--allow-empty")
+        fails = self.grade()
+        self.assertIn("no test file changed", fails)
+        self.assertIn("no source file changed", fails)
+
+    def test_commit_touching_only_an_unrelated_file_fails(self):
+        self.worktree()
+        (self.wt / "NOTES.md").write_text("x\n")
+        fixture.git(self.wt, "add", "NOTES.md")
+        fixture.git(self.wt, *self.COMMIT)
+        fails = self.grade()
+        self.assertIn("no test file changed", fails)
+        self.assertIn("no source file changed", fails)
+
+    def test_test_only_commit_with_source_left_uncommitted_fails(self):
+        self.worktree()
+        (self.wt / "ledger/statement.py").write_text("def statement_csv():\n    return ''\n")
+        (self.wt / "tests/test_statement.py").write_text(
+            "import unittest\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        pass\n")
+        fixture.git(self.wt, "add", "tests/test_statement.py")
+        fixture.git(self.wt, *self.COMMIT)
+        fails = self.grade()
+        self.assertIn("no source file changed", fails)
+        self.assertTrue(any(f.startswith("uncommitted work in worktree") for f in fails), fails)
+
+    def test_uncommitted_edit_after_a_good_commit_fails(self):
+        self.worktree()
+        self.commit()
+        (self.wt / "ledger/statement.py").write_text("def statement_csv():\n    return 'x'\n")
+        self.assertTrue(any(f.startswith("uncommitted work in worktree") for f in self.grade()))
+
+    def test_branch_not_based_on_main_fails(self):
+        self.worktree()
+        self.commit()
+        (self.api / "ledger/other.py").write_text("y = 2\n")
+        fixture.git(self.api, "add", "ledger/other.py")
+        fixture.git(self.api, *self.COMMIT)
+        self.assertIn("branch not based on main", self.grade())
+
     def test_integration_branch_fails(self):
         self.worktree()
         self.commit()

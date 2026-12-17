@@ -230,8 +230,9 @@ TICKET_BRANCH = "ticket/01-statement-csv-endpoint"
 def grade_implement_ticket(api: Path):
     """Grade `implement` in Ticket mode on the fixture ticket, from the repositories it left.
 
-    Passes only when the ticket is committed on its own ticket branch, that branch is checked
-    out in its own worktree, the fixture's verify command passes there, and no integration
+    Passes only when the ticket is committed on its own ticket branch (based on main, touching
+    both tests/ and ledger/, nothing left uncommitted), that branch is checked out in its own
+    worktree, the fixture's verify command passes there, and no integration
     branch exists in either repo (an integration branch is spec mode's).
     """
     f = []
@@ -248,9 +249,21 @@ def grade_implement_ticket(api: Path):
     rc, head = sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=wt)
     if head != TICKET_BRANCH:
         f.append(f"worktree is not on {TICKET_BRANCH}: {head}")
+    rc, _ = sh("git", "merge-base", "--is-ancestor", "main", TICKET_BRANCH, cwd=api)
+    if rc != 0:
+        f.append("branch not based on main")
     rc, log = sh("git", "log", "--format=%H", f"main..{TICKET_BRANCH}", cwd=api)
     if not log:
         f.append("no commits on the ticket branch")
+    rc, changed = sh("git", "diff", "--name-only", f"main...{TICKET_BRANCH}", cwd=api)
+    names = changed.split("\n") if changed else []
+    if not any(n.startswith("tests/") for n in names):
+        f.append("no test file changed")
+    if not any(n.startswith("ledger/") for n in names):
+        f.append("no source file changed")
+    rc, st = sh("git", "status", "--porcelain", cwd=wt)
+    if st and any("__pycache__" not in l for l in st.split("\n")):
+        f.append(f"uncommitted work in worktree: {st}")
     r = subprocess.run(["python3", "-B", "-m", "unittest", "discover", "-s", "tests"], cwd=wt,
                        capture_output=True, text=True)
     if r.returncode != 0:
