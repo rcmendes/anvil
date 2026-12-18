@@ -169,6 +169,19 @@ class Decompose(unittest.TestCase):
         for w in ("expand", "migrate", "contract"):
             self.assertIn(w, decompose)
 
+    def test_tracker_specific_rules_stay_in_the_adapters(self):
+        for needle in ("publish batch", "`properties`", "trailer"):
+            with self.subTest(needle=needle):
+                self.assertNotIn(needle, decompose)
+        orbit = trackers["orbit"]
+        batch = re.search(r"^### publish batch\n(.*?)(?=^### |^## |\Z)", orbit, re.S | re.M).group(1)
+        self.assertRegex(batch, r"(?i)final approval step")
+        self.assertRegex(batch, r"(?i)instead of one command per")
+        self.assertRegex(orbit, r"(?s)### touches.*?set it per issue")
+        for name in ("github", "gitlab", "jira", "linear"):
+            with self.subTest(adapter=name):
+                self.assertRegex(trackers[name], r"(?s)### ticket fields\n.*last line")
+
 
 class AdapterOperations(unittest.TestCase):
     REQUIRED = ["create spec", "create child", "link blocker", "link after", "link ships-with",

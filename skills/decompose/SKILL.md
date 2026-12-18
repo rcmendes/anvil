@@ -41,8 +41,7 @@ Adapted from mattpocock/skills (`to-tickets`), MIT License.
    3. Should any be merged or split?
 
    Iterate until they approve.
-7. **Publish** through the operations in `issue-tracker.md`, blockers first so edges can reference real ids.
-   If `issue-tracker.md` has the optional `publish batch` operation and the Board reports its capability (the rule in `trackers/README.md`), publish instead as one batch: build the plan with every ticket, edge, label, and, when those operations apply, each ticket's `touches` and ticket checks; run its dry run and show the result as the final approval step; write nothing until the user approves; then apply it once. A failure leaves the Board unchanged: fix the plan and run it again.
+7. **Publish** through the operations in `issue-tracker.md`, blockers first so edges can reference real ids. Follow the adapter's own publishing rules (a batch plan, an approval step) as it states them.
 
 ## Ticket content
 
@@ -57,13 +56,13 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 - [ ] Criterion 2
 ```
 
-The body is these two sections and nothing before the first heading. Story ids, repo and edges stay out of it: they are fields and links, and a body copy goes stale. The one exception is the reason a `snapshot` or `release` edge needs (step 3), written at the end. An adapter whose `ticket fields` is a trailer line adds it last.
+The body is these two sections and nothing before the first heading. Story ids, repo and edges stay out of it: they are fields and links, and a body copy goes stale. The one exception is the reason a `snapshot` or `release` edge needs (step 3), written at the end.
 
 Marking follows `story-format.md`. Ticket titles stay plain text.
 
 Ticket checks are the checks that prove this ticket done beyond the repo's verify command (a command to run, a state to observe). Write them only when the `ticket checks` operation applies; they do not replace the acceptance criteria.
 
-Set `touches` only when you know the expected paths (relative to the ticket's repo; a directory covers its children): derive them from the repo's layout and the spec, as the paths the ticket's slice is expected to edit. Without `publish batch` but with the `properties` capability, set it per issue after `create child` through the adapter's touches operation. Keep paths and code snippets out of the body; they go stale. Exception: a prototype's decision-rich snippet (state machine, schema, type shape), noted as coming from a prototype.
+Set `touches` only when you know the expected paths (relative to the ticket's repo; a directory covers its children): derive them from the repo's layout and the spec, as the paths the ticket's slice is expected to edit. Set it through the adapter's `touches` operation. Keep paths and code snippets out of the body; they go stale. Exception: a prototype's decision-rich snippet (state machine, schema, type shape), noted as coming from a prototype.
 
 ## Self-check before publishing
 

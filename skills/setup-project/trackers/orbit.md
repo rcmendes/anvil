@@ -93,13 +93,13 @@ Requires capability: hierarchy
 ### publish batch
 Requires capability: batch
 
-Publish a whole breakdown as one all-or-nothing commit instead of one command per issue. Write the plan as JSON, `{"operations": [...]}`, in this order, every reference `key:anvil:<feature>:<id>` (the spec's key is `anvil:<feature>:spec`):
+Publish a whole breakdown as one all-or-nothing commit instead of one command per issue; when this operation applies, use it in place of publishing ticket by ticket. Write the plan as JSON, `{"operations": [...]}`, in this order, every reference `key:anvil:<feature>:<id>` (the spec's key is `anvil:<feature>:spec`):
 
 - one `add` per ticket: `{"op":"add","key":"anvil:<feature>:<id>","title":...,"type":"task","parent":"key:anvil:<feature>:spec","labels":[<names.kind.*>, <names.edge.*> if blocked],"body":...}`, plus its `ticket fields` and, when those operations apply, `touches` and `ticket checks` (both `anvil` and `touches` go in the one `properties` object);
 - one `{"op":"depend","id":"key:...:<blocked>","on":"key:...:<blocker>"}` per blocking edge (the edge label goes in the blocked ticket's `labels`);
 - one `{"op":"link","id":"key:...:<later>","type":"after","to":"key:...:<earlier>"}` per soft link (type `after` or `relates-to`), and `labels` entries for `ships_with`.
 
-`orbit batch --file <plan> --dry-run --json` validates and reports without writing (`data.committed` is `false`). Show that result, and apply with `orbit batch --file <plan> --json` only after the user approves (`data.committed: true`, one Board commit). Any failing op names its index and op in `error.details` and writes nothing. The keys make a re-run safe: tickets already on the Board are matched, not duplicated, and an applied plan re-runs as a no-op (`committed: false`). A failed run leaves the Board unchanged, so fix the plan and run it again whole.
+`orbit batch --file <plan> --dry-run --json` validates and reports without writing (`data.committed` is `false`). Show that result as the final approval step and write nothing until the user approves it; then apply with `orbit batch --file <plan> --json` once (`data.committed: true`, one Board commit). Any failing op names its index and op in `error.details` and writes nothing. The keys make a re-run safe: tickets already on the Board are matched, not duplicated, and an applied plan re-runs as a no-op (`committed: false`). A failed run leaves the Board unchanged, so fix the plan and run it again whole.
 
 ### touches
 Requires capability: properties
