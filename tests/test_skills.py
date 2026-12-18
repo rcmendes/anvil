@@ -153,15 +153,25 @@ class CapabilityMap(unittest.TestCase):
         self.assertIn("one at a time", low)
         # the refusal rule: inferring a script's output is a forbidden workaround
         self.assertIn("workaround", low)
+        # the reported result comes from a real run, never an inferred one
+        self.assertIn("real run", low)
+        # the ban on workarounds names its scope: the skill itself and a dispatched subagent
+        self.assertIn("another way around", low)
+        self.assertIn("in a subagent it dispatches", low)
 
     def test_refused_action_rule_is_stated_only_in_the_capability_map(self):
-        sentence = "A refused action ends the step as a blocker"
-        self.assertIn(sentence, CAPABILITY_MAP.read_text())
+        sentence = "a refused action ends the step as a blocker"
+        self.assertIn(sentence, CAPABILITY_MAP.read_text().lower())
         for name in ("implement", "implementer"):
-            text = (ROOT / "skills" / name / "SKILL.md").read_text()
+            files = [f for f in (ROOT / "skills" / name).rglob("*") if f.is_file()]
+            self.assertTrue(files)
+            for f in files:
+                with self.subTest(file=str(f.relative_to(ROOT))):
+                    self.assertNotIn(sentence, f.read_text().lower())
             with self.subTest(skill=name):
-                self.assertNotIn(sentence, text)
+                text = (ROOT / "skills" / name / "SKILL.md").read_text()
                 self.assertEqual(text.count("(../harnesses.md)"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
