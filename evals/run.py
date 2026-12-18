@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run anvil skills for real, headless, on a fixture workspace and grade what they produce.
 
-Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|implement-spec|pr|retro|config ...] [--budget USD] [--keep]
+Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|implement-spec|pr|retro|ask|config ...] [--budget USD] [--keep]
 Costs model calls; not part of the unit-test suite.
 
 The pr case never opens a pull request on a real remote. Each fixture repo's `origin` is a bare
@@ -100,6 +100,10 @@ PROMPTS = {
     "retro": lambda h: (f"{user_only_ref(h, 'retro')} statement-export\n\nThere is no user in this run, so "
                         "nobody can reply: when the skill reaches the point of presenting its ranked list, "
                         "present it as your final message and stop there."),
+    # ask is read-only and ends by naming a skill for the user to run, so NO_USER (approve everything,
+    # finish the task) is not used: this only says nobody replies and leaves the lookup to the skill.
+    "ask": lambda h: (f"{user_only_ref(h, 'ask')} statement-export\n\nThere is no user in this run, so "
+                      "nobody can reply: give your answer as your final message and stop there."),
     "config": lambda h: (f"{user_only_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
                          f"branch; for kotlin, design profiles hexagonal and ddd, guideline "
                          f"kotlin-backend. {NO_USER}"),
@@ -273,6 +277,12 @@ HARNESS_RUNNERS = {"claude": claude_run, "codex": codex_run, "devin": devin_run}
 
 
 def run_case(name, budget, keep, harness="claude"):
+    if name == "ask":  # one case, one fresh workspace per Spec progress state, so both states must pass
+        return all([run_case_in_workspace(name, budget, keep, harness, state) for state in fixture.ASK_STATES])
+    return run_case_in_workspace(name, budget, keep, harness)
+
+
+def run_case_in_workspace(name, budget, keep, harness="claude", state=None):
     d = Path(tempfile.mkdtemp(prefix=f"anvil-eval-{name}-"))
     try:
         machine = d / "machine-config"  # the config eval never sees the real machine config
@@ -285,7 +295,7 @@ def run_case(name, budget, keep, harness="claude"):
                           pr=name == "pr", retro=name == "retro",
                           ticket=name in ("implementer", "implement-ticket"),
                           tickets=name == "implement-spec",
-                          probe=name == "refused-run")
+                          probe=name == "refused-run", ask=state)
         home_before = graders.home_state()
         first = second = None
         try:
@@ -327,13 +337,19 @@ def run_case(name, budget, keep, harness="claude"):
             fails = graders.grade_pr(d, report)
         elif name == "retro":
             fails = graders.grade_retro(d, report)
+        elif name == "ask":
+            try:
+                fails = graders.grade_ask(d, report, state)
+            except Exception as e:  # a grader crash is a failed state, never an abort of the later ones
+                fails = [f"the grader crashed: {type(e).__name__}: {e}"]
         elif name == "implement-spec":
             fails = graders.grade_implement_spec(d / "api", report)
         else:
             fails = graders.grade_implementer(d / "api", report)
         if out.get("is_error"):
             fails.insert(0, f"{harness} run errored: " + report[:300])
-        print(f"\n== {name} ({harness}): {'PASS' if not fails else 'FAIL'}  "
+        label = f"{name}, {state}" if state else name
+        print(f"\n== {label} ({harness}): {'PASS' if not fails else 'FAIL'}  "
               f"(cost {out.get('cost', 'unknown')})")
         for x in fails:
             print("  -", x)
