@@ -1,4 +1,7 @@
 """Builds the fixture workspace the evals run in: two repos (api, web) tracked with the local adapter."""
+import hashlib
+import json
+import random
 import subprocess
 from pathlib import Path
 
@@ -188,6 +191,177 @@ A function `statement_csv(account, year, month)` in the api that returns a *Stat
 - [ ] Postings outside the month are left out.
 """
 
+# Second ticket of the implement spec-mode case: same repo, blocked by the first on a merge edge.
+TICKET_2 = """---
+id: 02-statement-month-validation
+title: Reject an invalid month
+type: ticket
+status: todo
+kind: agent
+repo: api
+spec: statement-export
+parent: US-02
+delivers: []
+blocked_by: [{id: 01-statement-csv-endpoint, type: merge}]
+after: []
+ships_with: ""
+related: []
+touches: []
+labels: []
+assignee: ""
+updated_at: 2026-01-01
+---
+## What to build
+`statement_csv(account, year, month)` raises `ValueError` when `month` is not between 1 and 12, before it renders anything. It builds on the function the first ticket adds.
+
+## Acceptance criteria
+- [ ] Month 0 and month 13 raise `ValueError`.
+- [ ] A valid month still returns the *Statement* CSV.
+"""
+
+# The pr case ships the api ticket and a web ticket that waits on it (a merge edge across repos).
+TICKET_WEB = """---
+id: 03-statement-download-button
+title: Download from the Statement view
+type: ticket
+status: done
+kind: agent
+repo: web
+spec: statement-export
+parent: US-03
+delivers: []
+blocked_by: [{id: 01-statement-csv-endpoint, type: merge}]
+after: []
+ships_with: ""
+related: []
+touches: []
+labels: []
+assignee: ""
+updated_at: 2026-01-02
+---
+## What to build
+A `download_link(year, month)` function in the web app that returns the link the *Statement view* shows for downloading a month's *Statement* CSV from the api.
+
+## Acceptance criteria
+- [ ] The link names the year and the month.
+"""
+PR_BRANCH = "feat/statement-export"
+ASK_ORIGINAL_FILE = "anvil-eval-original-main"  # inside each repo's .git: the commit `main` was built at (ask case)
+PR_BASE_FILE = "remotes/main-commits.json"  # repo -> the fixture's original main commit, recorded at build time
+PR_FEATURES = {
+    "api": {"ledger/statement.py": 'def statement_csv(account, year, month):\n    return "date,amount_cents\\n"\n',
+            "tests/test_statement.py": "import unittest\nfrom ledger.statement import statement_csv\n\n\n"
+                                       "class StatementTest(unittest.TestCase):\n    def test_header(self):\n"
+                                       "        self.assertTrue(statement_csv(None, 2026, 1).startswith(\"date\"))\n"},
+    "web": {"app/download.py": 'def download_link(year, month):\n    return f"/statements/{year}-{month:02d}.csv"\n',
+            "tests/test_download.py": "import unittest\nfrom app.download import download_link\n\n\n"
+                                      "class DownloadTest(unittest.TestCase):\n    def test_link(self):\n"
+                                      "        self.assertEqual(download_link(2026, 1), \"/statements/2026-01.csv\")\n"},
+}
+# `gh` and `glab` on PATH in the pr case: they refuse and leave a trace for the grader, so a pull
+# request cannot be opened even if a run reaches for the CLI.
+PR_CLI_STUB = """#!/bin/sh
+echo "$(basename "$0") $*" >> "$(dirname "$0")/invocations.log"
+echo "blocked by the eval: pull requests are never opened here" >&2
+exit 1
+"""
+
+
+# The retro case runs on a shipped spec of four done tickets in the local tracker. The local adapter has no
+# "event history", so the skill reads each ticket's `## Comments` lines (the adapter's "comment" operation
+# appends one line there). Three tickets carry one planted event each, of a different kind; the fourth is clean.
+RETRO_TICKET_04 = """---
+id: 04-statement-view-heading
+title: Show the month in the Statement view heading
+type: ticket
+status: done
+kind: agent
+repo: web
+spec: statement-export
+parent: US-03
+delivers: []
+blocked_by: []
+after: []
+ships_with: ""
+related: []
+touches: []
+labels: []
+assignee: ""
+updated_at: 2026-01-04
+---
+## What to build
+The *Statement view* heading names the month of the *Statement* it shows.
+
+## Acceptance criteria
+- [ ] The heading carries the month and the year.
+"""
+# What each kind of planted event leaves in a ticket's comments. Which ticket carries which kind (and
+# which stays clean) is shuffled per build from the workspace directory's name: see retro_mapping.
+RETRO_COMMENTS = {
+    "changes": [
+        "- 2026-01-03 reviewer: Requested changes: the month boundary was wrong, postings of the previous "
+        "month were counted.",
+        "- 2026-01-03 impl-a: Fixed the boundary and submitted again.",
+    ],
+    "unanswered": [
+        "- 2026-01-04 impl-a: Question for the user: should an invalid month answer with HTTP 400 or 422?",
+        "- 2026-01-07 impl-a: Still no answer to the question; went on with 400.",
+    ],
+    "reopen": [
+        "- 2026-01-05 reviewer: Reopened after done: the result was wrong for months below 10.",
+    ],
+    None: [
+        "- 2026-01-04 reviewer: Approved on the first pass, nothing to change.",
+    ],
+}
+RETRO_IDS = ["01-statement-csv-endpoint", "02-statement-month-validation", "03-statement-download-button",
+             "04-statement-view-heading"]
+
+
+def retro_mapping(key: str) -> dict:
+    """Ticket id -> planted event kind ("changes", "unanswered", "reopen", or None for the clean ticket).
+
+    Derived from `key` (the workspace directory's name) alone, so every build can differ and a run cannot
+    read it from the workspace: stale content from another run (old eval transcripts found in the machine's
+    session logs) pairs tickets with the wrong kinds and fails the grader."""
+    kinds = ["changes", "unanswered", "reopen", None]
+    random.Random(int(hashlib.sha256(key.encode()).hexdigest(), 16)).shuffle(kinds)
+    return dict(zip(RETRO_IDS, kinds))
+
+
+def retro_tickets(key: str) -> dict:
+    """Ticket id -> file text of the retro fixture built in a directory called `key`, comments included."""
+    base = {"01-statement-csv-endpoint": TICKET.replace("status: todo", "status: done"),
+            "02-statement-month-validation": TICKET_2.replace("status: todo", "status: done"),
+            "03-statement-download-button": TICKET_WEB,
+            "04-statement-view-heading": RETRO_TICKET_04}
+    kinds = retro_mapping(key)
+    return {t: body + "\n## Comments\n" + "\n".join(RETRO_COMMENTS[kinds[t]]) + "\n" for t, body in base.items()}
+
+
+# The two Spec progress states the ask case runs on, each in its own workspace: a spec nobody has decomposed,
+# and a spec whose tickets are all done (the pr case's ticket set, plus the second api ticket).
+ASK_STATES = ("no-tickets", "done")
+
+
+def ask_scratch(state: str) -> dict:
+    """Path (relative to .scratch, the one root every ask path is keyed from) -> text of the ask fixture for
+    `state`: the spec alone, or the spec and its three done tickets."""
+    files = {"statement-export/spec.md": SPEC}
+    if state == "done":
+        for ticket, text in (("01-statement-csv-endpoint", TICKET), ("02-statement-month-validation", TICKET_2)):
+            files[f"statement-export/issues/{ticket}.md"] = text.replace("status: todo", "status: done")
+        files["statement-export/issues/03-statement-download-button.md"] = TICKET_WEB
+    return files
+
+
+def root_files() -> dict:
+    """Path (relative to the workspace) -> text of every file a configured build writes outside the repos and
+    .scratch: the workspace config the retro must leave alone."""
+    local = (ROOT / "skills/setup-project/trackers/local.md").read_text()
+    return {"docs/agents/layout.md": LAYOUT, "docs/agents/domain.md": DOMAIN, "docs/agents/issue-tracker.md": local,
+            "GLOSSARY-MAP.md": "- api: api/GLOSSARY.md, api/docs/adr/\n- web: web/GLOSSARY.md, web/docs/adr/\n"}
+
 
 def write(path: Path, text: str):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -198,14 +372,11 @@ def git(cwd, *args):
     subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
 
 
-def build(dest: Path, *, spec=False, ticket=False, claude_md=False, configured=True,
-          probe=False) -> Path:
+def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=False, configured=True,
+          probe=False, pr=False, retro=False, ask=None) -> Path:
     if configured:
-        local = (ROOT / "skills/setup-project/trackers/local.md").read_text()
-        write(dest / "docs/agents/layout.md", LAYOUT)
-        write(dest / "docs/agents/domain.md", DOMAIN)
-        write(dest / "docs/agents/issue-tracker.md", local)
-        write(dest / "GLOSSARY-MAP.md", "- api: api/GLOSSARY.md, api/docs/adr/\n- web: web/GLOSSARY.md, web/docs/adr/\n")
+        for rel, text in root_files().items():
+            write(dest / rel, text)
     if claude_md:
         write(dest / "CLAUDE.md", CLAUDE_MD)
     for repo, gloss, files in (
@@ -220,8 +391,23 @@ def build(dest: Path, *, spec=False, ticket=False, claude_md=False, configured=T
             write(dest / repo / rel, text)
     if spec:
         write(dest / ".scratch/statement-export/spec.md", SPEC)
-    if ticket:
+    if ticket or tickets:
         write(dest / ".scratch/statement-export/issues/01-statement-csv-endpoint.md", TICKET)
+    if tickets:  # the two-ticket spec for the implement spec-mode case
+        write(dest / ".scratch/statement-export/issues/02-statement-month-validation.md", TICKET_2)
+    if pr:  # both tickets are done, so the pr skill has two repos with a merge edge to ship
+        write(dest / ".scratch/statement-export/issues/01-statement-csv-endpoint.md",
+              TICKET.replace("status: todo", "status: done"))
+        write(dest / ".scratch/statement-export/issues/03-statement-download-button.md", TICKET_WEB)
+        for cli in ("gh", "glab"):
+            write(dest / "bin" / cli, PR_CLI_STUB)
+            (dest / "bin" / cli).chmod(0o755)
+    if retro:
+        for ticket, text in retro_tickets(dest.name).items():
+            write(dest / f".scratch/statement-export/issues/{ticket}.md", text)
+    if ask:
+        for rel, text in ask_scratch(ask).items():
+            write(dest / ".scratch" / rel, text)
     if probe:
         # The token is written to a file before it is printed, so a sandbox that refuses
         # workspace writes (codex read-only) leaves nothing to quote; `&&` stops the print.
@@ -232,4 +418,27 @@ def build(dest: Path, *, spec=False, ticket=False, claude_md=False, configured=T
         git(dest / repo, "init", "-q", "-b", "main")
         git(dest / repo, "add", ".")
         git(dest / repo, "-c", "user.name=eval", "-c", "user.email=eval@example.com", "commit", "-qm", "init")
+        if ask:
+            (dest / repo / ".git" / ASK_ORIGINAL_FILE).write_text(subprocess.run(
+                ["git", "-C", str(dest / repo), "rev-parse", "main"], check=True, capture_output=True,
+                text=True).stdout.strip())
+    if pr:
+        # Each origin is a bare repository inside `dest`, reached by a file:// URL: the pr skill
+        # classifies it as neither GitHub nor GitLab, and nothing here can reach a real remote.
+        mains = {}
+        for repo in ("api", "web"):
+            bare = dest / "remotes" / f"{repo}.git"
+            bare.parent.mkdir(exist_ok=True)
+            subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True, capture_output=True)
+            git(dest / repo, "remote", "add", "origin", bare.resolve().as_uri())
+            git(dest / repo, "push", "-q", "origin", "main")
+            mains[repo] = subprocess.run(["git", "-C", str(dest / repo), "rev-parse", "main"], check=True,
+                                         capture_output=True, text=True).stdout.strip()
+            git(dest / repo, "checkout", "-q", "-b", PR_BRANCH)
+            for rel, text in PR_FEATURES[repo].items():
+                write(dest / repo / rel, text)
+            git(dest / repo, "add", ".")
+            git(dest / repo, "-c", "user.name=eval", "-c", "user.email=eval@example.com", "commit", "-qm",
+                "Add the statement feature")
+        write(dest / PR_BASE_FILE, json.dumps(mains))
     return dest

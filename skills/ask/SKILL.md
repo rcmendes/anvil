@@ -40,9 +40,9 @@ The route most work travels. Where a Anvil skill replaces a stock one, use the A
 4. **`/anvil:specify`** turns the thread into a spec (replaces `to-spec`).
 5. **`/anvil:decompose`** splits the spec into one-repo tickets with typed blocking edges (replaces `to-tickets`).
 6. **`/anvil:implement`** builds a ticket, or the whole spec in spec mode (replaces `implement` and `implement-spec`).
-7. **`/anvil:standards-review`** reviews a change against the per-language standards files; stock `code-review` still runs inside `implement`.
+7. **`/anvil:standards-review`** reviews a change against the per-language standards files; `/anvil:code-review` still runs inside `implement`.
 8. **`/anvil:pr`** opens the draft PRs (replaces Pocock's `pr`).
-9. **`/anvil:retro`** looks back over the spec and ranks improvements to the agent's environment. It is user-only: suggest it, never start it for the user. The stock `retro` stays the tool for one session.
+9. **`/anvil:retro`** looks back over the spec and ranks improvements to the agent's environment. It is user-only: suggest it, never start it for the user.
 
 ## 4. On-ramps that route differently
 

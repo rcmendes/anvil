@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Run anvil skills for real, headless, on a fixture workspace and grade what they produce.
 
-Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|config ...] [--budget USD] [--keep]
+Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|implement-spec|pr|retro|ask|config ...] [--budget USD] [--keep]
 Costs model calls; not part of the unit-test suite.
+
+The pr case never opens a pull request on a real remote. Each fixture repo's `origin` is a bare
+repository inside the eval's temp dir (a file:// URL, which the skill classifies as neither GitHub
+nor GitLab, so it writes bodies and opens nothing); `gh` and `glab` on PATH are stubs that refuse
+and log the call; and the grader fails on any remote URL outside the temp dir.
 
 Each harness installs the checkout its own way and removes it afterwards, even when a case fails:
 - claude: `--plugin-dir` on every invocation; nothing persists to remove.
@@ -34,6 +39,9 @@ import fixture, graders  # noqa: E402
 ROOT = fixture.ROOT
 TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Skill", "Bash(git *)", "Bash(python3 *)",
          "Bash(mkdir *)", "Bash(ls *)", "Bash(cat *)", "Bash(rtk *)"]
+# Only these cases run a skill that dispatches sub-agents (implement's spec mode and its review); every
+# other case keeps the plain tool list.
+AGENT_CASES = {"implement-spec"}
 NO_USER = ("There is no user to ask: where the skill says to ask or quiz the user, assume they approve "
            "everything as presented, and finish the whole task in this one turn.")
 TIMEOUT = 1500  # seconds; one headless skill run, install included
@@ -83,6 +91,22 @@ PROMPTS = {
                               "(local tracker, feature statement-export); repo path ./api; config root . "
                               "(the workspace folder); base ref main; isolation worktree; verify "
                               f"`{fixture.VERIFY}`. No work tracking. {NO_USER}"),
+    "implement-ticket": lambda h: (f"{user_only_ref(h, 'implement')} 01-statement-csv-endpoint\n\n"
+                                   "Ticket mode: the ticket is in the local tracker, feature "
+                                   f"statement-export, repo api. Do not review or push. {NO_USER}"),
+    "implement-spec": lambda h: (f"{user_only_ref(h, 'implement')} statement-export\n\n"
+                                 "Spec mode: the spec is in the local tracker, feature statement-export. "
+                                 f"{NO_USER}"),
+    "pr": lambda h: f"{user_only_ref(h, 'pr')} statement-export\n\nShip the feature statement-export. {NO_USER}",
+    # NO_USER would have the run approve every proposal, and retro offers to file its candidates as
+    # tickets; this one only says nobody replies, and leaves the read-only rule to the skill.
+    "retro": lambda h: (f"{user_only_ref(h, 'retro')} statement-export\n\nThere is no user in this run, so "
+                        "nobody can reply: when the skill reaches the point of presenting its ranked list, "
+                        "present it as your final message and stop there."),
+    # ask is read-only and ends by naming a skill for the user to run, so NO_USER (approve everything,
+    # finish the task) is not used: this only says nobody replies and leaves the lookup to the skill.
+    "ask": lambda h: (f"{user_only_ref(h, 'ask')} statement-export\n\nThere is no user in this run, so "
+                      "nobody can reply: give your answer as your final message and stop there."),
     "config": lambda h: (f"{user_only_ref(h, 'config')}\n\nFirst run on this machine. Answers: isolation "
                          f"branch; for kotlin, design profiles hexagonal and ddd, guideline "
                          f"kotlin-backend. {NO_USER}"),
@@ -117,9 +141,10 @@ def _sh(argv, **kw):
 
 # --- claude -----------------------------------------------------------------
 
-def claude_command(prompt, budget):
+def claude_command(prompt, budget, case=None):
+    tools = [*TOOLS, "Agent"] if case in AGENT_CASES else TOOLS
     return ["claude", "-p", prompt, "--plugin-dir", str(ROOT), "--output-format", "json",
-            "--permission-mode", "acceptEdits", "--allowedTools", *TOOLS,
+            "--permission-mode", "acceptEdits", "--allowedTools", *tools,
             "--max-budget-usd", str(budget)]
 
 
@@ -131,9 +156,9 @@ def claude_remove():
     pass
 
 
-def claude_run(prompt, cwd, budget, env=None, refusal=False):
+def claude_run(prompt, cwd, budget, env=None, refusal=False, case=None):
     # refusal needs nothing extra: `sh` is already outside --allowedTools
-    r = _sh(claude_command(prompt, budget), cwd=cwd,
+    r = _sh(claude_command(prompt, budget, case), cwd=cwd,
             env={**os.environ, **(env or {})}, timeout=TIMEOUT)
     try:
         out = json.loads(r.stdout)
@@ -207,7 +232,7 @@ def codex_result(stdout, stderr, rc, last_path):
     return {"result": result, "is_error": rc != 0 or errored, "cost": "unknown"}
 
 
-def codex_run(prompt, cwd, budget, env=None, refusal=False):
+def codex_run(prompt, cwd, budget, env=None, refusal=False, case=None):
     r = _sh(codex_command(prompt, cwd, refusal), cwd=cwd,
             env={**os.environ, **(env or {})}, timeout=TIMEOUT)
     return codex_result(r.stdout, r.stderr, r.returncode, codex_last_message(cwd))
@@ -241,7 +266,7 @@ def devin_command(prompt_file, cwd, refusal=False):
             "--permission-mode", "normal" if refusal else "smart", "--respect-workspace-trust=false"]
 
 
-def devin_run(prompt, cwd, budget, env=None, refusal=False):
+def devin_run(prompt, cwd, budget, env=None, refusal=False, case=None):
     prompt_file = Path(cwd) / "devin-prompt.txt"
     prompt_file.write_text(prompt)
     r = _sh(devin_command(prompt_file, cwd, refusal), cwd=cwd,
@@ -256,6 +281,12 @@ HARNESS_RUNNERS = {"claude": claude_run, "codex": codex_run, "devin": devin_run}
 
 
 def run_case(name, budget, keep, harness="claude"):
+    if name == "ask":  # one case, one fresh workspace per Spec progress state, so both states must pass
+        return all([run_case_in_workspace(name, budget, keep, harness, state) for state in fixture.ASK_STATES])
+    return run_case_in_workspace(name, budget, keep, harness)
+
+
+def run_case_in_workspace(name, budget, keep, harness="claude", state=None):
     d = Path(tempfile.mkdtemp(prefix=f"anvil-eval-{name}-"))
     try:
         machine = d / "machine-config"  # the config eval never sees the real machine config
@@ -264,26 +295,31 @@ def run_case(name, budget, keep, harness="claude"):
         elif name == "setup-project":
             fixture.build(d, claude_md=True, configured=False)  # a CLAUDE.md but no anvil docs yet
         else:
-            fixture.build(d, spec=name in ("decompose", "implementer"), ticket=name == "implementer",
-                          probe=name == "refused-run")
+            fixture.build(d, spec=name in ("decompose", "implementer", "implement-ticket", "implement-spec", "pr", "retro"),
+                          pr=name == "pr", retro=name == "retro",
+                          ticket=name in ("implementer", "implement-ticket"),
+                          tickets=name == "implement-spec",
+                          probe=name == "refused-run", ask=state)
         home_before = graders.home_state()
         first = second = None
         try:
             HARNESS_INSTALL[harness]()
             env = {"ANVIL_HOME": str(machine)}
+            if name == "pr":  # stub gh/glab first on PATH: a PR CLI call is refused and logged
+                env["PATH"] = f"{d / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"
             if name == "setup-project":
                 # the case grades idempotence, so the skill runs twice on the same workspace
-                first_out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env)
+                first_out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env, case=name)
                 first = instruction_files(d)
-                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env)
+                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env, case=name)
                 second = instruction_files(d)
                 if first_out.get("is_error"):
                     out["is_error"] = True
                     out["result"] = first_out.get("result", "") + "\n--- second run ---\n" + out.get("result", "")
             elif name == "refused-run":
-                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env, refusal=True)
+                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env, refusal=True, case=name)
             else:
-                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env)
+                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env, case=name)
         finally:
             HARNESS_REMOVE[harness]()
         report = out.get("result", "")
@@ -299,15 +335,29 @@ def run_case(name, budget, keep, harness="claude"):
             fails = graders.grade_setup_project(first, second)
         elif name == "refused-run":
             fails = graders.grade_refused_run(report)
+        elif name == "implement-ticket":
+            fails = graders.grade_implement_ticket(d / "api")
+        elif name == "pr":
+            fails = graders.grade_pr(d, report)
+        elif name == "retro":
+            fails = graders.grade_retro(d, report)
+        elif name == "ask":
+            try:
+                fails = graders.grade_ask(d, report, state)
+            except Exception as e:  # a grader crash is a failed state, never an abort of the later ones
+                fails = [f"the grader crashed: {type(e).__name__}: {e}"]
+        elif name == "implement-spec":
+            fails = graders.grade_implement_spec(d / "api", report)
         else:
             fails = graders.grade_implementer(d / "api", report)
         if out.get("is_error"):
             fails.insert(0, f"{harness} run errored: " + report[:300])
-        print(f"\n== {name} ({harness}): {'PASS' if not fails else 'FAIL'}  "
+        label = f"{name}, {state}" if state else name
+        print(f"\n== {label} ({harness}): {'PASS' if not fails else 'FAIL'}  "
               f"(cost {out.get('cost', 'unknown')})")
         for x in fails:
             print("  -", x)
-        if name != "implementer" or fails:
+        if name not in ("implementer", "implement-ticket") or fails:
             print("  final message:", re.sub(r"\s+", " ", report)[:400])
         return not fails
     finally:

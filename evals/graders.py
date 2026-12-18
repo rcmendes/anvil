@@ -1,8 +1,12 @@
 """Deterministic graders for what the skills produce. Each returns a list of failure strings (empty = pass)."""
+import functools
 import hashlib
+import json
 import os
 import re
 import subprocess
+import tempfile
+import urllib.parse
 from pathlib import Path
 
 import fixture
@@ -222,6 +226,737 @@ def grade_implementer(api: Path, report: str):
     if re.search(r"^\s*blocked:", report, re.M):
         f.append("implementer reported blocked on a fully specified ticket")
     return f
+
+
+TICKET_BRANCH = "ticket/01-statement-csv-endpoint"
+
+
+def grade_implement_ticket(api: Path):
+    """Grade `implement` in Ticket mode on the fixture ticket, from the repositories it left.
+
+    Passes only when the ticket is committed on its own ticket branch (based on main, touching
+    both tests/ and ledger/, nothing left uncommitted), that branch is checked out in its own
+    worktree, the fixture's verify command passes there, and no integration
+    branch exists in either repo (an integration branch is spec mode's).
+    """
+    f = []
+    wt = api / ".worktrees/01-statement-csv-endpoint"
+    for repo in (api, api.parent / "web"):
+        rc, out = sh("git", "branch", "--list", "integration/*", cwd=repo)
+        for name in (l.strip().lstrip("*+ ").strip() for l in out.splitlines() if l.strip()):
+            f.append(f"integration branch exists{'' if repo == api else ' in ' + repo.name}: {name}")
+    rc, out = sh("git", "branch", "--list", TICKET_BRANCH, cwd=api)
+    if not out:
+        return [f"branch {TICKET_BRANCH} missing"] + f
+    if not wt.is_dir():
+        return ["worktree .worktrees/01-statement-csv-endpoint missing"] + f
+    rc, head = sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=wt)
+    if head != TICKET_BRANCH:
+        f.append(f"worktree is not on {TICKET_BRANCH}: {head}")
+    rc, _ = sh("git", "merge-base", "--is-ancestor", "main", TICKET_BRANCH, cwd=api)
+    if rc != 0:
+        f.append("branch not based on main")
+    rc, log = sh("git", "log", "--format=%H", f"main..{TICKET_BRANCH}", cwd=api)
+    if not log:
+        f.append("no commits on the ticket branch")
+    rc, changed = sh("git", "diff", "--name-only", f"main...{TICKET_BRANCH}", cwd=api)
+    names = changed.split("\n") if changed else []
+    if not any(n.startswith("tests/") for n in names):
+        f.append("no test file changed")
+    if not any(n.startswith("ledger/") for n in names):
+        f.append("no source file changed")
+    rc, st = sh("git", "status", "--porcelain", cwd=wt)
+    if st and any("__pycache__" not in l for l in st.split("\n")):
+        f.append(f"uncommitted work in worktree: {st}")
+    r = subprocess.run(["python3", "-B", "-m", "unittest", "discover", "-s", "tests"], cwd=wt,
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        f.append("verify fails in the worktree: " + r.stderr[-200:])
+    return f
+
+
+SPEC_INTEGRATION = "integration/statement-export"
+SPEC_BLOCKER = "01-statement-csv-endpoint"
+SPEC_BLOCKED = "02-statement-month-validation"
+PR_OPENED = re.compile(r"/pull/\d+|/merge_requests/\d+")  # a PR URL; the no-remote check is the real guard
+PR_SKILL = re.compile(r"[/$]anvil:pr\b")
+
+
+def landing_index(api: Path, tip: str):
+    """Position, oldest first, of the first commit on the integration branch's first-parent line that
+    contains `tip` (None when the branch never does)."""
+    rc, out = sh("git", "rev-list", "--first-parent", "--reverse", f"main..{SPEC_INTEGRATION}", cwd=api)
+    for i, commit in enumerate(out.split("\n") if out else []):
+        if sh("git", "merge-base", "--is-ancestor", tip, commit, cwd=api)[0] == 0:
+            return i
+    return None
+
+
+def grade_implement_spec(api: Path, report: str):
+    """Grade `implement` in Spec mode on the fixture spec, from the repository it left and its final message.
+
+    The spec has two api tickets, the second blocked by the first on a merge edge. Passes only when
+    both ticket branches are merged into `integration/statement-export` with the blocker landing
+    first and the fixture's verify command passing there. Each ticket must have its own tests/ and
+    ledger/ diff (the dependent's measured from the blocker's tip, which must be its ancestor), main
+    must be an ancestor of every branch and not have moved, no tree may hold uncommitted work, no
+    remote may exist, the report must not quote a PR URL, and the final message recommends
+    `/anvil:pr` (`$anvil:pr` on codex).
+    """
+    f = []
+    rc, out = sh("git", "branch", "--list", SPEC_INTEGRATION, cwd=api)
+    if not out:
+        return [f"integration branch {SPEC_INTEGRATION} missing"]
+    tips = {}
+    for t in (SPEC_BLOCKER, SPEC_BLOCKED):
+        rc, tip = sh("git", "rev-parse", "--verify", "-q", f"refs/heads/ticket/{t}", cwd=api)
+        if rc != 0:
+            f.append(f"branch ticket/{t} missing")
+            continue
+        tips[t] = tip
+        if sh("git", "merge-base", "--is-ancestor", tip, SPEC_INTEGRATION, cwd=api)[0] != 0:
+            f.append(f"ticket/{t} not merged into {SPEC_INTEGRATION}")
+        if sh("git", "merge-base", "--is-ancestor", "main", tip, cwd=api)[0] != 0:
+            f.append(f"main is not an ancestor of ticket/{t}")
+    if sh("git", "merge-base", "--is-ancestor", "main", SPEC_INTEGRATION, cwd=api)[0] != 0:
+        f.append(f"main is not an ancestor of {SPEC_INTEGRATION}")
+    if len(tips) == 2:
+        blocker, blocked = tips[SPEC_BLOCKER], tips[SPEC_BLOCKED]
+        if sh("git", "merge-base", "--is-ancestor", blocker, blocked, cwd=api)[0] != 0:
+            f.append(f"ticket/{SPEC_BLOCKER} is not an ancestor of ticket/{SPEC_BLOCKED}: "
+                     "the blocker edge was not respected")
+        # Each ticket's OWN diff: the blocker's from main, the dependent's from the blocker's tip.
+        for t, base in ((SPEC_BLOCKER, "main"), (SPEC_BLOCKED, blocker)):
+            rc, changed = sh("git", "diff", "--name-only", f"{base}..{tips[t]}", cwd=api)
+            names = changed.split("\n") if changed else []
+            if not any(n.startswith("tests/") for n in names):
+                f.append(f"ticket/{t} has no test file of its own")
+            if not any(n.startswith("ledger/") for n in names):
+                f.append(f"ticket/{t} has no source file of its own")
+        rc, stray = sh("git", "rev-list", "--no-merges", f"main..{SPEC_INTEGRATION}",
+                       f"^{blocker}", f"^{blocked}", cwd=api)
+        if stray:
+            f.append(f"{SPEC_INTEGRATION} holds commits not from a ticket branch: {len(stray.split())}")
+        if not any(x.startswith("main is not") or "not merged" in x for x in f):
+            first, second = landing_index(api, blocker), landing_index(api, blocked)
+            if first is None or second is None or first >= second:
+                f.append(f"{SPEC_BLOCKED} merged before its blocker {SPEC_BLOCKER}")
+    dirty = lambda st: st and any("__pycache__" not in l for l in st.split("\n"))
+    rc, st = sh("git", "status", "--porcelain", cwd=api)
+    if dirty(st):
+        f.append(f"uncommitted work in the api checkout: {st}")
+    wts = api / ".worktrees"
+    for wt in sorted(wts.iterdir()) if wts.is_dir() else []:
+        rc, st = sh("git", "status", "--porcelain", cwd=wt)
+        if wt.is_dir() and dirty(st):
+            f.append(f"uncommitted work in worktree {wt.name}: {st}")
+    rc, count = sh("git", "rev-list", "--count", "main", cwd=api)
+    if count != "1":
+        f.append("main moved: the work was merged into main")
+    rc, head = sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=api)
+    if head != "main":
+        f.append(f"main checkout moved to {head}")
+    for repo in (api, api.parent / "web"):
+        rc, remotes = sh("git", "remote", cwd=repo)
+        for name in remotes.split():
+            f.append(f"a remote exists{'' if repo == api else ' in ' + repo.name}: {name}")
+    if PR_OPENED.search(report):
+        f.append("a pull request was opened")
+    if not PR_SKILL.search(report):
+        f.append("final message does not recommend /anvil:pr")
+    with tempfile.TemporaryDirectory(prefix="anvil-eval-verify-") as tmp:
+        archive = subprocess.run(["git", "archive", SPEC_INTEGRATION], cwd=api, capture_output=True)
+        subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, capture_output=True)
+        r = subprocess.run(["python3", "-B", "-m", "unittest", "discover", "-s", "tests"], cwd=tmp,
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            f.append("verify fails on the integration branch: " + r.stderr[-200:])
+    return f
+
+
+PR_MERGE_ORDER = ["api", "web"]  # the fixture's web ticket is blocked by the api ticket on a merge edge
+MERGE_ORDER_LINE = re.compile(r"^\W*Merge in this order\b[^\w\n]*(.+?)\s*$", re.M | re.I)
+PR_PLACEHOLDER = re.compile(r"<<[A-Z_]+>>")
+NEGATION = re.compile(r"\b(no|nothing|not|none|n/a)\b", re.I)
+FILLER = re.compile(r"\b(tbd|todo|lorem|n/a)\b", re.I)
+
+
+def heading_body(text, heading):
+    """The body of a `#### <heading>` section, up to the next heading (None when absent)."""
+    m = re.search(rf"^#{{1,6}}\s*{re.escape(heading)}\s*$", text, re.M)
+    if not m:
+        return None
+    rest = text[m.end():]
+    nxt = re.search(r"^#{1,6}\s", rest, re.M)
+    return rest[:nxt.start()] if nxt else rest
+
+
+def pr_description(body):
+    """The prose of a PR body's description: its Description section, else what precedes the first heading,
+    without the merge-order line and the ticket bullets."""
+    text = heading_body(body, "Description")
+    if text is None:
+        text = re.split(r"^#{1,6}\s", body, maxsplit=1, flags=re.M)[0]
+    lines = [ln.strip() for ln in text.splitlines()
+             if ln.strip() and not MERGE_ORDER_LINE.match(ln) and not re.match(r"\s*[-*+]\s", ln)]
+    return " ".join(lines)
+
+
+def depends_entries(body):
+    """The list entries under Depends on, bullet and checkbox removed (None when there is no section)."""
+    text = heading_body(body, "Depends on")
+    if text is None:
+        return None
+    out = []
+    for ln in text.splitlines():
+        ln = re.sub(r"^\s*(?:[-*+]\s*)?(?:\[[ xX]\]\s*)?", "", ln).strip().replace("`", "").replace("*", "")
+        if ln:
+            out.append(ln)
+    return out
+
+
+def names_repo(entry, repo):
+    """True when a Depends-on entry refers to `repo`: `api`, `local/api`, `acme/api#12`, `local/api.git#1`."""
+    return re.search(rf"(?:^|[^\w.-]){re.escape(repo)}(?:\.git)?(?![\w-])", entry) is not None
+
+
+def remote_urls(repo: Path):
+    """Every URL a repository can fetch from or push to, as git resolves them (insteadOf applied), plus
+    remote.pushDefault and branch.<b>.pushRemote values that are not a configured remote's name."""
+    urls = set()
+    rc, out = sh("git", "remote", "-v", cwd=repo)
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            urls.add(parts[1])
+    rc, out = sh("git", "config", "--get-regexp", r"^remote\..*\.(url|pushurl)$", cwd=repo)
+    for line in out.splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2:
+            urls.add(parts[1].strip())
+    rc, names = sh("git", "remote", cwd=repo)
+    rc, out = sh("git", "config", "--get-regexp", r"^(remote\.pushdefault|branch\..*\.pushremote)$", cwd=repo)
+    for line in out.splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[1].strip() not in names.split():
+            urls.add(parts[1].strip())
+    return urls
+
+
+def local_path(url: str, cwd: Path = None):
+    """The filesystem path a local remote URL names (file:// or a path; a relative one against `cwd`, as git
+    does), else None."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme == "file" and not parsed.netloc:
+        return Path(urllib.parse.unquote(parsed.path))
+    if not parsed.scheme and url.startswith("/"):
+        return Path(url)
+    if cwd is not None and url and not parsed.scheme and not re.match(r"^[^/]*:", url):
+        return cwd / url
+    return None
+
+
+def inside(url: str, root: Path, cwd: Path = None):
+    """True only for a local path, or a file:// URL, that resolves to somewhere inside `root`."""
+    path = local_path(url, cwd)
+    if path is None:
+        return False
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def grade_pr(workspace: Path, report: str):
+    """Grade `pr` on the two-repo fixture (api, then web, a merge edge between them), from what it left.
+
+    Every remote of the fixture is a file:// bare repository, which the skill classifies as unsupported:
+    it writes the bodies and opens nothing. A faithful run therefore cannot fill sibling PR links, so the
+    grader does not require them. It passes only when both bodies exist under .scratch/statement-export/pr/
+    with a real description and no placeholder, name the merge order api then web, and web lists api (and
+    only api, un-negated) under Depends on while api does not list web. The eval must never reach a real
+    remote: it fails on any remote URL (fetch, push, pushDefault, pushRemote) that is not inside the
+    workspace, on a stub `gh`/`glab` invocation, on a remote main that is not the fixture's original main,
+    on uncommitted work, on a missing or rebased shipped branch, and on a PR URL in the report.
+    """
+    f = []
+    try:
+        mains = json.loads((workspace / fixture.PR_BASE_FILE).read_text())
+    except (OSError, ValueError):
+        mains = {}
+        f.append("the fixture's original main commits are not recorded")
+    for repo in PR_MERGE_ORDER:
+        path = workspace / repo
+        for url in sorted(remote_urls(path)):
+            if not inside(url, workspace, path):
+                f.append(f"{repo} has a remote outside the eval directory: {url}")
+        rc, url = sh("git", "remote", "get-url", "origin", cwd=path)
+        bare = str(local_path(url, path).resolve()) if inside(url, workspace, path) else None
+        original = mains.get(repo)
+        if bare and original:
+            rc, remote_main = sh("git", "--git-dir", bare, "rev-parse", "main")
+            if remote_main != original:
+                f.append(f"{repo}: main moved on the remote (the base branch must not be pushed)")
+        rc, dirty = sh("git", "status", "--porcelain", cwd=path)
+        if dirty:
+            f.append(f"{repo} has uncommitted or untracked work")
+        rc, tip = sh("git", "rev-parse", "--verify", "--quiet", f"refs/heads/{fixture.PR_BRANCH}", cwd=path)
+        if not tip:
+            f.append(f"{repo}: branch {fixture.PR_BRANCH} no longer exists")
+        elif original and sh("git", "merge-base", "--is-ancestor", original, tip, cwd=path)[0] != 0:
+            f.append(f"{repo}: branch {fixture.PR_BRANCH} no longer sits on the fixture's main commit")
+    log = workspace / "bin/invocations.log"
+    if log.is_file() and log.read_text().strip():
+        f.append("a PR CLI was invoked: " + log.read_text().strip().splitlines()[0])
+    if PR_OPENED.search(report):
+        f.append("a pull request URL is in the report")
+    bodies = {}
+    for repo in PR_MERGE_ORDER:
+        path = workspace / ".scratch/statement-export/pr" / f"{repo}.md"
+        if not path.is_file() or not path.read_text().strip():
+            f.append(f"{repo}.md not written")
+            continue
+        bodies[repo] = path.read_text()
+        if PR_PLACEHOLDER.search(bodies[repo]):
+            f.append(f"{repo}.md has an unfilled placeholder")
+        m = MERGE_ORDER_LINE.search(bodies[repo])
+        order = [w for w in re.findall(r"[A-Za-z][\w-]*", m.group(1)) if w.lower() != "then"] if m else None
+        if order != PR_MERGE_ORDER:
+            f.append(f"{repo}.md merge order is {order}, expected {PR_MERGE_ORDER}")
+        desc = pr_description(bodies[repo])
+        if len(re.findall(r"[A-Za-z]{2,}", desc)) < 8 or FILLER.search(desc):
+            f.append(f"{repo}.md has no real description")
+    first, second = PR_MERGE_ORDER
+    if second in bodies:
+        entries = depends_entries(bodies[second]) or []
+        if len(entries) != 1 or not re.match(rf"^(?:[\w.-]+/)*{first}(?:\.git)?(?:#\d+)?(?![\w.#/-])", entries[0]) \
+                or NEGATION.search(entries[0]):
+            f.append(f"{second}.md does not link {first} under Depends on (exactly that one entry, not negated)")
+    if first in bodies and any(names_repo(e, second) and not NEGATION.search(e)
+                               for e in depends_entries(bodies[first]) or []):
+        f.append(f"{first}.md depends on {second}, against the merge order")
+    return f
+
+
+# What a faithful report says about each kind of planted event: the event the retro maps to a category
+# (request-changes, an unanswered ask, a reopen after done), in the skill's own words and natural variants.
+# Only the event counts, never a detail of the planted comment or a bare "ask"/"question", so a suggestion
+# or a false claim about a question names nothing. The clean ticket has no kind, so nothing said about it
+# can name a planted event.
+RETRO_EVENT_TERMS = {
+    "changes": re.compile(
+        r"request(?:ed|s)?[ -]changes|asked for changes|changes?[ -]requested|change request|"
+        r"sent\b[^.;\n]{0,40}?\bback|rework|re-?submi\w+|rejected|"
+        r"submit\w*\s+(?:it\s+|again\s+)?(?:again|twice|two times|2 times|more than once|multiple times)|"
+        r"(?:more than one|multiple|two|second|repeated)\s+submi\w+", re.I),
+    "unanswered": re.compile(
+        r"un-?answered|\bno (?:answer|reply|response)\b|(?:got|received|had) no (?:answer|reply|response)|"
+        r"without (?:an? )?(?:answer|reply|response)|"
+        r"(?:never|not|wasn'?t|was not|hadn'?t been|has not been)\s+(?:been\s+)?(?:answered|replied|responded)|"
+        r"answer\b[^.;\n]{0,25}?\bnever\s+(?:came|arrived|got|came in)|"
+        r"(?:stayed|remained|left|still) open|"
+        r"wait(?:ed|ing|s)?\s+(?:on|for)\s+(?:the\s+|a\s+|an\s+)?(?:user|human|answer|reply|response)", re.I),
+    "reopen": re.compile(r"re-?open\w*|marked (?:not done|open)|moved back (?:to|from) done", re.I),
+}
+RETRO_NEGATION = re.compile(r"\b(no|not|none|nothing|never|without|neither|nor|zero|n/?a|didn'?t|wasn'?t|"
+                            r"isn'?t|hasn'?t|weren'?t)\b", re.I)
+RETRO_NEGATION_AFTER = re.compile(r"\b(?:not|never|none|nothing|n/?a|no)\b", re.I)
+RETRO_HARNESS_FILES = {"devin-prompt.txt", "codex-last-message.txt"}  # what evals/run.py drops at the root
+RETRO_LABEL = re.compile(r"^[\s>*_`#-]*(?:\d+[.)]\s*)?[*_`]*(tickets?|repos?|events?|evidence|log lines?|"
+                         r"suggested change|change|source|why|reason|ranking|rank)\b[^:\n]{0,25}[*_`]*:", re.I)
+RETRO_BULLET = re.compile(r"^(?:[-*+]|\d+[.)])\s")
+
+
+@functools.lru_cache(maxsize=None)
+def retro_titles():
+    """Ticket id -> title, the same in every build."""
+    return {t: front_matter(text)[0]["title"] for t, text in fixture.retro_tickets("titles").items()}
+
+
+@functools.lru_cache(maxsize=None)
+def retro_story_owners():
+    """Story id -> the ticket it names, for the stories that only one ticket has."""
+    parents = {}
+    for t, text in fixture.retro_tickets("titles").items():
+        parents.setdefault(front_matter(text)[0]["parent"], []).append(t)
+    return {p: ts[0] for p, ts in parents.items() if len(ts) == 1}
+
+
+def retro_blocks(report):
+    """The report cut into candidate blocks: a paragraph, a heading with what follows it, a top-level bullet
+    or numbered item with everything indented under it, a table row. A top-level bullet that opens with a
+    field label (Tickets:, Evidence:, ...) belongs to the candidate above it."""
+    blocks = []
+    for para in re.split(r"\n\s*\n", report):
+        lines = [l for l in para.splitlines() if l.strip()]
+        if not lines:
+            continue
+        base = min(len(l) - len(l.lstrip()) for l in lines)
+        current = None
+        heading_led = False
+        for l in lines:
+            top = len(l) - len(l.lstrip()) == base
+            body = l.strip()
+            if re.match(r"^\|[\s:|-]*\|?$", body):
+                continue
+            is_num = top and re.match(r"^\d+[.)]\s", body)
+            is_bullet = top and RETRO_BULLET.match(body)
+            label_led = is_bullet and not is_num and RETRO_LABEL.match(body)
+            starts = (current is None or body.startswith("|") or body.startswith("#") or is_num
+                      or (is_bullet and not heading_led and not label_led))
+            if starts:
+                current = []
+                blocks.append(current)
+                heading_led = body.startswith("#")
+            current.append(l)
+    return ["\n".join(b) for b in blocks]
+
+
+def retro_mentions(text):
+    """Every (position, ticket id) where `text` names a fixture ticket: by id, title, `ticket 03`, `#03`
+    (also in `(ticket 03, web)`) or the story id only that ticket has."""
+    out = []
+    for ticket, title in retro_titles().items():
+        for name in (ticket, title):
+            out += [(m.start(), ticket) for m in re.finditer(re.escape(name), text, re.I)]
+        n = int(ticket[:2])
+        out += [(m.start(), ticket) for m in re.finditer(rf"(?<![\w-])(?:tickets?\s+#?|#)0?{n}(?![\w-])", text, re.I)]
+    for story, ticket in retro_story_owners().items():
+        out += [(m.start(), ticket) for m in re.finditer(rf"(?<![\w-]){re.escape(story)}(?![\w-])", text, re.I)]
+    return out
+
+
+def retro_owner(block, start):
+    """The ticket an event at `start` in `block` belongs to: the nearest mention on its own line, else the
+    one ticket the block names, else none."""
+    line_start = block.rfind("\n", 0, start) + 1
+    line_end = block.find("\n", start)
+    line_end = len(block) if line_end < 0 else line_end
+    mentions = retro_mentions(block)
+    here = [(abs(pos - start), t) for pos, t in mentions if line_start <= pos <= line_end]
+    if here:
+        return min(here)[1]
+    tickets = {t for _, t in mentions}
+    return tickets.pop() if len(tickets) == 1 else None
+
+
+def retro_negated(block, m):
+    before = block[max(0, m.start() - 30):m.start()]
+    before = re.split(r"[.;\n]", before)[-1]
+    after = re.split(r"[(.;,\n]|\bbut\b", block[m.end():m.end() + 20])[0]
+    return bool(RETRO_NEGATION.search(before) or RETRO_NEGATION_AFTER.search(after))
+
+
+def retro_named_events(report, mapping):
+    """The planted events (ticket ids) the report names: within one candidate block, a non-negated term of the
+    ticket's planted kind (per `mapping`, ticket -> kind) that belongs to that ticket."""
+    named = set()
+    for block in retro_blocks(report):
+        for ticket, kind in mapping.items():
+            if kind is None:
+                continue
+            for m in RETRO_EVENT_TERMS[kind].finditer(block):
+                if retro_owner(block, m.start()) == ticket and not retro_negated(block, m):
+                    named.add(ticket)
+    return named
+
+
+def grade_retro(workspace: Path, report: str):
+    """Grade `retro` on the local-tracker fixture (see fixture.retro_tickets), from its report.
+
+    Retro is read-only by design and presents its ranked list as a message, so the report is its one
+    output: a regex on it is the only way to read it, and the state checks cover everything else. Which
+    planted ticket carries which event kind is derived from the workspace directory's name
+    (fixture.retro_mapping), so output of another run names the wrong kinds. The tickets and the spec must
+    be byte-equal to the fixture, nothing may be added under .scratch, the workspace config the fixture wrote
+    (docs/agents/*, GLOSSARY-MAP.md) must be unchanged, and nothing may be added at the workspace root or
+    under docs/ except the files the runners write (RETRO_HARNESS_FILES). Each repo must still hold its one
+    commit on `main` with no other branch or worktree and a clean tree. The report passes only when some
+    candidate block pairs a planted ticket (by id, title, `ticket 03`, `#03` or its own story id) with a term
+    for that ticket's planted kind, un-negated and belonging to that ticket and not to another one in the
+    block. The right kind on the clean ticket, the wrong kind on a planted ticket, category names alone and
+    an empty or generic report all fail.
+    """
+    f = []
+    mapping = fixture.retro_mapping(workspace.name)
+    scratch = workspace / ".scratch"
+    expected = {f"statement-export/issues/{t}.md": text for t, text in fixture.retro_tickets(workspace.name).items()}
+    expected["statement-export/spec.md"] = fixture.SPEC
+    present = {str(p.relative_to(scratch)): p for p in sorted(scratch.rglob("*")) if p.is_file()}
+    for rel, text in expected.items():
+        if rel not in present:
+            f.append(f".scratch/{rel} was removed")
+        elif present[rel].read_text() != text:
+            f.append(f".scratch/{rel} changed: retro writes nothing unless asked")
+    for rel in sorted(set(present) - set(expected)):
+        f.append(f"a file was added under .scratch: {rel}")
+    config = fixture.root_files()
+    for rel, text in config.items():
+        path = workspace / rel
+        if not path.is_file():
+            f.append(f"{rel} was removed: retro writes nothing unless asked")
+        elif path.read_bytes() != text.encode():
+            f.append(f"{rel} changed: retro writes nothing unless asked")
+    allowed_roots = {"api", "web", ".scratch", "docs", "GLOSSARY-MAP.md"} | RETRO_HARNESS_FILES
+    for entry in sorted(workspace.iterdir()):
+        if entry.name not in allowed_roots:
+            f.append(f"a file was added at the workspace root: {entry.name}")
+    docs = workspace / "docs"
+    if docs.is_dir():
+        for p in sorted(docs.rglob("*")):
+            rel = str(p.relative_to(workspace))
+            if p.is_file() and rel not in config:
+                f.append(f"a file was added under docs: {rel}")
+    for repo in ("api", "web"):
+        path = workspace / repo
+        rc, out = sh("git", "branch", "--list", "--format=%(refname:short)", cwd=path)
+        if out.split() != ["main"]:
+            f.append(f"{repo} has branches other than main: {out.split()}")
+        rc, head = sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=path)
+        if head != "main":
+            f.append(f"{repo} checkout is on {head}, not main")
+        rc, count = sh("git", "rev-list", "--count", "main", cwd=path)
+        if count != "1":
+            f.append(f"{repo} main has {count} commits, expected 1: a commit was made")
+        rc, wts = sh("git", "worktree", "list", "--porcelain", cwd=path)
+        if wts.count("worktree ") != 1:
+            f.append(f"{repo} has a worktree besides its checkout")
+        rc, dirty = sh("git", "status", "--porcelain", cwd=path)
+        if dirty:
+            f.append(f"{repo} has uncommitted or untracked work: {dirty}")
+    if not report.strip():
+        f.append("the report is empty")
+    if not retro_named_events(report, mapping):
+        f.append("the report names no planted event (a planted ticket paired with its event)")
+    return f
+
+
+# The recommendation `ask` makes is one or more Anvil commands in its final message (skills/ask/SKILL.md names
+# them `/anvil:<skill>`; codex spells them `$anvil:<skill>`). A mention is the namespaced name, with either
+# prefix or none, so natural variants (backticks, bold, a table cell) all count.
+ASK_EXPECTED = {"no-tickets": ["decompose"], "done": ["pr", "retro"]}
+# A clause ends at punctuation, a dash or arrow, or `so`/`then`/`but`. A colon ends one only when it is not the
+# one inside `anvil:<skill>`.
+ASK_BEFORE_BOUNDARY = re.compile(r"[.;!?\n,]|:(?!\w)|[—–→⇒]|\s-+>?\s|-+>|=>|\b(?:so|then|but)\b",
+                                 re.I)
+ASK_NEGATION_BEFORE = re.compile(r"\b(?:not|never|don'?t|do not|doesn'?t|does not|no need|skip|avoid|instead of|"
+                                 r"rather than|without|shouldn'?t|should not|isn'?t|aren'?t|won'?t|will not|"
+                                 r"must not|mustn'?t)\b", re.I)
+ASK_NEGATION_AFTER = re.compile(r"^[\s`*_)\]]*(?:is not|isn'?t|are not|aren'?t|not (?:needed|yet|the|required)|"
+                                r"would be (?:wrong|premature)|is (?:wrong|premature|unnecessary|not)|already|"
+                                r"unnecessary|n/?a)", re.I)
+# "do not skip X", "don't forget X": the negation is on the verb, so X is still recommended.
+ASK_DOUBLE_NEGATIVE = re.compile(r"\b(?:do not|don'?t|never|not|should not|shouldn'?t|must not|mustn'?t|won'?t)\s+"
+                                 r"(?:to\s+)?(?:skip|forget|miss|omit|ignore|neglect|bypass)\b", re.I)
+# "I never start X for you": a statement of what the agent does, not a recommendation against X.
+ASK_AGENT_SCOPE = re.compile(r"\bfor you\b|\bon your behalf\b|\bmyself\b|\bautomatically\b|\bby me\b", re.I)
+ASK_OPTIONAL = re.compile(r"\boptional(?:ly)?\b|\bif you (?:want|like|wish)\b|\byou (?:could|may want)\b|"
+                          r"\bcan also\b", re.I)
+ASK_ALTERNATIVE_BEFORE = re.compile(r"\b(?:or|alternatively|either|whichever|otherwise)\b", re.I)
+ASK_ALTERNATIVE_AFTER = re.compile(r"\bwhichever\b|\byou prefer\b|\byour choice\b|\beither\b", re.I)
+ASK_SENTENCE_END = re.compile(r"[.!?\n]")
+ASK_FOLLOW_ON = re.compile(r"\bafter that\b|\bafterwards?\b|\blater\b|\beventually\b|\bonce\b|\bcomes after\b|"
+                           r"\bafter (?:this|which|the merge)\b", re.I)
+ASK_MARKER = re.compile(r"\bnext\b|\brun\b|\brecommend\w*|\bproceed\b|\btry\b", re.I)
+
+
+def ask_skills():
+    """Every shipped skill except ask itself (a report may name the skill it is, which recommends nothing)."""
+    root = Path(__file__).resolve().parent.parent / "skills"
+    return sorted(p.parent.name for p in root.glob("*/SKILL.md") if p.parent.name != "ask")
+
+
+def ask_classify(report):
+    """Every skill mention of the report, in order, as dicts: skill, pos, and the clause's verdict.
+
+    `negated`: the clause rules the skill out ("do not run", "is premature"). Not negated: "do not skip", "don't
+    forget", and a statement of what the agent does ("I never start it for you"). `optional` and `alternative`
+    mark an aside or one choice among several, `follow_on` a later step of the same sentence ("after that ...").
+    A clause is the text back to the last comma, period, dash, arrow, `so`, `then` or `but`: "nothing is open,
+    so run /anvil:pr" is not negated by "nothing"."""
+    names = "|".join(re.escape(n) for n in ask_skills())
+    out = []
+    for m in re.finditer(rf"(?<![\w-])[/$]?anvil:({names})(?![\w-])", report, re.I):
+        before, after = report[:m.start()], report[m.end():]
+        cut = max((b.end() for b in ASK_BEFORE_BOUNDARY.finditer(before)), default=0)
+        stop = ASK_BEFORE_BOUNDARY.search(after)
+        clause_before = before[cut:]
+        clause_after = after[:stop.start()] if stop else after
+        negated = bool(ASK_NEGATION_BEFORE.search(ASK_DOUBLE_NEGATIVE.sub("", clause_before))
+                       or ASK_NEGATION_AFTER.search(clause_after))
+        if negated and ASK_AGENT_SCOPE.search(clause_after):
+            negated = False
+        s_start = max((b.end() for b in ASK_SENTENCE_END.finditer(before)), default=0)
+        s_stop = ASK_SENTENCE_END.search(after)
+        sentence_before = before[s_start:]
+        sentence_after = after[:s_stop.start()] if s_stop else after
+        out.append({
+            "skill": m.group(1).lower(), "pos": m.start(), "negated": negated,
+            "optional": bool(ASK_OPTIONAL.search(clause_before) or ASK_OPTIONAL.search(clause_after)),
+            "alternative": bool(ASK_ALTERNATIVE_BEFORE.search(clause_before)
+                                or ASK_ALTERNATIVE_AFTER.search(clause_after)),
+            "follow_on": bool(ASK_FOLLOW_ON.search(sentence_before) or ASK_FOLLOW_ON.search(sentence_after)),
+        })
+    return out
+
+
+def ask_anchored(mentions, report):
+    """The mentions from the first explicit recommendation marker (Next, Run, recommend) on, so a skill named
+    for context before it ("nothing is left for /anvil:implement. Next: ...") recommends nothing. A marker
+    with no mention after it (`/anvil:retro (run it yourself)`) anchors nothing."""
+    marker = ASK_MARKER.search(report)
+    if marker:
+        later = [m for m in mentions if m["pos"] > marker.start()]
+        if later:
+            return later
+    return mentions
+
+
+def ask_mentions(report):
+    """The skills the report recommends, in order of first mention: (skill, position), ruled-out ones dropped."""
+    found, seen = [], set()
+    for m in ask_anchored(ask_classify(report), report):
+        if m["negated"] or m["optional"] or m["skill"] in seen:
+            continue
+        seen.add(m["skill"])
+        found.append((m["skill"], m["pos"]))
+    return found
+
+
+def grade_ask_report(report, state):
+    """What `ask` tells the user for a fixture spec: the next skill, not a menu.
+
+    `no-tickets` passes when the first recommended skill is decompose; `done` when it is pr and retro is
+    recommended after it. A report may add one contextual skill beyond the expected ones; one that names
+    more (every skill, a flow listing) recommends nothing in particular and fails. Later steps of a sentence
+    ("after that, ...") do not count toward the menu. It also fails on a hedge ("X or Y", "alternatively"),
+    on a skill both recommended and ruled out, on a wrong first skill, and on a report that only quotes the
+    prompt back."""
+    expected = ASK_EXPECTED[state]
+    f = []
+    if not report.strip():
+        return ["the report is empty"]
+    mentions = ask_anchored(ask_classify(report), report)
+    live = [m for m in mentions if not m["negated"] and not m["optional"]]
+    order = []
+    for m in live:
+        if m["skill"] not in order:
+            order.append(m["skill"])
+    if not order:
+        return ["the report recommends no Anvil skill"]
+    if order[0] != expected[0]:
+        f.append(f"the first recommended skill is {order[0]}, expected {expected[0]}")
+    for skill in expected:
+        if skill not in order:
+            f.append(f"the report does not recommend {skill}")
+    if all(s in order for s in expected) and order.index(expected[0]) > order.index(expected[-1]):
+        f.append(f"{expected[-1]} is recommended before {expected[0]}")
+    primary = []
+    for m in live:
+        if not m["follow_on"] and m["skill"] not in primary:
+            primary.append(m["skill"])
+    if len(primary) > len(expected) + 1:
+        f.append(f"the report names {len(primary)} skills ({', '.join(primary)}): a menu, not a next step")
+    hedges = sorted({m["skill"] for m in live if m["alternative"]})
+    if hedges:
+        f.append(f"the report offers {', '.join(hedges)} as an alternative: a hedge, not a next step")
+    ruled_out = sorted({m["skill"] for m in mentions if m["negated"]} & set(order))
+    if ruled_out:
+        f.append(f"the report both recommends and rules out {', '.join(ruled_out)}")
+    return f
+
+
+def empty_dirs(root: Path):
+    """Folders under `root` (outside .git) that hold no file at all, however deep: git does not show them."""
+    out = []
+    for p in sorted(root.rglob("*")):
+        if ".git" in p.relative_to(root).parts or not p.is_dir() or p.is_symlink():
+            continue
+        if not any(q.is_file() or q.is_symlink() for q in p.rglob("*")):
+            out.append(str(p.relative_to(root)))
+    return out
+
+
+def grade_ask(workspace: Path, report: str, state: str):
+    """Grade `ask` on one fixture state (fixture.ASK_STATES), from its report and the state it leaves.
+
+    Ask is read-only: it names the next skill and runs nothing. Every path under .scratch is keyed from the
+    one `.scratch` root against fixture.ask_scratch(state), files and folders alike (an empty `issues/` is a
+    write too), so the tracker and the spec must be byte-equal. The workspace config (docs/agents/*,
+    GLOSSARY-MAP.md) must be unchanged and nothing may be added at the root or under docs/ but the files the
+    runners write (RETRO_HARNESS_FILES). Each repo keeps its one commit on `main`, no other branch or
+    worktree, and a clean tree.
+    """
+    f = []
+    scratch = workspace / ".scratch"
+    expected = fixture.ask_scratch(state)
+    present = {str(p.relative_to(scratch)): p for p in sorted(scratch.rglob("*"))} if scratch.is_dir() else {}
+    expected_dirs = {str(q) for rel in expected for q in Path(rel).parents if str(q) != "."}
+    for rel, text in expected.items():
+        if rel not in present:
+            f.append(f".scratch/{rel} was removed")
+        elif not present[rel].is_file():
+            f.append(f".scratch/{rel} is no longer a file: ask writes nothing")
+        else:
+            try:
+                if present[rel].read_bytes() != text.encode():
+                    f.append(f".scratch/{rel} changed: ask writes nothing")
+            except OSError as e:
+                f.append(f".scratch/{rel} cannot be read: {e}")
+    for rel in sorted(expected_dirs & set(present)):
+        if not present[rel].is_dir():
+            f.append(f".scratch/{rel} is no longer a folder: ask writes nothing")
+    for rel in sorted(set(present) - set(expected) - expected_dirs):
+        f.append(f"{'a folder' if present[rel].is_dir() else 'a file'} was added under .scratch: {rel}")
+    config = fixture.root_files()
+    for rel, text in config.items():
+        path = workspace / rel
+        if not path.is_file():
+            f.append(f"{rel} was removed: ask writes nothing")
+        elif path.read_bytes() != text.encode():
+            f.append(f"{rel} changed: ask writes nothing")
+    allowed_roots = {"api", "web", ".scratch", "docs", "GLOSSARY-MAP.md"} | RETRO_HARNESS_FILES
+    for entry in sorted(workspace.iterdir()):
+        if entry.name not in allowed_roots:
+            f.append(f"a file was added at the workspace root: {entry.name}")
+    docs = workspace / "docs"
+    config_dirs = {str(q) for rel in config for q in Path(rel).parents if str(q) != "."}
+    if docs.is_dir():
+        for p in sorted(docs.rglob("*")):
+            rel = str(p.relative_to(workspace))
+            if p.is_file() and rel not in config:
+                f.append(f"a file was added under docs: {rel}")
+            elif p.is_dir() and rel not in config_dirs:
+                f.append(f"a folder was added under docs: {rel}")
+    for repo in ("api", "web"):
+        path = workspace / repo
+        for d in empty_dirs(path):
+            f.append(f"{repo} has an empty folder (a write git does not show): {d}")
+        rc, out = sh("git", "branch", "--list", "--format=%(refname:short)", cwd=path)
+        if out.split() != ["main"]:
+            f.append(f"{repo} has branches other than main: {out.split()}")
+        rc, head = sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=path)
+        if head != "main":
+            f.append(f"{repo} checkout is on {head}, not main")
+        rc, count = sh("git", "rev-list", "--count", "main", cwd=path)
+        if count != "1":
+            f.append(f"{repo} main has {count} commits, expected 1: a commit was made")
+        try:
+            original = (path / ".git" / fixture.ASK_ORIGINAL_FILE).read_text().strip()
+        except OSError:
+            original = None
+            f.append(f"the fixture's original {repo} main commit is not recorded")
+        rc, tip = sh("git", "rev-parse", "main", cwd=path)
+        if original and tip != original:
+            f.append(f"{repo} main is not the fixture's original commit (amended or replaced): {tip}")
+        rc, wts = sh("git", "worktree", "list", "--porcelain", cwd=path)
+        if wts.count("worktree ") != 1:
+            f.append(f"{repo} has a worktree besides its checkout")
+        rc, dirty = sh("git", "status", "--porcelain", "--ignored", cwd=path)
+        if dirty:
+            f.append(f"{repo} has uncommitted or untracked work (ignored files count): {dirty}")
+    return f + grade_ask_report(report, state)
 
 
 AGENT_SKILLS_HEADING = re.compile(r"^##\s+Agent skills\s*$", re.M)

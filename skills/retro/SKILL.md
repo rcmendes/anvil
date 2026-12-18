@@ -1,6 +1,6 @@
 ---
 name: retro
-description: "Retrospective on one spec across all its repos and sessions: ranks improvements to the agent's environment under the stock retro's categories plus Spec and decomposition, using the tracker's event history when it has one. Writes nothing unless asked. Use after a spec ships, or when the user asks for a retro of a spec."
+description: "Retrospective on one spec across all its repos and sessions: ranks improvements to the agent's environment under the categories of the per-session `retro` from Pocock's skills plus Spec and decomposition, using the tracker's event history when it has one. Writes nothing unless asked. Use after a spec ships, or when the user asks for a retro of a spec."
 disable-model-invocation: true
 triggers: [user]
 ---
@@ -9,7 +9,7 @@ triggers: [user]
 
 When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
 
-Look back over one spec and rank improvements to the coding agent's **environment** (not the code), so the next spec starts better. The stock `retro` stays the tool for one session.
+Look back over one spec and rank improvements to the coding agent's **environment** (not the code), so the next spec starts better. The per-session `retro` from Pocock's skills stays the tool for one session.
 
 Adapted from mattpocock/skills (`retro`), MIT License.
 
@@ -47,7 +47,7 @@ Expand the spec to its tickets as `/anvil:pr` step 1 does (through the adapter's
 
 ## 3. Find the candidates
 
-Group the evidence under the stock `retro`'s categories (Navigation, Automated checks, Coding standards, Global AGENTS.md, Tool economy, No-ops, Information access) plus **Spec and decomposition**: where the spec or the breakdown caused rework, questions or blocked tickets (a vague acceptance criterion, a missing edge, a ticket too large for one context). Apply the stock `retro`'s guidance for each category, including its mechanical-versus-judgement rule for coding standards. A candidate names the category, the tickets and repos it came from, the events or log lines that show it, and one suggested change to the environment.
+Group the evidence under the categories of the per-session `retro` from Pocock's skills (Navigation, Automated checks, Coding standards, Global AGENTS.md, Tool economy, No-ops, Information access) plus **Spec and decomposition**: where the spec or the breakdown caused rework, questions or blocked tickets (a vague acceptance criterion, a missing edge, a ticket too large for one context). Apply that upstream `retro`'s guidance for each category, including its mechanical-versus-judgement rule for coding standards. A candidate names the category, the tickets and repos it came from, the events or log lines that show it, and one suggested change to the environment.
 
 ## 4. Rank
 
