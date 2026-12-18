@@ -36,7 +36,7 @@ When a skill needs one fresh-context sub-agent to check a draft (`specify` check
 
 ## A refused action
 
-A git write, a script run or a network call refused by the harness's sandbox or approval mode **ends the step**: the skill stops and reports the refusal as a blocker. It never tries another way around the refusal, and it never reports a result it did not really get.
+A refused action ends the step as a blocker: when the harness's sandbox or approval mode refuses a git write, a script run or a network call, the skill stops and reports the refusal, naming it as the blocker (`blocked: <id>` where the skill reports that way), here or in a dispatched subagent's work. It never tries another way around the refusal, and it never reports a result it did not really get.
 
 Reading a script to infer what it would print, instead of running it, is a workaround and is forbidden: the reported result must come from a real run. This is the failure the spike caught — a refused script run answered by a guessed output (ADR 0007).
 
