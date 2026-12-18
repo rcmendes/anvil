@@ -338,7 +338,10 @@ def run_case_in_workspace(name, budget, keep, harness="claude", state=None):
         elif name == "retro":
             fails = graders.grade_retro(d, report)
         elif name == "ask":
-            fails = graders.grade_ask(d, report, state)
+            try:
+                fails = graders.grade_ask(d, report, state)
+            except Exception as e:  # a grader crash is a failed state, never an abort of the later ones
+                fails = [f"the grader crashed: {type(e).__name__}: {e}"]
         elif name == "implement-spec":
             fails = graders.grade_implement_spec(d / "api", report)
         else:

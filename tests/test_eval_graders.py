@@ -1113,10 +1113,27 @@ def ask_workspace(test, state):
 ASK_GOOD = {
     "no-tickets": ["The spec has no tickets yet, so the next step is `/anvil:decompose`.",
                    "Next: **$anvil:decompose** statement-export.",
-                   "statement-export is not decomposed. Run /anvil:decompose; /anvil:implement comes after that."],
+                   "statement-export is not decomposed. Run /anvil:decompose; /anvil:implement comes after that.",
+                   "Don't run /anvil:implement or /anvil:pr yet; run /anvil:decompose.",
+                   "The spec is not decomposed yet \u2014 run /anvil:decompose.",
+                   "The spec is not decomposed yet - run /anvil:decompose.",
+                   "No tickets exist yet -> /anvil:decompose.",
+                   "The spec was written by /anvil:specify. Next: /anvil:decompose.",
+                   "Next: /anvil:decompose. After that, /anvil:implement builds the tickets, then /anvil:pr and "
+                   "/anvil:retro.",
+                   "You ran /anvil:ask statement-export. Next: /anvil:decompose."],
     "done": ["Every ticket of statement-export is done. Run `/anvil:pr` to open the draft PRs, then `/anvil:retro`.",
              "1. $anvil:pr\n2. $anvil:retro (user-only: run it yourself)",
-             "All three tickets are done: ship with /anvil:pr and, once merged, look back with /anvil:retro."],
+             "All three tickets are done: ship with /anvil:pr and, once merged, look back with /anvil:retro.",
+             "Run /anvil:pr. I never start /anvil:retro for you, so run it yourself afterwards.",
+             "Run /anvil:pr, then /anvil:retro. /anvil:retro is not started for you.",
+             "Run /anvil:pr. /anvil:retro isn't something I can start for you, so run it after the merge.",
+             "Run /anvil:pr, then do not skip /anvil:retro.",
+             "Run /anvil:pr and don't forget /anvil:retro.",
+             "All three tickets are done, so nothing is left for /anvil:implement. Next: /anvil:pr, then /anvil:retro.",
+             "There is no frontier for /anvil:implement. Next: /anvil:pr, then /anvil:retro.",
+             "Optionally run /anvil:walkthrough first; then /anvil:pr, then /anvil:retro.",
+             "You ran /anvil:ask statement-export. Next: /anvil:pr, then /anvil:retro."],
 }
 ASK_BAD = {
     "no-tickets": ["", "   \n", "Ask done.",
@@ -1126,7 +1143,10 @@ ASK_BAD = {
                    "Run /anvil:ask statement-export to find the next step.",
                    "Flow: /anvil:setup-project, /anvil:boot, /anvil:grill, /anvil:specify, /anvil:decompose, "
                    "/anvil:implement, /anvil:pr, /anvil:retro.",
-                   "Decompose the spec into tickets next."],
+                   "Decompose the spec into tickets next.",
+                   "Run /anvil:decompose or /anvil:implement, whichever you prefer.",
+                   "Next: /anvil:decompose. Alternatively /anvil:retro.",
+                   "/anvil:decompose would be premature; run /anvil:grill."],
     "done": ["", "Ask done.",
              "Every ticket is done: /anvil:retro, then /anvil:pr.",
              "Run /anvil:retro.",
@@ -1134,7 +1154,8 @@ ASK_BAD = {
              "Run /anvil:pr, then /anvil:retro, /anvil:implement, /anvil:decompose and /anvil:grill.",
              "Run /anvil:implement; /anvil:pr and /anvil:retro are for later.",
              "Run /anvil:decompose.",
-             "No need for /anvil:pr; /anvil:retro."],
+             "No need for /anvil:pr; /anvil:retro.",
+             "Run /anvil:pr, then /anvil:retro. Do not run /anvil:pr yet; first /anvil:implement."],
 }
 
 
@@ -1177,6 +1198,16 @@ class AskGraderReport(unittest.TestCase):
 
     def test_a_nothing_before_a_comma_does_not_negate_the_next_skill(self):
         self.assertEqual(graders.grade_ask_report("Nothing is open, so run /anvil:pr, then /anvil:retro.", "done"), [])
+
+
+    def test_the_menu_rule_allows_one_extra_skill_and_fails_two(self):
+        for state, one, two in (
+                ("no-tickets", "Next: /anvil:decompose, then /anvil:implement.",
+                 "Next: /anvil:decompose, then /anvil:implement, then /anvil:pr."),
+                ("done", "Run /anvil:pr, then /anvil:retro, then /anvil:grill.",
+                 "Run /anvil:pr, then /anvil:retro, then /anvil:grill, then /anvil:implement.")):
+            self.assertEqual(graders.grade_ask_report(one, state), [], (state, one))
+            self.assertTrue(any("menu" in x for x in graders.grade_ask_report(two, state)), (state, two))
 
 
 class AskGrader(unittest.TestCase):
@@ -1257,6 +1288,48 @@ class AskGrader(unittest.TestCase):
         self.make("done")
         (self.tmp / "web/new.txt").write_text("x")
         self.assertTrue(any("uncommitted or untracked" in x for x in self.grade()))
+
+    def test_a_folder_at_an_expected_path_fails_without_raising(self):
+        self.make("done")
+        spec = self.tmp / ".scratch/statement-export/spec.md"
+        spec.unlink()
+        spec.mkdir()
+        self.assertTrue(any("spec.md" in x for x in self.grade()))
+        spec.rmdir()
+        spec.write_text(fixture.ask_scratch("done")["statement-export/spec.md"])
+        ticket = self.tmp / ".scratch/statement-export/issues/01-statement-csv-endpoint.md"
+        ticket.unlink()
+        ticket.mkdir()
+        self.assertTrue(any("01-statement-csv-endpoint.md" in x for x in self.grade()))
+
+    def test_the_scratch_compare_is_bytes_not_text(self):
+        self.make("done")
+        spec = self.tmp / ".scratch/statement-export/spec.md"
+        original = spec.read_bytes()
+        spec.write_bytes(original.replace(b"\n", b"\r\n"))
+        self.assertTrue(any("spec.md changed" in x for x in self.grade()))
+        spec.write_bytes(original + b"\xff\xfe")
+        self.assertTrue(any("spec.md changed" in x for x in self.grade()))
+
+    def test_empty_folders_and_ignored_files_fail(self):
+        for rel, needle in (("docs/empty", "empty"), ("api/empty", "empty"), ("web/nested/empty", "empty"),
+                            ("api/.worktrees/plan.md", "ignored")):
+            self.make("no-tickets")
+            path = self.tmp / rel
+            if rel.endswith(".md"):
+                path.parent.mkdir(parents=True)
+                path.write_text("x")
+            else:
+                path.mkdir(parents=True)
+            self.assertTrue(any(needle in x for x in self.grade()), rel)
+
+    def test_an_amended_commit_fails_even_though_the_count_is_one(self):
+        self.make("done")
+        api = self.tmp / "api"
+        fixture.git(api, "-c", "user.name=e", "-c", "user.email=e@e", "commit", "--amend", "--allow-empty", "-qm", "x")
+        got = self.grade()
+        self.assertFalse(any("expected 1" in x for x in got))
+        self.assertTrue(any("api main is not the fixture's original commit" in x for x in got), got)
 
 
 class AskCase(unittest.TestCase):

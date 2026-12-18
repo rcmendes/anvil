@@ -736,11 +736,29 @@ def grade_retro(workspace: Path, report: str):
 # them `/anvil:<skill>`; codex spells them `$anvil:<skill>`). A mention is the namespaced name, with either
 # prefix or none, so natural variants (backticks, bold, a table cell) all count.
 ASK_EXPECTED = {"no-tickets": ["decompose"], "done": ["pr", "retro"]}
-ASK_BEFORE_BOUNDARY = re.compile(r"[.;:!?\n,]|\b(?:so|then|but)\b", re.I)
+# A clause ends at punctuation, a dash or arrow, or `so`/`then`/`but`. A colon ends one only when it is not the
+# one inside `anvil:<skill>`.
+ASK_BEFORE_BOUNDARY = re.compile(r"[.;!?\n,]|:(?!\w)|[—–→⇒]|\s-+>?\s|-+>|=>|\b(?:so|then|but)\b",
+                                 re.I)
 ASK_NEGATION_BEFORE = re.compile(r"\b(?:not|never|don'?t|do not|doesn'?t|does not|no need|skip|avoid|instead of|"
-                                 r"rather than|without|shouldn'?t|should not|isn'?t|aren'?t)\b", re.I)
+                                 r"rather than|without|shouldn'?t|should not|isn'?t|aren'?t|won'?t|will not|"
+                                 r"must not|mustn'?t)\b", re.I)
 ASK_NEGATION_AFTER = re.compile(r"^[\s`*_)\]]*(?:is not|isn'?t|are not|aren'?t|not (?:needed|yet|the|required)|"
-                                r"would be wrong|is (?:wrong|premature|unnecessary|not)|already|unnecessary|n/?a)", re.I)
+                                r"would be (?:wrong|premature)|is (?:wrong|premature|unnecessary|not)|already|"
+                                r"unnecessary|n/?a)", re.I)
+# "do not skip X", "don't forget X": the negation is on the verb, so X is still recommended.
+ASK_DOUBLE_NEGATIVE = re.compile(r"\b(?:do not|don'?t|never|not|should not|shouldn'?t|must not|mustn'?t|won'?t)\s+"
+                                 r"(?:to\s+)?(?:skip|forget|miss|omit|ignore|neglect|bypass)\b", re.I)
+# "I never start X for you": a statement of what the agent does, not a recommendation against X.
+ASK_AGENT_SCOPE = re.compile(r"\bfor you\b|\bon your behalf\b|\bmyself\b|\bautomatically\b|\bby me\b", re.I)
+ASK_OPTIONAL = re.compile(r"\boptional(?:ly)?\b|\bif you (?:want|like|wish)\b|\byou (?:could|may want)\b|"
+                          r"\bcan also\b", re.I)
+ASK_ALTERNATIVE_BEFORE = re.compile(r"\b(?:or|alternatively|either|whichever|otherwise)\b", re.I)
+ASK_ALTERNATIVE_AFTER = re.compile(r"\bwhichever\b|\byou prefer\b|\byour choice\b|\beither\b", re.I)
+ASK_SENTENCE_END = re.compile(r"[.!?\n]")
+ASK_FOLLOW_ON = re.compile(r"\bafter that\b|\bafterwards?\b|\blater\b|\beventually\b|\bonce\b|\bcomes after\b|"
+                           r"\bafter (?:this|which|the merge)\b", re.I)
+ASK_MARKER = re.compile(r"\bnext\b|\brun\b|\brecommend\w*|\bproceed\b|\btry\b", re.I)
 
 
 def ask_skills():
@@ -749,27 +767,60 @@ def ask_skills():
     return sorted(p.parent.name for p in root.glob("*/SKILL.md") if p.parent.name != "ask")
 
 
-def ask_mentions(report):
-    """The skills the report recommends, in order of first mention: (skill, position), negated ones dropped.
+def ask_classify(report):
+    """Every skill mention of the report, in order, as dicts: skill, pos, and the clause's verdict.
 
-    Negation looks only at the clause around the mention (back to the last comma, period, `so`, `then` or
-    `but`), so "nothing is open, so run /anvil:pr" is not negated by "nothing"."""
+    `negated`: the clause rules the skill out ("do not run", "is premature"). Not negated: "do not skip", "don't
+    forget", and a statement of what the agent does ("I never start it for you"). `optional` and `alternative`
+    mark an aside or one choice among several, `follow_on` a later step of the same sentence ("after that ...").
+    A clause is the text back to the last comma, period, dash, arrow, `so`, `then` or `but`: "nothing is open,
+    so run /anvil:pr" is not negated by "nothing"."""
     names = "|".join(re.escape(n) for n in ask_skills())
-    found, seen = [], set()
+    out = []
     for m in re.finditer(rf"(?<![\w-])[/$]?anvil:({names})(?![\w-])", report, re.I):
-        skill = m.group(1).lower()
-        if skill in seen:
-            continue
-        before = report[:m.start()]
-        cut = 0
-        for b in ASK_BEFORE_BOUNDARY.finditer(before):
-            cut = b.end()
-        after = report[m.end():]
+        before, after = report[:m.start()], report[m.end():]
+        cut = max((b.end() for b in ASK_BEFORE_BOUNDARY.finditer(before)), default=0)
         stop = ASK_BEFORE_BOUNDARY.search(after)
-        if ASK_NEGATION_BEFORE.search(before[cut:]) or ASK_NEGATION_AFTER.search(after[:stop.start() if stop else None]):
+        clause_before = before[cut:]
+        clause_after = after[:stop.start()] if stop else after
+        negated = bool(ASK_NEGATION_BEFORE.search(ASK_DOUBLE_NEGATIVE.sub("", clause_before))
+                       or ASK_NEGATION_AFTER.search(clause_after))
+        if negated and ASK_AGENT_SCOPE.search(clause_after):
+            negated = False
+        s_start = max((b.end() for b in ASK_SENTENCE_END.finditer(before)), default=0)
+        s_stop = ASK_SENTENCE_END.search(after)
+        sentence_before = before[s_start:]
+        sentence_after = after[:s_stop.start()] if s_stop else after
+        out.append({
+            "skill": m.group(1).lower(), "pos": m.start(), "negated": negated,
+            "optional": bool(ASK_OPTIONAL.search(clause_before) or ASK_OPTIONAL.search(clause_after)),
+            "alternative": bool(ASK_ALTERNATIVE_BEFORE.search(clause_before)
+                                or ASK_ALTERNATIVE_AFTER.search(clause_after)),
+            "follow_on": bool(ASK_FOLLOW_ON.search(sentence_before) or ASK_FOLLOW_ON.search(sentence_after)),
+        })
+    return out
+
+
+def ask_anchored(mentions, report):
+    """The mentions from the first explicit recommendation marker (Next, Run, recommend) on, so a skill named
+    for context before it ("nothing is left for /anvil:implement. Next: ...") recommends nothing. A marker
+    with no mention after it (`/anvil:retro (run it yourself)`) anchors nothing."""
+    marker = ASK_MARKER.search(report)
+    if marker:
+        later = [m for m in mentions if m["pos"] > marker.start()]
+        if later:
+            return later
+    return mentions
+
+
+def ask_mentions(report):
+    """The skills the report recommends, in order of first mention: (skill, position), ruled-out ones dropped."""
+    found, seen = [], set()
+    for m in ask_anchored(ask_classify(report), report):
+        if m["negated"] or m["optional"] or m["skill"] in seen:
             continue
-        seen.add(skill)
-        found.append((skill, m.start()))
+        seen.add(m["skill"])
+        found.append((m["skill"], m["pos"]))
     return found
 
 
@@ -778,13 +829,20 @@ def grade_ask_report(report, state):
 
     `no-tickets` passes when the first recommended skill is decompose; `done` when it is pr and retro is
     recommended after it. A report may add one contextual skill beyond the expected ones; one that names
-    more (every skill, a flow listing) recommends nothing in particular and fails, as do negated
-    mentions, a wrong first skill, and a report that only quotes the prompt back."""
+    more (every skill, a flow listing) recommends nothing in particular and fails. Later steps of a sentence
+    ("after that, ...") do not count toward the menu. It also fails on a hedge ("X or Y", "alternatively"),
+    on a skill both recommended and ruled out, on a wrong first skill, and on a report that only quotes the
+    prompt back."""
     expected = ASK_EXPECTED[state]
     f = []
     if not report.strip():
         return ["the report is empty"]
-    order = [skill for skill, _ in ask_mentions(report)]
+    mentions = ask_anchored(ask_classify(report), report)
+    live = [m for m in mentions if not m["negated"] and not m["optional"]]
+    order = []
+    for m in live:
+        if m["skill"] not in order:
+            order.append(m["skill"])
     if not order:
         return ["the report recommends no Anvil skill"]
     if order[0] != expected[0]:
@@ -794,9 +852,30 @@ def grade_ask_report(report, state):
             f.append(f"the report does not recommend {skill}")
     if all(s in order for s in expected) and order.index(expected[0]) > order.index(expected[-1]):
         f.append(f"{expected[-1]} is recommended before {expected[0]}")
-    if len(order) > len(expected) + 1:
-        f.append(f"the report names {len(order)} skills ({', '.join(order)}): a menu, not a next step")
+    primary = []
+    for m in live:
+        if not m["follow_on"] and m["skill"] not in primary:
+            primary.append(m["skill"])
+    if len(primary) > len(expected) + 1:
+        f.append(f"the report names {len(primary)} skills ({', '.join(primary)}): a menu, not a next step")
+    hedges = sorted({m["skill"] for m in live if m["alternative"]})
+    if hedges:
+        f.append(f"the report offers {', '.join(hedges)} as an alternative: a hedge, not a next step")
+    ruled_out = sorted({m["skill"] for m in mentions if m["negated"]} & set(order))
+    if ruled_out:
+        f.append(f"the report both recommends and rules out {', '.join(ruled_out)}")
     return f
+
+
+def empty_dirs(root: Path):
+    """Folders under `root` (outside .git) that hold no file at all, however deep: git does not show them."""
+    out = []
+    for p in sorted(root.rglob("*")):
+        if ".git" in p.relative_to(root).parts or not p.is_dir() or p.is_symlink():
+            continue
+        if not any(q.is_file() or q.is_symlink() for q in p.rglob("*")):
+            out.append(str(p.relative_to(root)))
+    return out
 
 
 def grade_ask(workspace: Path, report: str, state: str):
@@ -817,8 +896,17 @@ def grade_ask(workspace: Path, report: str, state: str):
     for rel, text in expected.items():
         if rel not in present:
             f.append(f".scratch/{rel} was removed")
-        elif present[rel].read_text() != text:
-            f.append(f".scratch/{rel} changed: ask writes nothing")
+        elif not present[rel].is_file():
+            f.append(f".scratch/{rel} is no longer a file: ask writes nothing")
+        else:
+            try:
+                if present[rel].read_bytes() != text.encode():
+                    f.append(f".scratch/{rel} changed: ask writes nothing")
+            except OSError as e:
+                f.append(f".scratch/{rel} cannot be read: {e}")
+    for rel in sorted(expected_dirs & set(present)):
+        if not present[rel].is_dir():
+            f.append(f".scratch/{rel} is no longer a folder: ask writes nothing")
     for rel in sorted(set(present) - set(expected) - expected_dirs):
         f.append(f"{'a folder' if present[rel].is_dir() else 'a file'} was added under .scratch: {rel}")
     config = fixture.root_files()
@@ -833,13 +921,18 @@ def grade_ask(workspace: Path, report: str, state: str):
         if entry.name not in allowed_roots:
             f.append(f"a file was added at the workspace root: {entry.name}")
     docs = workspace / "docs"
+    config_dirs = {str(q) for rel in config for q in Path(rel).parents if str(q) != "."}
     if docs.is_dir():
         for p in sorted(docs.rglob("*")):
             rel = str(p.relative_to(workspace))
             if p.is_file() and rel not in config:
                 f.append(f"a file was added under docs: {rel}")
+            elif p.is_dir() and rel not in config_dirs:
+                f.append(f"a folder was added under docs: {rel}")
     for repo in ("api", "web"):
         path = workspace / repo
+        for d in empty_dirs(path):
+            f.append(f"{repo} has an empty folder (a write git does not show): {d}")
         rc, out = sh("git", "branch", "--list", "--format=%(refname:short)", cwd=path)
         if out.split() != ["main"]:
             f.append(f"{repo} has branches other than main: {out.split()}")
@@ -849,12 +942,20 @@ def grade_ask(workspace: Path, report: str, state: str):
         rc, count = sh("git", "rev-list", "--count", "main", cwd=path)
         if count != "1":
             f.append(f"{repo} main has {count} commits, expected 1: a commit was made")
+        try:
+            original = (path / ".git" / fixture.ASK_ORIGINAL_FILE).read_text().strip()
+        except OSError:
+            original = None
+            f.append(f"the fixture's original {repo} main commit is not recorded")
+        rc, tip = sh("git", "rev-parse", "main", cwd=path)
+        if original and tip != original:
+            f.append(f"{repo} main is not the fixture's original commit (amended or replaced): {tip}")
         rc, wts = sh("git", "worktree", "list", "--porcelain", cwd=path)
         if wts.count("worktree ") != 1:
             f.append(f"{repo} has a worktree besides its checkout")
-        rc, dirty = sh("git", "status", "--porcelain", cwd=path)
+        rc, dirty = sh("git", "status", "--porcelain", "--ignored", cwd=path)
         if dirty:
-            f.append(f"{repo} has uncommitted or untracked work: {dirty}")
+            f.append(f"{repo} has uncommitted or untracked work (ignored files count): {dirty}")
     return f + grade_ask_report(report, state)
 
 

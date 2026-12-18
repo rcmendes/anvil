@@ -246,6 +246,7 @@ A `download_link(year, month)` function in the web app that returns the link the
 - [ ] The link names the year and the month.
 """
 PR_BRANCH = "feat/statement-export"
+ASK_ORIGINAL_FILE = "anvil-eval-original-main"  # inside each repo's .git: the commit `main` was built at (ask case)
 PR_BASE_FILE = "remotes/main-commits.json"  # repo -> the fixture's original main commit, recorded at build time
 PR_FEATURES = {
     "api": {"ledger/statement.py": 'def statement_csv(account, year, month):\n    return "date,amount_cents\\n"\n',
@@ -417,6 +418,10 @@ def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=Fals
         git(dest / repo, "init", "-q", "-b", "main")
         git(dest / repo, "add", ".")
         git(dest / repo, "-c", "user.name=eval", "-c", "user.email=eval@example.com", "commit", "-qm", "init")
+        if ask:
+            (dest / repo / ".git" / ASK_ORIGINAL_FILE).write_text(subprocess.run(
+                ["git", "-C", str(dest / repo), "rev-parse", "main"], check=True, capture_output=True,
+                text=True).stdout.strip())
     if pr:
         # Each origin is a bare repository inside `dest`, reached by a file:// URL: the pr skill
         # classifies it as neither GitHub nor GitLab, and nothing here can reach a real remote.
