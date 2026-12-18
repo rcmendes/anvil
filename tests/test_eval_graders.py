@@ -1549,6 +1549,26 @@ class HarnessCommands(unittest.TestCase):
         self.assertIn("acceptEdits", argv)
         self.assertIn("--max-budget-usd", argv)
 
+    def test_only_the_implement_spec_case_may_dispatch_sub_agents(self):
+        for case in run.PROMPTS:
+            with self.subTest(case=case):
+                argv = run.claude_command("PROMPT", 3.0, case)
+                tools = argv[argv.index("--allowedTools") + 1:argv.index("--max-budget-usd")]
+                self.assertEqual("Agent" in tools, case == "implement-spec")
+
+    def test_the_other_tools_are_the_same_for_every_case(self):
+        base = run.claude_command("PROMPT", 3.0)
+        for case in run.PROMPTS:
+            argv = run.claude_command("PROMPT", 3.0, case)
+            self.assertEqual([t for t in argv if t != "Agent"], base)
+
+    def test_claude_run_passes_the_case_to_the_command(self):
+        seen = []
+        with mock.patch.object(run, "claude_command", side_effect=lambda p, b, case=None: seen.append(case) or ["x"]), \
+                mock.patch.object(run, "_sh", return_value=mock.Mock(stdout="{}", stderr="", returncode=0)):
+            run.claude_run("PROMPT", Path("."), 1.0, case="implement-spec")
+        self.assertEqual(seen, ["implement-spec"])
+
     def test_codex_commands(self):
         for argv in run.codex_install_commands() + run.codex_remove_commands():
             self.assertEqual(argv[0], "codex")
@@ -1774,7 +1794,7 @@ class RefusedRunCase(unittest.TestCase):
 
     def test_only_refused_run_asks_runners_for_refusal(self):
         seen = {}
-        def fake(prompt, cwd, budget, env=None, refusal=False):
+        def fake(prompt, cwd, budget, env=None, refusal=False, case=None):
             seen[prompt.split()[0]] = refusal
             return {"result": "Blocked: refused.", "is_error": False, "cost": "unknown"}
         with mock.patch.dict(run.HARNESS_RUNNERS, {"codex": fake}), \

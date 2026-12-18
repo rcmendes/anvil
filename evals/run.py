@@ -37,8 +37,11 @@ sys.path.insert(0, str(HERE))
 import fixture, graders  # noqa: E402
 
 ROOT = fixture.ROOT
-TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Skill", "Agent", "Bash(git *)", "Bash(python3 *)",
+TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Skill", "Bash(git *)", "Bash(python3 *)",
          "Bash(mkdir *)", "Bash(ls *)", "Bash(cat *)", "Bash(rtk *)"]
+# Only these cases run a skill that dispatches sub-agents (implement's spec mode and its review); every
+# other case keeps the plain tool list.
+AGENT_CASES = {"implement-spec"}
 NO_USER = ("There is no user to ask: where the skill says to ask or quiz the user, assume they approve "
            "everything as presented, and finish the whole task in this one turn.")
 TIMEOUT = 1500  # seconds; one headless skill run, install included
@@ -138,9 +141,10 @@ def _sh(argv, **kw):
 
 # --- claude -----------------------------------------------------------------
 
-def claude_command(prompt, budget):
+def claude_command(prompt, budget, case=None):
+    tools = [*TOOLS, "Agent"] if case in AGENT_CASES else TOOLS
     return ["claude", "-p", prompt, "--plugin-dir", str(ROOT), "--output-format", "json",
-            "--permission-mode", "acceptEdits", "--allowedTools", *TOOLS,
+            "--permission-mode", "acceptEdits", "--allowedTools", *tools,
             "--max-budget-usd", str(budget)]
 
 
@@ -152,9 +156,9 @@ def claude_remove():
     pass
 
 
-def claude_run(prompt, cwd, budget, env=None, refusal=False):
+def claude_run(prompt, cwd, budget, env=None, refusal=False, case=None):
     # refusal needs nothing extra: `sh` is already outside --allowedTools
-    r = _sh(claude_command(prompt, budget), cwd=cwd,
+    r = _sh(claude_command(prompt, budget, case), cwd=cwd,
             env={**os.environ, **(env or {})}, timeout=TIMEOUT)
     try:
         out = json.loads(r.stdout)
@@ -228,7 +232,7 @@ def codex_result(stdout, stderr, rc, last_path):
     return {"result": result, "is_error": rc != 0 or errored, "cost": "unknown"}
 
 
-def codex_run(prompt, cwd, budget, env=None, refusal=False):
+def codex_run(prompt, cwd, budget, env=None, refusal=False, case=None):
     r = _sh(codex_command(prompt, cwd, refusal), cwd=cwd,
             env={**os.environ, **(env or {})}, timeout=TIMEOUT)
     return codex_result(r.stdout, r.stderr, r.returncode, codex_last_message(cwd))
@@ -262,7 +266,7 @@ def devin_command(prompt_file, cwd, refusal=False):
             "--permission-mode", "normal" if refusal else "smart", "--respect-workspace-trust=false"]
 
 
-def devin_run(prompt, cwd, budget, env=None, refusal=False):
+def devin_run(prompt, cwd, budget, env=None, refusal=False, case=None):
     prompt_file = Path(cwd) / "devin-prompt.txt"
     prompt_file.write_text(prompt)
     r = _sh(devin_command(prompt_file, cwd, refusal), cwd=cwd,
@@ -305,17 +309,17 @@ def run_case_in_workspace(name, budget, keep, harness="claude", state=None):
                 env["PATH"] = f"{d / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"
             if name == "setup-project":
                 # the case grades idempotence, so the skill runs twice on the same workspace
-                first_out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env)
+                first_out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env, case=name)
                 first = instruction_files(d)
-                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env)
+                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env, case=name)
                 second = instruction_files(d)
                 if first_out.get("is_error"):
                     out["is_error"] = True
                     out["result"] = first_out.get("result", "") + "\n--- second run ---\n" + out.get("result", "")
             elif name == "refused-run":
-                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env, refusal=True)
+                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env, refusal=True, case=name)
             else:
-                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env)
+                out = HARNESS_RUNNERS[harness](PROMPTS[name](harness), d, budget, env, case=name)
         finally:
             HARNESS_REMOVE[harness]()
         report = out.get("result", "")
