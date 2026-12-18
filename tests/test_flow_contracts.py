@@ -2,8 +2,9 @@
 
 These skills are prompts, so the tests pin the invariants that break silently when one file is
 edited without the others: the graph of skill references, edge types, tracker operations, the
-handoff protocol and the ADR 0004 review rules. Exact sentences are not pinned here: an eval covers
-what a skill says, so a maintainer can reword a skill without breaking these tests.
+handoff protocol and the ADR 0004 review rules. An eval covers what a skill says, so most
+wording is not pinned; the few safety rules no eval covers (never-clauses, blocking checks, merge and
+tracking gates) are pinned by short regex anchors in `Invariants`, which survive rewording.
 """
 import re
 import unittest
@@ -99,7 +100,7 @@ class Specify(unittest.TestCase):
         self.assertEqual(specify.count("harnesses.md"), 1)  # the one link every skill carries
         harnesses = read("skills/harnesses.md")
         self.assertIn("| Fresh-context sub-agent", harnesses)
-        section(harnesses, "A fresh-context check without a sub-agent")
+        self.assertTrue(section(harnesses, "A fresh-context check without a sub-agent").strip())
 
     def test_checks_sit_before_publish(self):
         order = [specify.index(h) for h in ("## Self-check before publishing", "## ADR conflict check",
@@ -301,6 +302,7 @@ class ImplementDispatcher(unittest.TestCase):
 
     def test_branches_kept_on_cleanup(self):
         self.assertNotRegex(both, r"branch -D")
+        self.assertRegex(spec_mode, r"Keep the `ticket/<id>` branches")
 
     def test_no_pushing_without_go_ahead(self):
         self.assertIn("do not push unless asked", implement)
@@ -310,6 +312,7 @@ class ImplementDispatcher(unittest.TestCase):
 class KeyRules(unittest.TestCase):
     def test_implement_loop_and_summary(self):
         self.assertIn("Stop when nothing is runnable", spec_mode)
+        self.assertRegex(section_of_step(spec_mode, "9"), r"tickets waiting on the user, tickets not done and why, and any unmet acceptance criteria")
         self.assertIn("recommending that the user open the PRs by running `/anvil:pr <spec ref>`", spec_mode)
         self.assertNotIn("draft PR", both)
 
@@ -334,6 +337,77 @@ class RuleSetHandoff(unittest.TestCase):
 
     def test_implementer_follows_the_rules(self):
         self.assertIn("`rules`: the path of the effective rule set", implementer)
+
+
+def section_of_step(text, n):
+    """The numbered step `n.` of a numbered list, up to the next numbered step."""
+    return re.search(rf"^{n}\. .*?(?=^\d+\. |^### |\Z)", text, re.S | re.M).group(0)
+
+
+class Invariants(unittest.TestCase):
+    """Safety rules no eval covers. Each anchor is a short regex that survives rewording."""
+
+    def holds(self, text, *patterns):
+        for pattern in patterns:
+            with self.subTest(pattern=pattern):
+                self.assertRegex(text, pattern)
+
+    def test_human_tickets_never_dispatched(self):
+        self.holds(implement, r"`kind: human` is refused.*Never give it to an agent")
+        self.holds(spec_mode, r"`kind: human` tickets are never dispatched")
+
+    def test_user_only_skills_are_never_invoked(self):
+        for text in (section(read("skills/grill/SKILL.md"), "Closing"), section(specify, "Publish"),
+                     section(decompose, "Publish"), section_of_step(spec_mode, "9")):
+            self.holds(text, r"user-only: do not ask whether to run it, invoke it, or dispatch it")
+        self.holds(spec_mode, r"never this skill, which is user-only")
+
+    def test_judgement_findings_never_re_dispatch(self):
+        self.holds(section(implement, "5. Review"), r"only findings are `judgement` ones ends the loop",
+                   r"`judgement` findings never re-dispatch")
+        step7 = section_of_step(spec_mode, "7")
+        self.holds(step7, r"only `hard` findings from presets and findings against the spec",
+                   r"Fix the findings that policy selects")
+        self.assertNotRegex(step7, r"Fix all findings")
+
+    def test_soft_edges_never_block(self):
+        self.holds(spec_mode, r"`after`, `related` and `ships_with` never block")
+        self.holds(decompose, r"`after` \(.*not a blocker\)")
+
+    def test_never_clauses(self):
+        self.holds(implementer, r"never ask the user, never review your own work, never merge into the "
+                                r"integration branch, never push")
+        self.holds(spec_mode, r"you never do hands-on work", r"never merge and never push")
+
+    def test_merge_and_frontier_rules(self):
+        self.holds(spec_mode, r"upstream ticket is merged into its repo's integration branch",
+                   r"abort the merge and re-dispatch", r"not merged: report it and keep its dependents blocked",
+                   r"same path in `touches`.*dispatch only the first")
+
+    def test_work_tracking_gates(self):
+        self.holds(section(implement, "7. Work tracking"), r"Only when `docs/agents/work-tracking.md` exists",
+                   r"otherwise do not read it and nothing here applies")
+        self.holds(spec_mode, r"`--steal`\) is only for a claim held by another identity",
+                   r"`max_attempts` replaces", r"Surface every open ask at each status report",
+                   r"\[work-tracking-dispatch.md\]\(work-tracking-dispatch.md\)")
+        self.assertNotRegex(spec_mode, r"(?<![/-])`work-tracking\.md`")
+
+    def test_rule_set_handoff(self):
+        build = section(implement, "4. Build")
+        self.holds(build, r"`--language` from each", r"`--standards`", r"`--guideline` from each",
+                   r"skipped with a note and are not an error", r"never staged or committed")
+        self.holds(section(implement, "5. Review"), r"same `rules` path")
+        self.holds(section(spec_mode, "6. Spec mode"), r"one rules file per context", r"same `rules` path")
+
+    def test_specify_blocking_checks(self):
+        for name in ("ADR conflict check", "Size check"):
+            self.holds(section(specify, name), r"Publish nothing")
+        self.holds(section(specify, "Acceptance criteria check"), r"only the draft spec body")
+
+    def test_implementer_handoffs(self):
+        self.holds(implementer, r"never write it into `layout.md`", r"`current`: only from the brief, never from `layout.md`",
+                   r"never from a worktree", r"reported, not forced")
+        self.holds(implement, r"Never write `verify` into `layout.md`")
 
 
 class SetupProjectRename(unittest.TestCase):
