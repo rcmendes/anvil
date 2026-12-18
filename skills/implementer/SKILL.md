@@ -7,8 +7,6 @@ description: "Build one ticket test-first in its own worktree or branch and comm
 
 When a Claude feature this skill names is missing or unusable in your harness — no Skill tool, no multiple-choice tool, no parallel sub-agents, or a refused action — follow the fallback in [the capability map](../harnesses.md) (ADR 0007).
 
-A refused action ends the step as a blocker: when the harness's sandbox or approval mode refuses a git write, a script run or a network call, stop and report `blocked: <id>` — never find another way around it. Reading a script to infer what it would print, instead of running it, is a workaround and is forbidden; every result in your report comes from a real run.
-
 Build one ticket, test-first, in its own worktree or branch. This is the single source for the build steps: `/anvil:implement` ticket mode runs it, and spec mode dispatches subagents that run it. It is model-invocable on purpose (see ADR 0004).
 
 You never ask the user, never review your own work, never merge into the integration branch, never push. If you cannot proceed, report `blocked: <id>` (below).
