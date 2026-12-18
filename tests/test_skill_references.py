@@ -164,9 +164,11 @@ class Repo(unittest.TestCase):
                 self.assertEqual(problems(text, folders, bare), [])
 
 
-    def test_ask_never_calls_a_shipped_skill_stock(self):
-        text = (SKILLS_DIR / "ask" / "SKILL.md").read_text()
-        self.assertEqual(stock_references(text, skill_folders()), [])
+    def test_no_skill_calls_a_shipped_skill_stock(self):
+        folders = skill_folders()
+        for path in sorted(SKILLS_DIR.glob("*/SKILL.md")):
+            with self.subTest(file=str(path.relative_to(ROOT))):
+                self.assertEqual(stock_references(path.read_text(), folders), [])
 
 
 if __name__ == "__main__":
