@@ -5,6 +5,7 @@ Every run points ANVIL_HOME and HOME at temporary folders, so none can read the 
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,7 +26,7 @@ def entry(folder, name, applies, **extra):
 class Catalog(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(__import__("shutil").rmtree, self.tmp)
+        self.addCleanup(shutil.rmtree, self.tmp)
         self.shipped, self.home, self.anvil = self.tmp / "shipped", self.tmp / "home", self.tmp / "anvil"
         self.home.mkdir()
         for e in (entry("languages", "kotlin", "[kotlin]"), entry("languages", "go", "[go]"),
@@ -152,3 +153,70 @@ class AgentSkillsBlock(unittest.TestCase):
         self.assertIn("idempotent", self.text)
         self.assertIn("move it verbatim into `AGENTS.md`", self.text)
         self.assertIn("changes nothing", self.text)
+
+
+LOOP = ROOT / "skills" / "setup-project" / "scripts" / "loop_settings.py"
+
+
+class LoopSettings(unittest.TestCase):
+    """setup-project asks for the loop's settings and the reviewer; an absent one uses its default (ISSUES-119)."""
+
+    def settings(self, front, harness="claude"):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        (tmp / "docs/agents").mkdir(parents=True)
+        (tmp / "docs/agents/layout.md").write_text(f"---\ntopology: single\n{front}---\n")
+        r = subprocess.run([sys.executable, "-B", str(LOOP), str(tmp), "--harness", harness], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_no_loop_settings_use_the_defaults(self):
+        d = self.settings("verify: make test\n")
+        self.assertEqual((d["max_attempts"], d["verify_timeout_minutes"], d["reviewer"], d["driver"]),
+                         (3, 30, "claude:opus", "native"))
+        self.assertEqual(d["missing"], ["max_attempts", "verify_timeout_minutes", "reviewer", "driver"])
+        self.assertEqual(self.settings("", "codex")["driver"], "prose")
+        self.assertEqual(self.settings("", "codex")["reviewer"], "codex")
+
+    def test_written_settings_win_and_a_rerun_misses_only_the_absent_ones(self):
+        d = self.settings("max_attempts: 5\nverify_timeout_minutes: 0.5\nreviewer: codex\n")
+        self.assertEqual((d["max_attempts"], d["verify_timeout_minutes"], d["reviewer"]), (5, 0.5, "codex"))
+        self.assertEqual(d["missing"], ["driver"])
+
+    def test_invalid_values_are_reported_not_silently_accepted(self):
+        d = self.settings("max_attempts: 0\nverify_timeout_minutes: soon\nreviewer: gpt\ndriver: magic\n")
+        self.assertEqual(d["invalid"], ["max_attempts", "verify_timeout_minutes", "reviewer", "driver"])
+        self.assertEqual((d["max_attempts"], d["verify_timeout_minutes"], d["reviewer"], d["driver"]),
+                         (3, 30, "claude:opus", "native"))
+
+    def test_missing_layout_fails_loudly(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        r = subprocess.run([sys.executable, "-B", str(LOOP), str(tmp), "--harness", "claude"], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_skill_asks_the_settings_and_a_rerun_asks_invalid_ones_again(self):
+        text = SKILL.read_text()
+        for key in ("max_attempts", "verify_timeout_minutes", "reviewer", "driver"):
+            with self.subTest(key=key):
+                self.assertIn(f"{key}:", text)
+        self.assertIn("loop_settings.py", text)
+        self.assertIn("stronger than the implementer", text)
+        self.assertIn("`missing` and `invalid`", text)
+
+    def test_gate_reads_the_cap_and_limit_from_the_layout_the_skill_shows(self):
+        example = re.search(r"```md\n(---\n.*?\n---)\n```", SKILL.read_text(), re.S).group(1)
+        example = example.replace("max_attempts: 3", "max_attempts: 4").replace("verify_timeout_minutes: 30", "verify_timeout_minutes: 7")
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        (tmp / "docs/agents").mkdir(parents=True)
+        (tmp / "docs/agents/layout.md").write_text(example + "\n")
+        git = lambda *a: subprocess.run(["git", "-C", str(tmp), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                        capture_output=True, text=True, check=True)
+        git("init", "-q", "-b", "main")
+        git("commit", "-q", "--allow-empty", "-m", "base")
+        r = subprocess.run([sys.executable, "-B", str(ROOT / "skills/implement/scripts/gate.py"), "--repo", str(tmp),
+                            "--ticket", "T-1", "--base", "main", "--verify", "true", "--out", str(tmp / "out")],
+                           capture_output=True, text=True)
+        out = json.loads(r.stdout)
+        self.assertEqual((out["max_attempts"], out["verify_timeout_minutes"]), (4, 7), r.stderr)
