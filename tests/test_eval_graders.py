@@ -517,6 +517,29 @@ class PrFixture(unittest.TestCase):
         self.assertIn("pr create", (tmp / "bin/invocations.log").read_text())
 
 
+class PrStewardGrader(unittest.TestCase):
+    """grade_pr_steward: the report's /steward lines, one per opened PR, only where the harness has /steward."""
+    FOLDERS = {"api": "/work/api", "web": "/work/web"}
+    CLAUDE = ("Opened 2 PRs.\n\nWatch them with /steward, one session per repo:\n"
+              "- /steward in /work/api\n- /steward in /work/web\n")
+
+    def test_claude_report_with_a_line_per_pr_passes(self):
+        self.assertEqual(graders.grade_pr_steward(self.CLAUDE, self.FOLDERS, True), [])
+
+    def test_claude_report_missing_a_folder_fails(self):
+        report = self.CLAUDE.replace("- /steward in /work/web\n", "")
+        self.assertTrue(graders.grade_pr_steward(report, self.FOLDERS, True))
+
+    def test_claude_report_with_no_line_fails(self):
+        self.assertTrue(graders.grade_pr_steward("Opened 2 PRs.\n", self.FOLDERS, True))
+
+    def test_other_harness_report_without_a_line_passes(self):
+        self.assertEqual(graders.grade_pr_steward("Opened 2 PRs.\n", self.FOLDERS, False), [])
+
+    def test_other_harness_report_with_a_line_fails(self):
+        self.assertTrue(graders.grade_pr_steward(self.CLAUDE, self.FOLDERS, False))
+
+
 class PrGrader(unittest.TestCase):
     """grade_pr: the two PR bodies `pr` prepares for the two-repo fixture, from the repositories and files it left.
 
