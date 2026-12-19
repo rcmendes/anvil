@@ -36,8 +36,10 @@ def fingerprint(repo):
 
 def failing_checks(log, code):
     pat = re.compile(r"^(FAIL|ERROR|FAILED|not ok|--- FAIL)\b")
-    found = [l.strip() for l in Path(log).read_text(errors="replace").splitlines() if pat.match(l)]
-    return found or [f"exit {code}"]
+    lines = Path(log).read_text(errors="replace").splitlines()
+    found = [l.strip() for l in lines if pat.match(l)]
+    # no check line: the log tail tells two different failures with the same exit code apart
+    return found or [f"exit {code}: " + " | ".join(l.strip() for l in lines if l.strip())[-300:]]
 
 
 def run(repo, verify, log):
@@ -68,7 +70,8 @@ def main(argv=None):
     name = re.sub(r"[^\w.-]", "_", a.ticket)
     log = out / f"{name}.log"
     code, reason = run(repo, a.verify or layout_value(repo, "verify"), log)
-    cap = int(layout_value(repo, "max_attempts") or 3)
+    cap = layout_value(repo, "max_attempts") or ""
+    cap = int(cap) if cap.isdigit() and int(cap) >= 1 else 3  # invalid values fall back to the default
     state_file = out / f"{name}.state.json"
     rounds = json.loads(state_file.read_text()) if state_file.exists() else []
     fp = fingerprint(repo)
@@ -77,7 +80,10 @@ def main(argv=None):
         rounds[-1] = this  # unchanged work: not a new round
     else:
         rounds.append(this)
-    state_file.write_text(json.dumps(rounds))
+    if code == 0:
+        state_file.unlink(missing_ok=True)  # a pass ends the ticket's attempt history
+    else:
+        state_file.write_text(json.dumps(rounds))
     fixes = [r["failures"] for r in rounds[1:]]
     verdict, escalation = ("passed" if code == 0 else "failed"), None
     if code != 0 and len(fixes) >= cap:
