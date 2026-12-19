@@ -79,6 +79,37 @@ class StopHook(unittest.TestCase):
                 self.assertIn("gate did not run", run.stderr)
                 self.assertFalse(result(repo).exists())
 
+    def test_a_non_boolean_removes_tests_is_a_bad_dispatch_file(self):
+        tmp, repo = fixture("true")
+        with tmp:
+            dispatch(repo, json.dumps({"ticket": "T-1", "base": "main", "removes_tests": "yes"}))
+            run = hook(repo)
+            self.assertEqual(run.returncode, 2)
+            self.assertIn("removes_tests", run.stderr)
+            self.assertFalse(result(repo).exists())
+
+    def test_a_gate_that_crashes_gives_one_clear_line_not_a_traceback(self):
+        tmp, repo = fixture("true")
+        with tmp:
+            (repo / "docs" / "agents" / "layout.md").unlink()
+            subprocess.run("git add -A && git -c user.name=t -c user.email=t@t commit -qm nolayout --allow-empty", shell=True, cwd=repo, check=True)
+            dispatch(repo, json.dumps({"ticket": "T-1", "base": "no-such-ref"}))
+            run = hook(repo)
+            self.assertEqual(run.returncode, 2)
+            self.assertIn("the gate did not run", run.stderr)
+            self.assertNotIn("Traceback", run.stderr)
+            self.assertEqual(len(run.stderr.strip().splitlines()), 1)
+
+    def test_a_missing_git_is_not_a_dispatched_run(self):
+        tmp, repo = fixture("true")
+        with tmp:
+            dispatch(repo)
+            payload = json.dumps({"cwd": str(repo)})
+            run = subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, env={"PATH": ""})
+            self.assertEqual(run.returncode, 0)
+            self.assertIn("git could not run", run.stderr)
+            self.assertNotIn("Traceback", run.stderr)
+
     def test_unreadable_hook_input_says_so(self):
         tmp, repo = fixture("true")
         with tmp:

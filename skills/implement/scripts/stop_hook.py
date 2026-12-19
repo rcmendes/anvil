@@ -34,7 +34,10 @@ def main(stdin=sys.stdin):
         return fail(f"anvil stop hook: unreadable hook input ({e!r}); the gate did not run", 1)
     if active is True:
         return 0
-    top = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    try:
+        top = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    except OSError as e:
+        return fail(f"anvil stop hook: git could not run ({e!r}); treating this as not a dispatched run", 0)
     repo = Path(top.stdout.strip()) if top.returncode == 0 else cwd
     marker = repo / ".scratch" / "dispatch.json"
     if not marker.exists():
@@ -44,18 +47,23 @@ def main(stdin=sys.stdin):
         ticket, base = dispatch["ticket"], dispatch["base"]
         if not (isinstance(ticket, str) and ticket and isinstance(base, str) and base):
             raise ValueError("ticket and base must be non-empty strings")
+        if not isinstance(dispatch.get("removes_tests", False), bool):
+            raise ValueError("removes_tests must be true or false")
     except (ValueError, KeyError, TypeError, OSError) as e:
         return fail(f"anvil stop hook: {marker} is unreadable ({e!r}); the gate did not run. Fix or remove the dispatch file.")
     cmd = [sys.executable, str(GATE), "--repo", str(repo), "--ticket", ticket, "--base", base]
-    if dispatch.get("removes_tests") is True:
+    if dispatch.get("removes_tests"):
         cmd.append("--removes-tests")
     run = subprocess.run(cmd, capture_output=True, text=True)
     if run.returncode == 0:
         return 0
     try:
         result = json.loads(run.stdout)
+        if not isinstance(result, dict):
+            raise ValueError("gate output is not an object")
     except ValueError:
-        return fail(f"anvil stop hook: the gate could not run (exit {run.returncode}): {run.stderr.strip()[-500:] or 'no output'}")
+        last = (run.stderr.strip().splitlines() or ["no output"])[-1]  # the last line of a traceback names the error
+        return fail(f"anvil stop hook: the gate did not run (exit {run.returncode}): {last}")
     if result.get("verdict") == "blocked":
         print(f"anvil stop hook: gate blocked for {ticket}: {result.get('escalation')}; not continuing", file=sys.stderr)
         return 0
@@ -64,7 +72,7 @@ def main(stdin=sys.stdin):
     except (KeyError, TypeError, OSError):
         tail = f"(verify log {result.get('log')} unreadable)"
     return fail(f"The gate failed for {ticket} (verdict {result.get('verdict')}, exit {result.get('exit_code')}, "
-                f"tamper {result.get('tamper', {}).get('findings')}, test set {result.get('test_set', {}).get('findings')}). "
+                f"tamper {(result.get('tamper') or {}).get('findings')}, test set {(result.get('test_set') or {}).get('findings')}). "
                 f"Fix it, then stop again. End of the verify log:\n{tail}")
 
 
