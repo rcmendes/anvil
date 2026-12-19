@@ -9,8 +9,8 @@ Attempts: the first run of a ticket is the build; each later run on changed work
 `<out>/<ticket>.state.json`). Re-running on unchanged work uses no attempt. After `max_attempts` fix rounds
 (layout.md, default 3) still failing, or when two fix rounds in a row fail the same checks, the verdict is
 `blocked` with an `escalation`. A failing check is a log line starting FAIL, ERROR, FAILED, "not ok" or "--- FAIL".
-Test set: python test files (test_*.py, *_test.py) are counted at `--base` and now (tests, skip markers); fewer tests (unless
-`--removes-tests`) or more skips fail the gate, reported under `test_set`. A changed test file of another language gives status `not_run`.
+Test set: all python test files (test_*.py, *_test.py) are counted at `--base` and now (tests, skip markers incl. xfail), so a move or rename nets zero; fewer tests (unless
+`--removes-tests`) or more skips fail the gate, reported under `test_set`. A changed test file of another language, or any code file under tests/ or test/ that is not a python test, gives status `not_run`; an unresolvable `--base` in a git repo fails the gate.
 shortcut: the inventory is a regex over source text, not the test runner's own listing; upgrade when a language needs it.
 shortcut: work identity is HEAD plus the tracked diff, so untracked-only edits look unchanged; upgrade if fix rounds add untracked files without committing.
 shortcut: a monorepo or multi-repo layout keeps verify per context, so pass --verify there; read it from the layout when that is needed.
@@ -47,7 +47,8 @@ def failing_checks(log, code):
 
 PY_TEST = re.compile(r"(test_[^/]*|[^/]*_test)\.py")
 OTHER_TEST = re.compile(r"[^/]*(\.test\.|\.spec\.|_test\.|^test_)[^/]*|.*/__tests__/.*")
-SKIP = re.compile(r"@(?:unittest|pytest\.mark)\.skip\w*|\bskipTest\(|\bpytest\.skip\(")
+TEST_DIR_CODE = re.compile(r"(.*/)?tests?/.*\.(py|js|jsx|ts|tsx|go|rb|java|rs|sh)")
+SKIP = re.compile(r"@(?:unittest|pytest\.mark)\.(?:skip\w*|xfail)|\bskipTest\(|\bpytest\.skip\(")
 
 
 def inventory(text):
@@ -55,24 +56,23 @@ def inventory(text):
 
 
 def test_set(repo, base, removes_tests):
-    """Compare the python test inventory at base and now; other languages are reported, not checked."""
+    """Compare the whole python test inventory at base and now (a move or rename nets zero); other languages are reported, not checked."""
     git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
-    diff = git("diff", "--name-only", base)
-    if diff.returncode:
-        return {"status": "not_run", "findings": [f"base {base} did not resolve"]}
-    names = diff.stdout.split() + git("ls-files", "--others", "--exclude-standard").stdout.split()
-    py = [n for n in names if PY_TEST.fullmatch(Path(n).name)]
-    other = [n for n in names if n not in py and OTHER_TEST.fullmatch(n)]
+    if git("rev-parse", "--is-inside-work-tree").returncode:
+        return {"status": "not_run", "findings": ["not a git repository: no base to compare"]}
+    if git("rev-parse", "--verify", "-q", f"{base}^{{commit}}").returncode:
+        return {"status": "failed", "findings": [f"base {base} did not resolve, so the test set cannot be compared"]}
+    changed = git("diff", "--name-only", base).stdout.split() + git("ls-files", "--others", "--exclude-standard").stdout.split()
+    unread = sorted({n for n in changed if not PY_TEST.fullmatch(Path(n).name) and (OTHER_TEST.fullmatch(n) or TEST_DIR_CODE.fullmatch(n))})
     before, now = [0, 0], [0, 0]
-    for n in py:
-        old = git("show", f"{base}:{n}")
-        try:
-            new = (repo / n).read_text(errors="replace")
-        except OSError:
-            new = ""
-        for total, text in ((before, old.stdout if old.returncode == 0 else ""), (now, new)):
-            total[0] += inventory(text)[0]
-            total[1] += inventory(text)[1]
+    for n in git("ls-tree", "-r", "--name-only", base).stdout.split():
+        if PY_TEST.fullmatch(Path(n).name):
+            inv = inventory(git("show", f"{base}:{n}").stdout)
+            before[:] = [before[0] + inv[0], before[1] + inv[1]]
+    for n in git("ls-files", "-co", "--exclude-standard").stdout.split():
+        if PY_TEST.fullmatch(Path(n).name) and (repo / n).is_file():
+            inv = inventory((repo / n).read_text(errors="replace"))
+            now[:] = [now[0] + inv[0], now[1] + inv[1]]
     findings = []
     if now[0] < before[0] and not removes_tests:
         findings.append(f"tests removed: {before[0]} at base, {now[0]} now")
@@ -80,8 +80,8 @@ def test_set(repo, base, removes_tests):
         findings.append(f"skip markers added: {before[1]} at base, {now[1]} now")
     if findings:
         return {"status": "failed", "findings": findings}
-    if other:
-        return {"status": "not_run", "findings": [f"cannot read the test inventory of: {', '.join(other)}"]}
+    if unread:
+        return {"status": "not_run", "findings": [f"cannot read the test inventory of: {', '.join(unread)}"]}
     return {"status": "passed", "findings": []}
 
 

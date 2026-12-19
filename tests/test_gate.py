@@ -196,6 +196,50 @@ class TestSet(unittest.TestCase):
             self.assertIn("x.test.ts", res["test_set"]["findings"][0])
             self.assertEqual(res["verdict"], "passed")
 
+    def test_moving_a_test_to_another_file_nets_zero_and_passes_but_dropping_it_fails(self):
+        tmp, repo = test_set_fixture()
+        with tmp:
+            (repo / "test_x.py").unlink()
+            (repo / "test_y.py").write_text(TESTS)
+            self.assertEqual(gate_against_head(repo)["verdict"], "passed")
+            (repo / "test_y.py").write_text(TESTS.split("    def test_b")[0])
+            self.assertEqual(gate_against_head(repo)["test_set"]["status"], "failed")
+
+    def test_a_renamed_test_file_that_keeps_its_tests_passes_and_one_that_loses_them_fails(self):
+        tmp, repo = test_set_fixture()
+        with tmp:
+            subprocess.run("git mv test_x.py test_z.py", shell=True, cwd=repo, check=True)
+            self.assertEqual(gate_against_head(repo)["verdict"], "passed")
+            (repo / "test_z.py").write_text(TESTS.split("    def test_b")[0])
+            self.assertEqual(gate_against_head(repo)["test_set"]["status"], "failed")
+
+    def test_an_unreadable_file_under_a_tests_folder_is_not_run_naming_it(self):
+        tmp, repo = test_set_fixture()
+        with tmp:
+            (repo / "tests").mkdir()
+            (repo / "tests" / "check.py").write_text("print(1)\n")
+            res = gate_against_head(repo)
+            self.assertEqual(res["test_set"]["status"], "not_run")
+            self.assertIn("check.py", res["test_set"]["findings"][0])
+
+    def test_an_unresolvable_base_in_a_git_repo_fails_but_a_non_git_folder_is_not_run(self):
+        tmp, repo = test_set_fixture()
+        with tmp:
+            run = subprocess.run([sys.executable, str(GATE), "--repo", str(repo), "--ticket", "T-1", "--base", "nope"], capture_output=True, text=True)
+            res = json.loads(run.stdout)
+            self.assertEqual((res["verdict"], res["test_set"]["status"]), ("failed", "failed"))
+            self.assertIn("nope", res["test_set"]["findings"][0])
+        with tempfile.TemporaryDirectory() as plain:
+            run = subprocess.run([sys.executable, str(GATE), "--repo", plain, "--ticket", "T-1", "--base", "main", "--verify", "true"], capture_output=True, text=True)
+            self.assertEqual(json.loads(run.stdout)["test_set"]["status"], "not_run")
+
+    def test_xfail_counts_as_a_skip_marker(self):
+        tmp, repo = test_set_fixture()
+        with tmp:
+            (repo / "test_x.py").write_text(TESTS.replace("    def test_a", "    @pytest.mark.xfail\n    def test_a"))
+            res = gate_against_head(repo)
+            self.assertEqual(res["test_set"]["status"], "failed")
+
 
 if __name__ == "__main__":
     unittest.main()
