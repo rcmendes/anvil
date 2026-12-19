@@ -9,6 +9,7 @@ Attempts: the first run of a ticket is the build; each later run on changed work
 `<out>/<ticket>.state.json`). Re-running on unchanged work uses no attempt. After `max_attempts` fix rounds
 (layout.md, default 3) still failing, or when two fix rounds in a row fail the same checks, the verdict is
 `blocked` with an `escalation`. A failing check is a log line starting FAIL, ERROR, FAILED, "not ok" or "--- FAIL".
+Tamper: a diff against `--base` that changes the gate script (when it lives in the repo), the `verify:` entry of layout.md, or the file layout.md names under `test_config:` gives verdict `blocked` with escalation `tamper`, even if verify passes; a layout.md not tracked at base gives status `not_run`.
 Test set: all python test files (test_*.py, *_test.py) are counted at `--base` and now (tests, skip markers incl. xfail), so a move or rename nets zero; fewer tests (unless
 `--removes-tests`) or more skips fail the gate, reported under `test_set`. A changed test file of another language, or any code file under tests/ or test/ that is not a python test, gives status `not_run`; an unresolvable `--base` in a git repo fails the gate.
 shortcut: the inventory is a regex over source text, not the test runner's own listing; upgrade when a language needs it.
@@ -23,13 +24,19 @@ import sys
 from pathlib import Path
 
 
-def layout_value(repo, key):
-    try:
-        text = (repo / "docs/agents/layout.md").read_text()
-    except OSError:
-        return None
+LAYOUT = "docs/agents/layout.md"
+
+
+def front_value(text, key):
     m = re.search(rf"^{key}:[ \t]*(.+?)[ \t]*$", text.split("\n---", 1)[0], re.M)
     return m.group(1) if m else None
+
+
+def layout_value(repo, key):
+    try:
+        return front_value((repo / LAYOUT).read_text(), key)
+    except OSError:
+        return None
 
 
 def fingerprint(repo):
@@ -85,6 +92,36 @@ def test_set(repo, base, removes_tests):
     return {"status": "passed", "findings": []}
 
 
+def tamper(repo, base):
+    """Fail when the diff against base changes the gate script, the layout's verify entry or its test_config file."""
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
+    if git("rev-parse", "--verify", "-q", f"{base}^{{commit}}").returncode:
+        return {"status": "not_run", "findings": [f"base {base} did not resolve, so tamper cannot be checked"]}
+    was = git("show", f"{base}:{LAYOUT}")
+    if was.returncode and (repo / LAYOUT).exists():
+        return {"status": "not_run", "findings": [f"{LAYOUT} is not tracked at base, so verify and test_config have no fingerprint"]}
+    before = was.stdout
+    now = (repo / LAYOUT).read_text() if (repo / LAYOUT).exists() else ""
+    findings, paths = [], []
+    for key in ("verify", "test_config"):
+        if front_value(before, key) != front_value(now, key):
+            findings.append(f"{key} entry in {LAYOUT} changed")
+    config = front_value(before, "test_config")
+    if config and (Path(config).is_absolute() or ".." in Path(config).parts):
+        findings.append(f"test_config {config} is not a path inside the repo")
+    elif config:
+        paths.append(config)
+    try:
+        paths.append(str(Path(__file__).resolve().relative_to(repo)))
+    except ValueError:
+        pass  # shortcut: a gate script outside the repo cannot be changed by its diff; upgrade if it ships elsewhere in the diff
+    for n in paths:
+        old, new = git("show", f"{base}:{n}"), repo / n
+        if old.returncode != (not new.is_file()) or (new.is_file() and old.stdout != new.read_text(errors="replace")):
+            findings.append(f"{n} changed")
+    return {"status": "failed" if findings else "passed", "findings": findings}
+
+
 def run(repo, verify, log):
     """Return (exit_code, reason); reason is None unless the command could not start."""
     if not verify:
@@ -120,8 +157,10 @@ def main(argv=None):
     rounds = json.loads(state_file.read_text()) if state_file.exists() else []
     fp = fingerprint(repo)
     ts = test_set(repo, a.base, a.removes_tests)
-    ok = code == 0 and ts["status"] != "failed"
+    tp = tamper(repo, a.base)
+    ok = code == 0 and ts["status"] != "failed" and tp["status"] != "failed"
     failures = ([] if code == 0 else failing_checks(log, code)) + [f"test-set: {f}" for f in ts["findings"] if ts["status"] == "failed"]
+    failures += [f"tamper: {f}" for f in tp["findings"] if tp["status"] == "failed"]
     this = {"fingerprint": fp, "failures": failures}
     if rounds and rounds[-1]["fingerprint"] == fp:
         rounds[-1] = this  # unchanged work: not a new round
@@ -133,13 +172,15 @@ def main(argv=None):
         state_file.write_text(json.dumps(rounds))
     fixes = [r["failures"] for r in rounds[1:]]
     verdict, escalation = ("passed" if ok else "failed"), None
-    if not ok and len(fixes) >= cap:
+    if tp["status"] == "failed":
+        verdict, escalation = "blocked", {"event": "tamper", "detail": "; ".join(tp["findings"])}
+    elif not ok and len(fixes) >= cap:
         verdict, escalation = "blocked", {"event": "attempt_cap", "detail": f"still failing after {cap} fix round(s)"}
     elif not ok and len(fixes) >= 2 and fixes[-1] == fixes[-2]:
         verdict, escalation = "blocked", {"event": "no_progress", "detail": "two fix rounds in a row failed the same checks"}
     result = {
         "ticket": a.ticket, "base": a.base, "verdict": verdict,
-        "exit_code": code, "test_set": ts, "log": str(log), "reason": reason,
+        "exit_code": code, "test_set": ts, "tamper": tp, "log": str(log), "reason": reason,
         "attempts": len(fixes), "max_attempts": cap, "round_failures": fixes[-2:] if escalation else fixes[-1:],
         "escalation": escalation,
     }
