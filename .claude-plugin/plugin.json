@@ -5,5 +5,17 @@
   "description": "A sturdier setup layer for Matt Pocock's engineering skills: more trackers, multi-repo awareness, configurable doc layout, richer specs and tickets",
   "author": {
     "name": "Rodrigo Mendes"
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/implement/scripts/stop_hook.py\""
+          }
+        ]
+      }
+    ]
   }
 }
