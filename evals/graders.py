@@ -557,12 +557,12 @@ def grade_pr(workspace: Path, report: str):
 def grade_pr_steward(report: str, folders: dict, has_steward: bool):
     """Grade the `/steward` lines at the end of a `pr` report that opened one PR per repo in `folders`.
 
-    With `/steward` in the harness, each repo folder has exactly one line naming it; without, no line."""
+    With `/steward` in the harness, each repo path has exactly one line naming it; without, no line."""
     lines = [l for l in report.splitlines() if "/steward" in l]
     if not has_steward:
         return ["a /steward line on a harness without /steward"] if lines else []
     f = [f"no /steward line names {repo} ({path})" for repo, path in folders.items()
-         if not any(path in l for l in lines)]
+         if not any(re.search(rf"(?<![\w/.-]){re.escape(path)}(?![\w/-])", l) for l in lines)]
     if len(lines) != len(folders):
         f.append(f"{len(lines)} /steward lines for {len(folders)} opened PRs")
     return f

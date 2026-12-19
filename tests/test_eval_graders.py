@@ -533,6 +533,10 @@ class PrStewardGrader(unittest.TestCase):
     def test_claude_report_with_no_line_fails(self):
         self.assertTrue(graders.grade_pr_steward("Opened 2 PRs.\n", self.FOLDERS, True))
 
+    def test_a_longer_path_does_not_match_a_shorter_one(self):
+        report = "- /steward in /work/api2\n- /steward in /work/web\n"
+        self.assertTrue(graders.grade_pr_steward(report, self.FOLDERS, True))
+
     def test_other_harness_report_without_a_line_passes(self):
         self.assertEqual(graders.grade_pr_steward("Opened 2 PRs.\n", self.FOLDERS, False), [])
 
@@ -746,6 +750,14 @@ class PrCase(unittest.TestCase):
         self.assertEqual(Path(first).parent.name, seen["cwd"].name)
         self.assertEqual(g.call_count, 1)
         self.assertEqual(g.call_args[0][1], "final report")
+
+    def test_case_runs_the_steward_check_with_no_opened_pr(self):
+        fake = lambda *a, **k: {"result": "- /steward in /work/api\n", "cost": "unknown"}
+        with mock.patch.dict(run.HARNESS_RUNNERS, {"claude": fake}), \
+                mock.patch.object(graders, "grade_pr", return_value=[]), \
+                mock.patch.object(graders, "grade_pr_steward", wraps=graders.grade_pr_steward) as s:
+            self.assertFalse(run.run_case("pr", 1.0, False))
+        s.assert_called_once_with("- /steward in /work/api\n", {}, True)
 
 
 RETRO_NAME = "anvil-eval-retro-fixed"  # the temp dir's name keys the planted-event mapping

@@ -114,7 +114,7 @@ Optional operation "record delivery" (gated as in `skills/setup-project/trackers
 
 Then the merge order with edge types (`api -> web (snapshot)`), every unverified rationale so the author can fill it in before review, and any skipped upstream repo that leaves a downstream PR with a missing dependency.
 
-End with one `/steward` line per PR opened in this run, each naming the repo folder to open it in, as `- /steward in <repo path>`. Write these lines only when you have a `/steward` command in front of you; otherwise write none. Decide from the tools you can see, with no harness detection (ADR 0007).
+End with one `/steward` line per PR opened in this run, each naming the repo path to open it in, as `- /steward in <repo path>`. A PR that already existed gets no line. Write these lines only when you have a `/steward` command in front of you, judged from the tools you can see with no harness detection (ADR 0007); otherwise write none.
 
 ## PR body template
 

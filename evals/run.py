@@ -339,6 +339,9 @@ def run_case_in_workspace(name, budget, keep, harness="claude", state=None):
             fails = graders.grade_implement_ticket(d / "api")
         elif name == "pr":
             fails = graders.grade_pr(d, report)
+            # The fixture's file:// remotes open no PR, so no /steward line applies (folders is empty):
+            # this checks a run writes none, whether or not the harness has /steward.
+            fails += graders.grade_pr_steward(report, {}, harness == "claude")
         elif name == "retro":
             fails = graders.grade_retro(d, report)
         elif name == "ask":
