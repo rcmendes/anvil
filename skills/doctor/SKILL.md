@@ -12,7 +12,7 @@ Report what is wrong with a anvil project and with the machine config, and where
 ## Steps
 
 1. Resolve the helper once: `scripts/doctor.py`, relative to this installed SKILL.md (`skills/doctor/scripts/doctor.py` of this plugin), not your cwd, which is the user's project. Call it `<doctor>`.
-2. Run `python3 -B <doctor> --root <folder holding docs/agents/> --scope <scope>` from anywhere. `-B` keeps bytecode out of the plugin folder. Without `--root` it uses the current folder.
+2. Run `python3 -B <doctor> --root <folder holding docs/agents/> --scope <scope> --harness <harness>` from anywhere. `-B` keeps bytecode out of the plugin folder. Without `--root` it uses the current folder. `<harness>` is the one you run in (`claude`, `codex` or `devin`); without it the agent-definition check says it did not run.
    - `--scope project`: the project checks below.
    - `--scope machine`: the helper's validation of the machine config (`../config/scripts/resolve.py --check`): front matter, required sections, ids and `applies-to` of every Library file.
    - no `--scope`: both. Run both unless the caller asked for one.
@@ -27,8 +27,9 @@ Report what is wrong with a anvil project and with the machine config, and where
 - `isolation: worktree`: every repo's `.gitignore` ignores `.worktrees/`.
 - `issue-tracker.md` and `work-tracking.md` still match the adapters anvil ships, section by section; the helper names the sections that differ or are missing. Project settings before the adapter are not compared; a tracker with no shipped adapter (`other`, or an unknown one) is not compared.
 - With `skills.lock.json` at the root: a skill the lock marks upstream-owned whose folder no longer matches its recorded hash (the step is to mark it Anvil-owned in the lock); a lock entry with no folder under `skills/` (restore the folder, or remove the entry); a folder with no entry (one that lacks the capability-map link every Anvil-written skill carries; add the link, or the maintainer records a vendored skill); a lock that cannot be read as an object of skill entries. An Anvil-owned skill may differ from its hash. No lock file, no check. These are lock-file findings: reported as given, credited to no owner.
+- The autonomous loop (ADR 0009), each finding its own line: the gate script missing from the plugin, or changed from the hash recorded in `gate.sha256` beside this skill (a plugin with no recorded hash is a note that the check did not run); a loop setting in `layout.md` with a value the loop cannot use (`../setup-project/scripts/loop_settings.py` decides); on `claude`, an `implementer`, `checker` or `merger` agent definition missing from the plugin.
 - With `work-tracking.md`: every repo is a member of the Orbit Board (`orbit repo list --json`).
 
 ## Notes, not problems
 
-A missing glossary or ADR folder, a missing machine config, a guideline or other Library entry that is not on this machine (a teammate, CI, a cloud session) and a missing `verify`, `standards` or `design` key. A note never makes the run fail.
+A missing glossary or ADR folder, a missing machine config, a guideline or other Library entry that is not on this machine (a teammate, CI, a cloud session), a missing `verify`, `standards` or `design` key, and a loop setting that is unset (the loop uses its default). A note never makes the run fail.
