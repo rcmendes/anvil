@@ -9,6 +9,9 @@ Attempts: the first run of a ticket is the build; each later run on changed work
 `<out>/<ticket>.state.json`). Re-running on unchanged work uses no attempt. After `max_attempts` fix rounds
 (layout.md, default 3) still failing, or when two fix rounds in a row fail the same checks, the verdict is
 `blocked` with an `escalation`. A failing check is a log line starting FAIL, ERROR, FAILED, "not ok" or "--- FAIL".
+Test set: all python test files (test_*.py, *_test.py) are counted at `--base` and now (tests, skip markers incl. xfail), so a move or rename nets zero; fewer tests (unless
+`--removes-tests`) or more skips fail the gate, reported under `test_set`. A changed test file of another language, or any code file under tests/ or test/ that is not a python test, gives status `not_run`; an unresolvable `--base` in a git repo fails the gate.
+shortcut: the inventory is a regex over source text, not the test runner's own listing; upgrade when a language needs it.
 shortcut: work identity is HEAD plus the tracked diff, so untracked-only edits look unchanged; upgrade if fix rounds add untracked files without committing.
 shortcut: a monorepo or multi-repo layout keeps verify per context, so pass --verify there; read it from the layout when that is needed.
 """
@@ -42,6 +45,46 @@ def failing_checks(log, code):
     return found or [f"exit {code}: " + " | ".join(l.strip() for l in lines if l.strip())[-300:]]
 
 
+PY_TEST = re.compile(r"(test_[^/]*|[^/]*_test)\.py")
+OTHER_TEST = re.compile(r"[^/]*(\.test\.|\.spec\.|_test\.|^test_)[^/]*|.*/__tests__/.*")
+TEST_DIR_CODE = re.compile(r"(.*/)?tests?/.*\.(py|js|jsx|ts|tsx|go|rb|java|rs|sh)")
+SKIP = re.compile(r"@(?:unittest|pytest\.mark)\.(?:skip\w*|xfail)|\bskipTest\(|\bpytest\.skip\(")
+
+
+def inventory(text):
+    return len(re.findall(r"^\s*(?:async\s+)?def test\w*", text, re.M)), len(SKIP.findall(text))
+
+
+def test_set(repo, base, removes_tests):
+    """Compare the whole python test inventory at base and now (a move or rename nets zero); other languages are reported, not checked."""
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
+    if git("rev-parse", "--is-inside-work-tree").returncode:
+        return {"status": "not_run", "findings": ["not a git repository: no base to compare"]}
+    if git("rev-parse", "--verify", "-q", f"{base}^{{commit}}").returncode:
+        return {"status": "failed", "findings": [f"base {base} did not resolve, so the test set cannot be compared"]}
+    changed = git("diff", "--name-only", base).stdout.split() + git("ls-files", "--others", "--exclude-standard").stdout.split()
+    unread = sorted({n for n in changed if not PY_TEST.fullmatch(Path(n).name) and (OTHER_TEST.fullmatch(n) or TEST_DIR_CODE.fullmatch(n))})
+    before, now = [0, 0], [0, 0]
+    for n in git("ls-tree", "-r", "--name-only", base).stdout.split():
+        if PY_TEST.fullmatch(Path(n).name):
+            inv = inventory(git("show", f"{base}:{n}").stdout)
+            before[:] = [before[0] + inv[0], before[1] + inv[1]]
+    for n in git("ls-files", "-co", "--exclude-standard").stdout.split():
+        if PY_TEST.fullmatch(Path(n).name) and (repo / n).is_file():
+            inv = inventory((repo / n).read_text(errors="replace"))
+            now[:] = [now[0] + inv[0], now[1] + inv[1]]
+    findings = []
+    if now[0] < before[0] and not removes_tests:
+        findings.append(f"tests removed: {before[0]} at base, {now[0]} now")
+    if now[1] > before[1]:
+        findings.append(f"skip markers added: {before[1]} at base, {now[1]} now")
+    if findings:
+        return {"status": "failed", "findings": findings}
+    if unread:
+        return {"status": "not_run", "findings": [f"cannot read the test inventory of: {', '.join(unread)}"]}
+    return {"status": "passed", "findings": []}
+
+
 def run(repo, verify, log):
     """Return (exit_code, reason); reason is None unless the command could not start."""
     if not verify:
@@ -63,6 +106,7 @@ def main(argv=None):
     p.add_argument("--base", required=True)
     p.add_argument("--verify")
     p.add_argument("--out")
+    p.add_argument("--removes-tests", action="store_true", help="the ticket removes tests on purpose")
     a = p.parse_args(argv)
     repo = Path(a.repo).resolve()
     out = Path(a.out) if a.out else repo / ".scratch" / "gate"
@@ -75,31 +119,34 @@ def main(argv=None):
     state_file = out / f"{name}.state.json"
     rounds = json.loads(state_file.read_text()) if state_file.exists() else []
     fp = fingerprint(repo)
-    this = {"fingerprint": fp, "failures": [] if code == 0 else failing_checks(log, code)}
+    ts = test_set(repo, a.base, a.removes_tests)
+    ok = code == 0 and ts["status"] != "failed"
+    failures = ([] if code == 0 else failing_checks(log, code)) + [f"test-set: {f}" for f in ts["findings"] if ts["status"] == "failed"]
+    this = {"fingerprint": fp, "failures": failures}
     if rounds and rounds[-1]["fingerprint"] == fp:
         rounds[-1] = this  # unchanged work: not a new round
     else:
         rounds.append(this)
-    if code == 0:
+    if ok:
         state_file.unlink(missing_ok=True)  # a pass ends the ticket's attempt history
     else:
         state_file.write_text(json.dumps(rounds))
     fixes = [r["failures"] for r in rounds[1:]]
-    verdict, escalation = ("passed" if code == 0 else "failed"), None
-    if code != 0 and len(fixes) >= cap:
+    verdict, escalation = ("passed" if ok else "failed"), None
+    if not ok and len(fixes) >= cap:
         verdict, escalation = "blocked", {"event": "attempt_cap", "detail": f"still failing after {cap} fix round(s)"}
-    elif code != 0 and len(fixes) >= 2 and fixes[-1] == fixes[-2]:
+    elif not ok and len(fixes) >= 2 and fixes[-1] == fixes[-2]:
         verdict, escalation = "blocked", {"event": "no_progress", "detail": "two fix rounds in a row failed the same checks"}
     result = {
         "ticket": a.ticket, "base": a.base, "verdict": verdict,
-        "exit_code": code, "log": str(log), "reason": reason,
+        "exit_code": code, "test_set": ts, "log": str(log), "reason": reason,
         "attempts": len(fixes), "max_attempts": cap, "round_failures": fixes[-2:] if escalation else fixes[-1:],
         "escalation": escalation,
     }
     text = json.dumps(result, indent=2)
     (out / f"{name}.json").write_text(text + "\n")
     print(text)
-    return 0 if code == 0 else 1
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
