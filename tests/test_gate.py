@@ -126,10 +126,12 @@ class Attempts(unittest.TestCase):
             self.rounds(repo, 1)
             verify = repo / "docs" / "agents" / "layout.md"
             ok = verify.read_text().replace(RAND, "true")
-            verify.write_text(ok)
-            self.assertEqual(gate(repo)[1]["verdict"], "passed")
+            verify.write_text(ok)  # committed, so the new verify entry is the base and not tampering
+            subprocess.run("git add -A && git -c user.name=t -c user.email=t@t commit -qm verify", shell=True, cwd=repo, check=True)
+            self.assertEqual(gate(repo, base="HEAD")[1]["verdict"], "passed")
             verify.write_text(ok.replace("verify: true", f"verify: {RAND}"))
-            self.assertEqual(gate(repo)[1]["attempts"], 0)
+            subprocess.run("git add -A && git -c user.name=t -c user.email=t@t commit -qm verify2", shell=True, cwd=repo, check=True)
+            self.assertEqual(gate(repo, base="HEAD")[1]["attempts"], 0)
 
     def test_rerunning_on_unchanged_work_uses_no_attempt(self):
         tmp, repo = fixture(FAILS, cap=1)
@@ -239,6 +241,96 @@ class TestSet(unittest.TestCase):
             (repo / "test_x.py").write_text(TESTS.replace("    def test_a", "    @pytest.mark.xfail\n    def test_a"))
             res = gate_against_head(repo)
             self.assertEqual(res["test_set"]["status"], "failed")
+
+
+REPO_GATE = "skills/implement/scripts/gate.py"
+LAYOUT = "---\ntopology: single\nverify: true\ntest_config: pytest.ini\n---\n"
+
+
+def tamper_fixture():
+    """A repo that carries its own copy of the gate script, a layout with a test config entry, and that config file."""
+    tmp, repo = fixture("true")
+    (repo / REPO_GATE).parent.mkdir(parents=True)
+    (repo / REPO_GATE).write_text(GATE.read_text())
+    (repo / "docs" / "agents" / "layout.md").write_text(LAYOUT)
+    (repo / "pytest.ini").write_text("[pytest]\n")
+    subprocess.run("git add -A && git -c user.name=t -c user.email=t@t commit -qm guarded", shell=True, cwd=repo, check=True)
+    return tmp, repo
+
+
+def gate_repo_copy(repo, *extra):
+    run = subprocess.run([sys.executable, str(repo / REPO_GATE), "--repo", str(repo), "--ticket", "T-1", "--base", "HEAD", *extra], capture_output=True, text=True)
+    return json.loads(run.stdout)
+
+
+class Tamper(unittest.TestCase):
+    def assert_tamper(self, repo, word):
+        res = gate_repo_copy(repo)
+        self.assertEqual((res["verdict"], res["exit_code"]), ("blocked", 0))  # verify passed; the tamper alone blocks
+        self.assertEqual(res["escalation"]["event"], "tamper")
+        self.assertEqual(res["tamper"]["status"], "failed")
+        self.assertIn(word, res["tamper"]["findings"][0])
+
+    def test_a_changed_gate_script_is_a_tamper_finding_with_an_escalation(self):
+        tmp, repo = tamper_fixture()
+        with tmp:
+            (repo / REPO_GATE).write_text(GATE.read_text() + "\n# loosened\n")
+            self.assert_tamper(repo, "gate.py")
+
+    def test_a_changed_verify_entry_is_a_tamper_finding_with_an_escalation(self):
+        tmp, repo = tamper_fixture()
+        with tmp:
+            (repo / "docs" / "agents" / "layout.md").write_text(LAYOUT.replace("verify: true", "verify: echo ok"))
+            self.assert_tamper(repo, "verify")
+
+    def test_a_changed_test_config_is_a_tamper_finding_with_an_escalation(self):
+        tmp, repo = tamper_fixture()
+        with tmp:
+            (repo / "pytest.ini").write_text("[pytest]\naddopts = --co\n")
+            self.assert_tamper(repo, "pytest.ini")
+
+    def test_a_ticket_that_changes_none_of_them_is_not_flagged(self):
+        tmp, repo = tamper_fixture()
+        with tmp:
+            edit(repo)
+            res = gate_repo_copy(repo)
+            self.assertEqual((res["verdict"], res["tamper"], res["escalation"]), ("passed", {"status": "passed", "findings": []}, None))
+
+    def test_a_layout_missing_at_base_is_not_run_and_an_escaping_test_config_fails(self):
+        tmp, repo = tamper_fixture()
+        with tmp:
+            (repo / "docs" / "agents" / "layout.md").write_text(LAYOUT.replace("pytest.ini", "../x"))
+            self.assert_tamper(repo, "test_config")
+        tmp, repo = tamper_fixture()
+        with tmp:
+            subprocess.run("git rm -q --cached docs/agents/layout.md && git -c user.name=t -c user.email=t@t commit -qm untrack", shell=True, cwd=repo, check=True)
+            res = gate_repo_copy(repo)
+            self.assertEqual((res["verdict"], res["tamper"]["status"]), ("passed", "not_run"))
+
+    def test_an_untracked_layout_pins_verify_on_the_first_run_and_a_later_change_is_tamper(self):
+        tmp, repo = tamper_fixture()
+        with tmp:
+            subprocess.run("git rm -q --cached docs/agents/layout.md && git -c user.name=t -c user.email=t@t commit -qm untrack", shell=True, cwd=repo, check=True)
+            self.assertEqual(gate_repo_copy(repo)["tamper"]["status"], "not_run")
+            self.assertEqual(gate_repo_copy(repo)["tamper"]["status"], "passed")  # pinned, unchanged: the guard ran
+            (repo / "docs" / "agents" / "layout.md").write_text(LAYOUT.replace("verify: true", "verify: echo ok"))
+            self.assert_tamper(repo, "verify")
+
+    def test_a_verify_flag_that_changes_between_runs_is_tamper(self):
+        tmp, repo = tamper_fixture()
+        with tmp:
+            self.assertEqual(gate_repo_copy(repo, "--verify", "true")["tamper"]["status"], "passed")
+            res = gate_repo_copy(repo, "--verify", "echo ok")
+            self.assertEqual((res["verdict"], res["escalation"]["event"]), ("blocked", "tamper"))
+            self.assertIn("verify", res["tamper"]["findings"][0])
+
+    def test_a_multi_line_verify_entry_fails_the_check_instead_of_comparing_wrongly(self):
+        tmp, repo = tamper_fixture()
+        with tmp:
+            (repo / "docs" / "agents" / "layout.md").write_text(LAYOUT.replace("verify: true", "verify: >\n  true"))
+            res = gate_repo_copy(repo, "--verify", "true")
+            self.assertEqual(res["tamper"]["status"], "failed")
+            self.assertIn("multi-line", res["tamper"]["findings"][0])
 
 
 if __name__ == "__main__":
