@@ -101,7 +101,7 @@ Rules for the body:
 
 - Every story has a unique `US-NN` heading and a plain title; no story has a status.
 - Every actor is bold and every glossary term italic, in every occurrence inside a story (`story-format.md`).
-- Every acceptance criterion starts with a story id that exists, then an `AC-NN`; an `AC-NN` that repeats within a story, or a criterion with a missing id, fails the check: fix the draft.
+- Every acceptance criterion follows the id rule above: read each one against it (story id that exists, then `AC-NN`; an `AC-NN` that repeats within a story, or a missing id, fails) and fix the draft.
 - The three NEW sections are present and not empty. Write "None, because <reason>" instead of leaving one blank.
 - Acceptance criteria check, below: a fresh-context sub-agent flags criteria it could not verify without the conversation.
 - Every module in Implementation Decisions names its repo, and every story has a `Repo:` line (multi-repo only).

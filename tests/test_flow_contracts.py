@@ -93,6 +93,8 @@ class Specify(unittest.TestCase):
         self.assertFalse([x for x in graders.grade_spec(spec) if "AC-" in x])
         dup = spec.replace("US-01 AC-02", "US-01 AC-01")
         self.assertTrue([x for x in graders.grade_spec(dup) if "AC-" in x])
+        ghost = spec.replace("US-01 AC-02", "US-09 AC-01")
+        self.assertTrue([x for x in graders.grade_spec(ghost) if "unknown story" in x])
         none = spec.replace("US-01 AC-02 ", "")
         self.assertTrue([x for x in graders.grade_spec(none) if "AC-" in x])
 

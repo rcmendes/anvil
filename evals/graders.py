@@ -56,6 +56,8 @@ def grade_spec(text):
         else:
             seen.add(m.groups())
     us = stories(text)
+    for sid in sorted({s for s, _ in seen} - {i for i, _, _ in us}):
+        f.append(f"criterion for unknown story {sid}")
     if len(us) < 3:
         f.append(f"expected >=3 stories, got {len(us)}")
     ids = [i for i, _, _ in us]
