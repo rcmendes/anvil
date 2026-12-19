@@ -111,6 +111,12 @@ class SkillStructure(unittest.TestCase):
                 self.assertRegex(m["version"], r"^\d+\.\d+\.\d+$")
                 self.assertGreater(len(m.get("description", "")), 40)
 
+    def test_claude_manifest_stop_hook_calls_a_bundled_script(self):
+        import json
+        hooks = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())["hooks"]["Stop"]
+        command = hooks[0]["hooks"][0]["command"]
+        self.assertTrue((ROOT / command.split("${CLAUDE_PLUGIN_ROOT}/")[1].rstrip('"')).is_file(), command)
+
     def test_codex_marketplace(self):
         import json
         market = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text())
