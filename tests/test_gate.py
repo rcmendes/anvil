@@ -12,12 +12,20 @@ from pathlib import Path
 GATE = Path(__file__).resolve().parent.parent / "skills" / "implement" / "scripts" / "gate.py"
 
 
-def fixture(verify):
+def fixture(verify, cap=None):
     tmp = tempfile.TemporaryDirectory()
     repo = Path(tmp.name)
     (repo / "docs" / "agents").mkdir(parents=True)
-    (repo / "docs" / "agents" / "layout.md").write_text(f"---\ntopology: single\nisolation: worktree\nverify: {verify}\n---\nOne repo.\n")
+    extra = f"max_attempts: {cap}\n" if cap else ""
+    (repo / "docs" / "agents" / "layout.md").write_text(f"---\ntopology: single\nisolation: worktree\nverify: {verify}\n{extra}---\nOne repo.\n")
+    subprocess.run("git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm init", shell=True, cwd=repo, check=True)
     return tmp, repo
+
+
+def edit(repo, text="x"):
+    """A fix round: change tracked work, so the gate sees different work."""
+    (repo / "docs" / "agents" / "domain.md").write_text(text)
+    subprocess.run("git add -A", shell=True, cwd=repo, check=True)
 
 
 def gate(repo, ticket="T-1", base="main"):
@@ -59,6 +67,75 @@ class Gate(unittest.TestCase):
                 _, second = gate(repo)
                 self.assertIsNotNone(first)
                 self.assertEqual(first, second)
+
+
+RAND = "python3 -c \"import random; print('FAIL: t%f' % random.random()); raise SystemExit(1)\""
+RAND_QUIET = "python3 -c \"import random; print('boom %f' % random.random()); raise SystemExit(1)\""
+FAILS = "sh -c 'echo \"FAIL: test_a\"; exit 1'"
+
+
+class Attempts(unittest.TestCase):
+    def rounds(self, repo, n):
+        res = []
+        for i in range(n):
+            if i:
+                edit(repo, f"fix {i}")
+            res.append(gate(repo)[1])
+        return res
+
+    def test_default_cap_of_three_blocks_after_the_third_fix_round_with_an_escalation(self):
+        tmp, repo = fixture(RAND)
+        with tmp:
+            res = self.rounds(repo, 4)  # the build, then three fix rounds
+            self.assertEqual([r["verdict"] for r in res], ["failed"] * 3 + ["blocked"])
+            self.assertEqual(res[3]["attempts"], 3)
+            self.assertEqual(res[3]["escalation"]["event"], "attempt_cap")
+
+    def test_cap_in_layout_blocks_after_that_many_fix_rounds(self):
+        tmp, repo = fixture(RAND, cap=1)
+        with tmp:
+            res = self.rounds(repo, 2)
+            self.assertEqual([r["verdict"] for r in res], ["failed", "blocked"])
+            self.assertEqual(res[1]["attempts"], 1)
+
+    def test_same_failing_checks_two_fix_rounds_in_a_row_block_early_with_both_failure_sets(self):
+        tmp, repo = fixture(FAILS)
+        with tmp:
+            res = self.rounds(repo, 3)
+            self.assertEqual([r["verdict"] for r in res], ["failed", "failed", "blocked"])
+            self.assertEqual(res[2]["escalation"]["event"], "no_progress")
+            self.assertEqual(res[2]["round_failures"], [["FAIL: test_a"], ["FAIL: test_a"]])
+
+    def test_failures_without_a_check_line_are_told_apart_by_the_log_tail(self):
+        tmp, repo = fixture(RAND_QUIET)
+        with tmp:
+            res = self.rounds(repo, 3)
+            self.assertEqual([r["verdict"] for r in res], ["failed"] * 3)
+
+    def test_invalid_cap_falls_back_to_three(self):
+        for cap in ("abc", "0"):
+            tmp, repo = fixture(RAND, cap=cap)
+            with tmp:
+                res = self.rounds(repo, 4)
+                self.assertEqual([r["verdict"] for r in res], ["failed"] * 3 + ["blocked"])
+                self.assertEqual(res[3]["max_attempts"], 3)
+
+    def test_a_pass_resets_the_attempt_count(self):
+        tmp, repo = fixture(RAND, cap=1)
+        with tmp:
+            self.rounds(repo, 1)
+            verify = repo / "docs" / "agents" / "layout.md"
+            ok = verify.read_text().replace(RAND, "true")
+            verify.write_text(ok)
+            self.assertEqual(gate(repo)[1]["verdict"], "passed")
+            verify.write_text(ok.replace("verify: true", f"verify: {RAND}"))
+            self.assertEqual(gate(repo)[1]["attempts"], 0)
+
+    def test_rerunning_on_unchanged_work_uses_no_attempt(self):
+        tmp, repo = fixture(FAILS, cap=1)
+        with tmp:
+            res = [gate(repo)[1] for _ in range(3)]
+            self.assertEqual([(r["verdict"], r["attempts"]) for r in res], [("failed", 0)] * 3)
 
 
 if __name__ == "__main__":
