@@ -9,7 +9,7 @@ Attempts: the first run of a ticket is the build; each later run on changed work
 `<out>/<ticket>.state.json`). Re-running on unchanged work uses no attempt. After `max_attempts` fix rounds
 (layout.md, default 3) still failing, or when two fix rounds in a row fail the same checks, the verdict is
 `blocked` with an `escalation`. A failing check is a log line starting FAIL, ERROR, FAILED, "not ok" or "--- FAIL".
-Tamper: a diff against `--base` that changes the gate script (when it lives in the repo), the `verify:` entry of layout.md, or the file layout.md names under `test_config:` gives verdict `blocked` with escalation `tamper`, even if verify passes; a layout.md not tracked at base gives status `not_run`.
+Tamper: a diff against `--base` that changes the gate script (when it lives in the repo), the `verify:` entry of layout.md, or the file layout.md names under `test_config:` gives verdict `blocked` with escalation `tamper`, even if verify passes; a layout.md not tracked at base gives status `not_run` on the first run, which records layout `verify` and `test_config` in `<out>/<ticket>.pins.json`; every later run compares against them and a change is tamper, as is a `--verify` that differs from the first run's (tracked layout or not). A multi-line `verify:` or `test_config:` value fails the check (only single-line values are compared).
 Test set: all python test files (test_*.py, *_test.py) are counted at `--base` and now (tests, skip markers incl. xfail), so a move or rename nets zero; fewer tests (unless
 `--removes-tests`) or more skips fail the gate, reported under `test_set`. A changed test file of another language, or any code file under tests/ or test/ that is not a python test, gives status `not_run`; an unresolvable `--base` in a git repo fails the gate.
 shortcut: the inventory is a regex over source text, not the test runner's own listing; upgrade when a language needs it.
@@ -92,20 +92,36 @@ def test_set(repo, base, removes_tests):
     return {"status": "passed", "findings": []}
 
 
-def tamper(repo, base):
-    """Fail when the diff against base changes the gate script, the layout's verify entry or its test_config file."""
+def multiline(text, key):
+    """True when the key's value runs onto indented continuation lines, which front_value does not read."""
+    return bool(re.search(rf"^{key}:[^\n]*\n[ \t]+\S", text.split("\n---", 1)[0], re.M))
+
+
+def tamper(repo, base, pins=None, now_pins=None):
+    """Fail when the diff against base changes the gate script, the layout's verify entry or its test_config file,
+    or when verify or test_config differ from what the first gate run recorded (pins)."""
+    pins, now_pins = pins or {}, now_pins or {}
     git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
     if git("rev-parse", "--verify", "-q", f"{base}^{{commit}}").returncode:
         return {"status": "not_run", "findings": [f"base {base} did not resolve, so tamper cannot be checked"]}
     was = git("show", f"{base}:{LAYOUT}")
-    if was.returncode and (repo / LAYOUT).exists():
-        return {"status": "not_run", "findings": [f"{LAYOUT} is not tracked at base, so verify and test_config have no fingerprint"]}
-    before = was.stdout
     now = (repo / LAYOUT).read_text() if (repo / LAYOUT).exists() else ""
     findings, paths = [], []
+    untracked = was.returncode and (repo / LAYOUT).exists()
     for key in ("verify", "test_config"):
-        if front_value(before, key) != front_value(now, key):
+        if multiline(was.stdout, key) or multiline(now, key):
+            findings.append(f"{key} entry in {LAYOUT} is multi-line; the gate compares one line only")
+        elif not untracked and front_value(was.stdout, key) != front_value(now, key):
             findings.append(f"{key} entry in {LAYOUT} changed")
+        elif untracked and key in pins and pins[key] != now_pins.get(key):
+            findings.append(f"{key} changed since the first gate run")
+    if pins and pins.get("verify_flag") != now_pins.get("verify_flag"):
+        findings.append("--verify changed since the first gate run")
+    if untracked:  # no base copy: the recorded pins are the only fingerprint
+        if not pins:
+            return {"status": "not_run", "findings": [f"{LAYOUT} is not tracked at base, so verify and test_config have no fingerprint yet; recorded for the next run"]}
+        return {"status": "failed" if findings else "passed", "findings": findings}
+    before = was.stdout
     config = front_value(before, "test_config")
     if config and (Path(config).is_absolute() or ".." in Path(config).parts):
         findings.append(f"test_config {config} is not a path inside the repo")
@@ -150,14 +166,20 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     name = re.sub(r"[^\w.-]", "_", a.ticket)
     log = out / f"{name}.log"
-    code, reason = run(repo, a.verify or layout_value(repo, "verify"), log)
+    verify = a.verify or layout_value(repo, "verify")
+    code, reason = run(repo, verify, log)
     cap = layout_value(repo, "max_attempts") or ""
     cap = int(cap) if cap.isdigit() and int(cap) >= 1 else 3  # invalid values fall back to the default
     state_file = out / f"{name}.state.json"
     rounds = json.loads(state_file.read_text()) if state_file.exists() else []
     fp = fingerprint(repo)
     ts = test_set(repo, a.base, a.removes_tests)
-    tp = tamper(repo, a.base)
+    pins_file = out / f"{name}.pins.json"  # first-run record of verify and test_config; outlives a pass
+    now_pins = {"verify": layout_value(repo, "verify"), "test_config": layout_value(repo, "test_config"), "verify_flag": a.verify}
+    pins = json.loads(pins_file.read_text()) if pins_file.exists() else {}
+    tp = tamper(repo, a.base, pins, now_pins)
+    if not pins:
+        pins_file.write_text(json.dumps(now_pins))
     ok = code == 0 and ts["status"] != "failed" and tp["status"] != "failed"
     failures = ([] if code == 0 else failing_checks(log, code)) + [f"test-set: {f}" for f in ts["findings"] if ts["status"] == "failed"]
     failures += [f"tamper: {f}" for f in tp["findings"] if tp["status"] == "failed"]

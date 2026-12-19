@@ -258,8 +258,8 @@ def tamper_fixture():
     return tmp, repo
 
 
-def gate_repo_copy(repo):
-    run = subprocess.run([sys.executable, str(repo / REPO_GATE), "--repo", str(repo), "--ticket", "T-1", "--base", "HEAD"], capture_output=True, text=True)
+def gate_repo_copy(repo, *extra):
+    run = subprocess.run([sys.executable, str(repo / REPO_GATE), "--repo", str(repo), "--ticket", "T-1", "--base", "HEAD", *extra], capture_output=True, text=True)
     return json.loads(run.stdout)
 
 
@@ -306,6 +306,31 @@ class Tamper(unittest.TestCase):
             subprocess.run("git rm -q --cached docs/agents/layout.md && git -c user.name=t -c user.email=t@t commit -qm untrack", shell=True, cwd=repo, check=True)
             res = gate_repo_copy(repo)
             self.assertEqual((res["verdict"], res["tamper"]["status"]), ("passed", "not_run"))
+
+    def test_an_untracked_layout_pins_verify_on_the_first_run_and_a_later_change_is_tamper(self):
+        tmp, repo = tamper_fixture()
+        with tmp:
+            subprocess.run("git rm -q --cached docs/agents/layout.md && git -c user.name=t -c user.email=t@t commit -qm untrack", shell=True, cwd=repo, check=True)
+            self.assertEqual(gate_repo_copy(repo)["tamper"]["status"], "not_run")
+            self.assertEqual(gate_repo_copy(repo)["tamper"]["status"], "passed")  # pinned, unchanged: the guard ran
+            (repo / "docs" / "agents" / "layout.md").write_text(LAYOUT.replace("verify: true", "verify: echo ok"))
+            self.assert_tamper(repo, "verify")
+
+    def test_a_verify_flag_that_changes_between_runs_is_tamper(self):
+        tmp, repo = tamper_fixture()
+        with tmp:
+            self.assertEqual(gate_repo_copy(repo, "--verify", "true")["tamper"]["status"], "passed")
+            res = gate_repo_copy(repo, "--verify", "echo ok")
+            self.assertEqual((res["verdict"], res["escalation"]["event"]), ("blocked", "tamper"))
+            self.assertIn("verify", res["tamper"]["findings"][0])
+
+    def test_a_multi_line_verify_entry_fails_the_check_instead_of_comparing_wrongly(self):
+        tmp, repo = tamper_fixture()
+        with tmp:
+            (repo / "docs" / "agents" / "layout.md").write_text(LAYOUT.replace("verify: true", "verify: >\n  true"))
+            res = gate_repo_copy(repo, "--verify", "true")
+            self.assertEqual(res["tamper"]["status"], "failed")
+            self.assertIn("multi-line", res["tamper"]["findings"][0])
 
 
 if __name__ == "__main__":
