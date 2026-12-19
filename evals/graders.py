@@ -161,6 +161,10 @@ def grade_tickets(feature: Path, spec_text):
             f.append(f"{tid}: uses an avoided alias for Statement")
     for s in sorted(story_ids - set(covered)):
         f.append(f"story {s} covered by no ticket")
+    delivered = {c for _, (fm, _, _) in tickets.items() for c in re.findall(r"US-\d+/AC-\d+", fm.get("delivers", ""))}
+    for s, a in re.findall(r"^- \[ \] (US-\d+) (AC-\d+) ", dict(sections(spec_text)).get("Acceptance Criteria", ""), re.M):
+        if f"{s}/{a}" not in delivered:
+            f.append(f"criterion {s}/{a} delivered by no ticket")
     # cycles
     def cyclic(n, seen=()):
         return n in seen or any(cyclic(d, seen + (n,)) for d in deps.get(n, []) if d in deps)

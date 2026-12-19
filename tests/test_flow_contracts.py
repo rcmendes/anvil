@@ -171,6 +171,13 @@ class Decompose(unittest.TestCase):
         for needle in ("No cycles", "Every `blocked_by` id exists", "`parent:`", "`delivers:`"):
             self.assertIn(needle, chk)
 
+    def test_delivers_carries_criterion_ids_and_pr_reads_them(self):
+        chk = section(decompose, "Self-check before publishing")
+        self.assertIn("`US-NN/AC-NN`", decompose)
+        self.assertRegex(chk, r"(?i)acceptance criterion.*delivers")
+        self.assertIn("`US-NN/AC-NN`", read("skills/pr/SKILL.md"))
+        self.assertIn("`US-NN/AC-NN`", trackers["local"])
+
     def test_front_matter_fields_match_local_adapter(self):
         fields = re.search(r"\(`type: ticket`.*?`updated_at`\)", decompose, re.S).group(0)
         local = trackers["local"]
