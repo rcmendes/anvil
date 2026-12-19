@@ -6,7 +6,7 @@ Every adapter defines the same operations (`orbit.md` also carries the four sect
 
 ## Ticket fields
 
-Every ticket carries three fields that a remote tracker has no native place for: `repo` (a repo name from `layout.md`; none for a human ticket with no repo), `parent` (the `US-NN` id of its main story; none for pure prefactoring) and `delivers` (other `US-NN` story ids it also completes, and the criterion ids it delivers). A criterion id is `US-NN/AC-NN`: the story id and the `AC-NN` id from the spec's `- [ ] US-NN AC-NN` line. It names its story `US-NN` and also covers it. The adapter's `ticket fields` operation writes them when the ticket is created and reads them back on fetch. The tracker's own parent is the spec issue, never a story.
+Every ticket carries three fields that a remote tracker has no native place for: `repo` (a repo name from `layout.md`; none for a human ticket with no repo), `parent` (the `US-NN` id of its main story; none for pure prefactoring) and `delivers` (other `US-NN` story ids it also completes, and the criterion ids it delivers). A criterion id is `US-NN/AC-NN`: the story id and the `AC-NN` id from the spec's `- [ ] US-NN AC-NN` line. It names its story `US-NN`. The adapter's `ticket fields` operation writes them when the ticket is created and reads them back on fetch. The tracker's own parent is the spec issue, never a story.
 
 An adapter with no structured place for them writes this trailer as the last line of the ticket body, leaving out any part that does not apply:
 
