@@ -37,7 +37,7 @@ Prompt-driven, not a script: explore, present, confirm, then write. Lead every q
 
 **F. Work tracking.** Offer only when B is `orbit`, `orbit` is on PATH, and `orbit capabilities --json` returns `ok` with `lease` among its capabilities. Otherwise skip this section without a word. Ask once: "Record claims, checkpoints and questions in the tracker while tickets are built? (recommended: yes)". On no, write nothing.
 
-**F2. Review policy rules.** Ask only when F was accepted on Orbit, `orbit capabilities --json` returns `ok`, lists `policy`, and lists `submit`, `approve` and `request_changes` under `data.workflow.transitions`, and the Board's `config.toml` does not already hold all four `anvil-*` rules of `trackers/orbit.policy-rules.md`. Otherwise skip it without a word. Ask once: "Add Board rules so the reviewer must differ from the author, approval needs evidence, and a review-attempt cap escalates to a person? (opt-in, default no)". On yes, ask the cap (default 3). On no, write nothing.
+**F2. Review policy rules.** Ask only when F was accepted on Orbit, `orbit capabilities --json` returns `ok`, lists `policy`, and lists `submit`, `approve` and `request_changes` under `data.workflow.transitions`, and the Board's `config.toml` does not already hold all four `anvil-*` rules of `trackers/orbit.policy-rules.md`. Otherwise skip it without a word. Ask once: "Add Board rules so the reviewer must differ from the author, approval needs evidence, and a review-attempt cap escalates to a person? (opt-in, default no)". On yes, `<cap>` is the `max_attempts` answer of question H (asked before the rules are written). On no, write nothing.
 
 **G. Standards.** What `/anvil:standards-review` checks code against, and what the implementer and `code-review` read. Questions in order; for `multi-repo` and `monorepo` ask them for each context, and say so when answers match.
 
@@ -51,6 +51,15 @@ Prompt-driven, not a script: explore, present, confirm, then write. Lead every q
 4. **Custom standards paths.** Ask for any file of the project's own rules, per language. A language with no preset needs its extensions too.
 
 When `library` is `false`, say once, while listing the catalog (not per context), that `/anvil:config` adds your own entries; then go on with the shipped ones.
+
+**H. Loop settings.** The implement, review, verify and fix loop of ADR 0009. Ask the four settings together, leading each with its default, and write each to `layout.md`:
+
+- `max_attempts:` the fix rounds per ticket (default 3, a whole number of at least 1). This one number also goes into the Board's `max_attempts` rule when F2 is accepted.
+- `verify_timeout_minutes:` the time limit for one verify run (default 30, a positive number of minutes; fractions are allowed).
+- `reviewer:` who reviews the diff, called headless with the diff and the review skill. Recommend a stronger model in the current *harness*, written `<harness>:<model>` (`claude:opus` on Claude Code, whose implementer runs `sonnet`); name the model and say it is stronger than the implementer's. For another *harness* (`claude`, `codex` or `devin`) write its name alone, such as `codex`. On a *harness* other than Claude Code ask which model is stronger than the implementer's there.
+- `driver:` `native` (Dynamic Workflow and Stop hook, Claude Code only) or `prose` (skill prose calling the gate script). Recommend the current *harness*'s own: `native` on Claude Code, else `prose`.
+
+An absent key uses its default, so an updated project runs without a re-run. Run `python3 -B <loop_settings> <config root> --harness <name>`, where `<loop_settings>` is `scripts/loop_settings.py` next to this SKILL.md: it prints each setting's effective value and `missing`, the keys the layout lacks. A key in `invalid` has a value the loop does not accept and uses the default for; ask it again.
 
 ## 3. Show a draft, let the user edit, then write
 
@@ -75,6 +84,10 @@ contexts:                   # multi-repo: repos; monorepo: contexts; single: omi
 standards:                  # question G: one entry per accepted language
   - language: kotlin
     source: preset
+max_attempts: 3             # question H: fix rounds per ticket
+verify_timeout_minutes: 30  # question H: minutes
+reviewer: claude:opus       # question H: <harness>:<model>, or another harness's name
+driver: native              # question H: native | prose
 design: []                  # question G: none; or [ddd, hexagonal]
 guidelines: []              # question G: none; or [kotlin-backend]
 ---
@@ -125,7 +138,7 @@ If `layout.md` already exists, ask only what is missing or can be improved, then
 A project set up before this change may still hold the `## Agent skills` block in `CLAUDE.md`: move it verbatim into `AGENTS.md` (creating `AGENTS.md` if needed) and replace it in `CLAUDE.md` with the one-line pointer. The move is idempotent — a re-run on the new layout finds `AGENTS.md` already holding the block and `CLAUDE.md` already holding the pointer, and changes nothing.
 
 1. **Diagnose with `doctor`.** Do not compare anything yourself (ADR 0006): run `anvil:doctor --scope project --root <config root>`, where `<config root>` is the folder holding `docs/agents/`, and read its findings. It names stale `issue-tracker.md` and `work-tracking.md` copies by section, repos missing from the Orbit Board, a missing `.worktrees/` entry in `.gitignore`, and sources, presets or profiles that cannot be found. It writes nothing; the fixes below are yours.
-2. **Missing keys.** Ask `isolation`, `verify` per context, and each part of question G independently when its key is absent: the standards questions when `standards` is absent, the design question when `design` is absent, the guidelines question when `guidelines` is absent.
+2. **Missing keys.** Ask `isolation`, the keys of `loop_settings.py`'s `missing` (question H, only those), `verify` per context, and each part of question G independently when its key is absent: the standards questions when `standards` is absent, the design question when `design` is absent, the guidelines question when `guidelines` is absent.
 3. **Standards questions again.** For the keys already present, re-offer the questions of G with the project's current choices preselected (they take precedence over the machine defaults, which only fill an empty answer) and the catalog's entries that the layout does not name yet listed as new, so the user can add them. A present `standards` key limits the languages reviewed, so a language detected now and absent from it is offered as a new entry rather than added silently. Change a key only when the answer differs from the current value; leave every other key and file untouched. Before writing, show the diff: the re-run shows a diff of the `standards`, `design` and `guidelines` key changes before writing them.
 4. **Fix what `doctor` found**, each fix after its diff and the user's yes: for stale adapter copies, replace the operations, the Optional operations section, the sections the stock skills look up by heading and the Default names block with the adapter's (adding missing ones), keeping the project's own settings (`github_repo`, `jira_project`, ...) and any edits the user marks as intentional; `orbit repo add` for a missing Board member (see Board members); the `.worktrees/` line in `.gitignore` (see Isolation extras). A tracker with no adapter is left alone, as `doctor` does.
 

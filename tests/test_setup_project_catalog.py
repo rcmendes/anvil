@@ -152,3 +152,55 @@ class AgentSkillsBlock(unittest.TestCase):
         self.assertIn("idempotent", self.text)
         self.assertIn("move it verbatim into `AGENTS.md`", self.text)
         self.assertIn("changes nothing", self.text)
+
+
+LOOP = ROOT / "skills" / "setup-project" / "scripts" / "loop_settings.py"
+
+
+class LoopSettings(unittest.TestCase):
+    """setup-project asks for the loop's settings and the reviewer; an absent one uses its default (ISSUES-119)."""
+
+    def settings(self, front, harness="claude"):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, tmp)
+        (tmp / "docs/agents").mkdir(parents=True)
+        (tmp / "docs/agents/layout.md").write_text(f"---\ntopology: single\n{front}---\n")
+        r = subprocess.run([sys.executable, "-B", str(LOOP), str(tmp), "--harness", harness], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_no_loop_settings_use_the_defaults(self):
+        d = self.settings("verify: make test\n")
+        self.assertEqual((d["max_attempts"], d["verify_timeout_minutes"], d["reviewer"], d["driver"]),
+                         (3, 30, "claude:opus", "native"))
+        self.assertEqual(d["missing"], ["max_attempts", "verify_timeout_minutes", "reviewer", "driver"])
+        self.assertEqual(self.settings("", "codex")["driver"], "prose")
+        self.assertEqual(self.settings("", "codex")["reviewer"], "codex")
+
+    def test_written_settings_win_and_a_rerun_misses_only_the_absent_ones(self):
+        d = self.settings("max_attempts: 5\nverify_timeout_minutes: 0.5\nreviewer: codex\n")
+        self.assertEqual((d["max_attempts"], d["verify_timeout_minutes"], d["reviewer"]), (5, 0.5, "codex"))
+        self.assertEqual(d["missing"], ["driver"])
+
+    def test_invalid_values_are_reported_not_silently_accepted(self):
+        d = self.settings("max_attempts: 0\nverify_timeout_minutes: soon\nreviewer: gpt\ndriver: magic\n")
+        self.assertEqual(d["invalid"], ["max_attempts", "verify_timeout_minutes", "reviewer", "driver"])
+        self.assertEqual((d["max_attempts"], d["verify_timeout_minutes"], d["reviewer"], d["driver"]),
+                         (3, 30, "claude:opus", "native"))
+
+    def test_missing_layout_fails_loudly(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, tmp)
+        r = subprocess.run([sys.executable, "-B", str(LOOP), str(tmp), "--harness", "claude"], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_skill_asks_the_settings_and_writes_the_keys_the_gate_reads(self):
+        text = SKILL.read_text()
+        gate = (ROOT / "skills/implement/scripts/gate.py").read_text()
+        for key in ("max_attempts", "verify_timeout_minutes", "reviewer", "driver"):
+            with self.subTest(key=key):
+                self.assertIn(f"{key}:", text)
+        for key in ("max_attempts", "verify_timeout_minutes"):
+            self.assertIn(f'"{key}"', gate)
+        self.assertIn("loop_settings.py", text)
+        self.assertIn("stronger than the implementer", text)
