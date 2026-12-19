@@ -18,7 +18,7 @@ def fixture(verify, cap=None):
     (repo / "docs" / "agents").mkdir(parents=True)
     extra = f"max_attempts: {cap}\n" if cap else ""
     (repo / "docs" / "agents" / "layout.md").write_text(f"---\ntopology: single\nisolation: worktree\nverify: {verify}\n{extra}---\nOne repo.\n")
-    subprocess.run("git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm init", shell=True, cwd=repo, check=True)
+    subprocess.run("git init -q -b main && git add -A && git -c user.name=t -c user.email=t@t commit -qm init", shell=True, cwd=repo, check=True)
     return tmp, repo
 
 
