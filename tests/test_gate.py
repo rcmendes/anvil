@@ -100,10 +100,30 @@ class Timeout(unittest.TestCase):
 
     def test_default_limit_is_thirty_minutes_and_an_invalid_one_falls_back(self):
         for limit in (None, "abc", "0", "-5"):
-            tmp, repo = fixture("true", limit=limit)
-            with tmp:
-                run, res = gate(repo)
-                self.assertEqual((res["verdict"], res["verify_timeout_minutes"]), ("passed", 30))
+            with self.subTest(limit=limit):
+                tmp, repo = fixture("true", limit=limit)
+                with tmp:
+                    run, res = gate(repo)
+                    self.assertEqual((res["verdict"], res["verify_timeout_minutes"]), ("passed", 30))
+
+    def test_a_timeout_is_not_an_attempt_and_leaves_the_state_alone(self):
+        tmp, repo = fixture("sleep 60", limit="0.02")
+        with tmp:
+            state = repo / ".scratch" / "gate" / "T-1.state.json"
+            self.assertEqual(gate(repo)[1]["attempts"], 0)
+            self.assertFalse(state.exists())
+            edit(repo, "a")
+            res = gate(repo)[1]
+            self.assertEqual((res["verdict"], res["attempts"], res["escalation"]), ("blocked", 0, None))
+            self.assertFalse(state.exists())
+
+    def test_tamper_wins_over_a_timeout(self):
+        tmp, repo = fixture("sleep 60", limit="0.02")
+        with tmp:
+            path = repo / "docs" / "agents" / "layout.md"
+            path.write_text(path.read_text().replace("sleep 60", "sleep 61"))
+            res = gate(repo)[1]
+            self.assertEqual((res["verdict"], res["escalation"]["event"]), ("blocked", "tamper"))
 
     def test_limit_in_layout_is_reported(self):
         tmp, repo = fixture("true", limit="2.5")

@@ -163,7 +163,10 @@ def run(repo, verify, log, minutes=30):
         try:
             code = proc.wait(timeout=minutes * 60)
         except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass  # the group is already gone
             proc.wait()
             return None, f"verify timed out after {minutes:g} minute(s) and was killed; it cannot run within the limit", True
     if code in (126, 127):  # the shell's "not executable" and "not found"
@@ -204,20 +207,22 @@ def main(argv=None):
     failures = ([] if code == 0 else failing_checks(log, code)) + [f"test-set: {f}" for f in ts["findings"] if ts["status"] == "failed"]
     failures += [f"tamper: {f}" for f in tp["findings"] if tp["status"] == "failed"]
     this = {"fingerprint": fp, "failures": failures}
-    if rounds and rounds[-1]["fingerprint"] == fp:
+    if timed_out:
+        pass  # verify could not run: not an attempt, so the state stays as it was
+    elif rounds and rounds[-1]["fingerprint"] == fp:
         rounds[-1] = this  # unchanged work: not a new round
+        state_file.write_text(json.dumps(rounds))
     else:
         rounds.append(this)
+        state_file.write_text(json.dumps(rounds))
     if ok:
         state_file.unlink(missing_ok=True)  # a pass ends the ticket's attempt history
-    else:
-        state_file.write_text(json.dumps(rounds))
     fixes = [r["failures"] for r in rounds[1:]]
     verdict, escalation = ("passed" if ok else "failed"), None
-    if timed_out:  # verify cannot run: blocked, but not an escalation event
-        verdict = "blocked"
-    elif tp["status"] == "failed":
+    if tp["status"] == "failed":
         verdict, escalation = "blocked", {"event": "tamper", "detail": "; ".join(tp["findings"])}
+    elif timed_out:  # verify cannot run: blocked, but not an escalation event
+        verdict = "blocked"
     elif not ok and len(fixes) >= cap:
         verdict, escalation = "blocked", {"event": "attempt_cap", "detail": f"still failing after {cap} fix round(s)"}
     elif not ok and len(fixes) >= 2 and fixes[-1] == fixes[-2]:
