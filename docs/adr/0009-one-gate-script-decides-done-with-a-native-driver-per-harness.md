@@ -1,0 +1,28 @@
+---
+status: accepted
+---
+
+# One gate script decides "done"; each harness gets the strongest driver it supports
+
+The implement, review, verify and fix loop is prose today: the model runs the verify command and reports the result, ticket mode has no attempt cap, and nothing notices a loop that stops making progress. We want the user to approve the plan, dispatch, and come back only for an escalation or the final report. We decided that one script owns "done", and that a driver per harness calls it.
+
+- **The gate script is the only place that runs the verify command and judges a ticket done.** It records the exit code and log, counts attempts, and stops on the attempt cap or when two rounds return the same failures. A missing or failed verify result is never a pass. The default cap is 3 fix rounds per ticket (configurable per project), replacing spec mode's 2. It also fails the gate when the test set shrinks or gains skips compared with before the ticket, unless the ticket says so. The model never reports a pass the script did not produce.
+- **Claude Code drives the loop natively**: a Dynamic Workflow orchestrates the implementer, reviewer and checker, and a Stop hook calls the gate script as a backstop. Codex, Devin and any later harness without those features drive it from skill prose that calls the same script, as the capability map's fallbacks already allow (ADR 0007). Setup picks the driver when the plugin is installed for a harness.
+- **The gate cannot be gamed from inside the loop.** The gate script and the verify entry in `layout.md` are hashed at dispatch; a diff that touches them or the test config fails the gate and escalates.
+- **After every ticket passes, the gate script runs once more on each integration branch.** A failure goes back to the ticket whose files it touches, or escalates when that is unclear.
+- **The loop is bounded beyond attempts.** It never pushes, merges or deploys and writes nothing outside its worktree. A per-ticket time limit in the gate script turns a stuck verify into a blocked ticket (a form of "verify cannot run", not a fourth escalation).
+- **A wrong, contradictory or incomplete spec is an escalation, never amended by the loop.**
+- **`/goal` is not the gate.** Its evaluator reads only what the conversation shows and runs no commands.
+- **The reviewer defaults to a stronger model in the same harness.** The user may choose another harness at setup; it is called headless (`codex exec`, `claude -p`) with the diff and the review skill, and its findings come back as structured output.
+- **Escalation is limited to three events:** a decision outside the approved spec, a blocked ticket after the attempt cap or a no-progress stop, and a verify that cannot run at all. Everything else waits for the final report.
+- **Orbit is an optional backing store** for loop state, attempts and questions when work tracking is on; without it the state is a local file. Orbit needs no change for the loop to run (checked against Orbit 0.21.0):
+  - The dispatcher passes the gate script's recorded result to `orbit submit` unedited (command, exit code, commit, files), and stores the full result, hash, attempts and per-`AC-NN` evidence with `orbit property set <id> anvil-gate`.
+  - The Board policy `require_properties = ["anvil-gate"]` refuses approval of a ticket with no gate record. Orbit has no documented rule that checks a property's value, so a false record is stopped only because the script writes the file and the dispatcher cannot edit it.
+  - The attempt cap lives in the Board's `max_attempts` rule and in the gate script; setup-project writes one number from `layout.md` into both.
+  - Orbit's `hooks` capability only installs the agent SessionStart hook and cannot run a command on a transition, so Orbit never runs the gate.
+  - Request to Orbit, not a dependency: a policy rule on a property's value (for example, exit code is 0) would let the Board itself refuse a false gate record.
+- **The Claude driver ships three thin agent definitions** in `.claude-plugin`: `implementer`, `checker` and `merger`. Each preloads the existing skill for its role and sets a model and tool list; none restates steps. The checker has no Edit tool, and the merger has git only. There is no `code-reviewer` agent: `code-review` starts its own reviewers, so one would nest agents, and the reviewer model is chosen as above. Security, architecture and acceptance validation get no agent: standards review covers the first two, and acceptance is the gate script plus `AC-NN` evidence. Codex and Devin run the same roles as prose dispatches. A subagent cannot preload a skill marked `disable-model-invocation`, so the implementer agent preloads `implementer`, not `implement` (ADR 0004).
+
+Considered and rejected: a persona for every role the page lists (Claude-only files that duplicate skills and drift from them); requiring Orbit for the loop (other trackers lose it); Claude-native only (Codex and Devin get nothing, and the single skill tree of ADR 0007 splits); prose only with tighter wording ("done" stays model-judged); a separate Keystone orchestrator (a second product to keep in sync with anvil's skills; revisit if the script outgrows skills).
+
+Consequences: a Claude Stop hook is overridden after 8 consecutive blocks with no tool call between them, so the gate script, not the hook, owns the attempt cap. A Dynamic Workflow script has no filesystem or shell access of its own, so it only coordinates agents and the gate script does the checking. Dynamic Workflows are not on every plan, so the prose driver stays the fallback on Claude Code too.
