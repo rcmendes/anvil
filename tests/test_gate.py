@@ -138,5 +138,64 @@ class Attempts(unittest.TestCase):
             self.assertEqual([(r["verdict"], r["attempts"]) for r in res], [("failed", 0)] * 3)
 
 
+TESTS = "import unittest\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n\n    def test_b(self):\n        pass\n"
+
+
+def test_set_fixture(name="test_x.py", text=TESTS):
+    """A repo whose base commit holds one test file; the caller changes it and gates against HEAD."""
+    tmp, repo = fixture("true")
+    (repo / name).write_text(text)
+    subprocess.run("git add -A && git -c user.name=t -c user.email=t@t commit -qm tests", shell=True, cwd=repo, check=True)
+    return tmp, repo
+
+
+def gate_against_head(repo, *extra):
+    run = subprocess.run([sys.executable, str(GATE), "--repo", str(repo), "--ticket", "T-1", "--base", "HEAD", *extra], capture_output=True, text=True)
+    return json.loads(run.stdout)
+
+
+class TestSet(unittest.TestCase):
+    def test_deleting_a_test_fails_the_gate_with_a_test_set_finding(self):
+        tmp, repo = test_set_fixture()
+        with tmp:
+            (repo / "test_x.py").write_text(TESTS.split("    def test_b")[0])
+            res = gate_against_head(repo)
+            self.assertEqual((res["verdict"], res["exit_code"], res["test_set"]["status"]), ("failed", 0, "failed"))
+            self.assertIn("removed", res["test_set"]["findings"][0])
+
+    def test_adding_a_skip_marker_fails_the_gate_with_a_test_set_finding(self):
+        tmp, repo = test_set_fixture()
+        with tmp:
+            (repo / "test_x.py").write_text(TESTS.replace("    def test_a", "    @unittest.skip('later')\n    def test_a"))
+            res = gate_against_head(repo)
+            self.assertEqual((res["verdict"], res["test_set"]["status"]), ("failed", "failed"))
+            self.assertIn("skip", res["test_set"]["findings"][0])
+
+    def test_a_declared_removal_passes_but_a_skip_still_fails(self):
+        tmp, repo = test_set_fixture()
+        with tmp:
+            gone = TESTS.split("    def test_b")[0]
+            (repo / "test_x.py").write_text(gone)
+            self.assertEqual(gate_against_head(repo, "--removes-tests")["verdict"], "passed")
+            (repo / "test_x.py").write_text(gone.replace("    def test_a", "    @unittest.skip('x')\n    def test_a"))
+            self.assertEqual(gate_against_head(repo, "--removes-tests")["verdict"], "failed")
+
+    def test_unchanged_or_added_tests_pass(self):
+        tmp, repo = test_set_fixture()
+        with tmp:
+            (repo / "test_x.py").write_text(TESTS + "\n    def test_c(self):\n        pass\n")
+            res = gate_against_head(repo)
+            self.assertEqual((res["verdict"], res["test_set"]["status"]), ("passed", "passed"))
+
+    def test_a_language_the_check_cannot_read_is_reported_as_not_run(self):
+        tmp, repo = test_set_fixture("x.test.ts", "it('a', () => {})\n")
+        with tmp:
+            (repo / "x.test.ts").write_text("")
+            res = gate_against_head(repo)
+            self.assertEqual(res["test_set"]["status"], "not_run")
+            self.assertIn("x.test.ts", res["test_set"]["findings"][0])
+            self.assertEqual(res["verdict"], "passed")
+
+
 if __name__ == "__main__":
     unittest.main()

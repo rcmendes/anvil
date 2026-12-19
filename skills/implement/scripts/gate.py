@@ -9,6 +9,9 @@ Attempts: the first run of a ticket is the build; each later run on changed work
 `<out>/<ticket>.state.json`). Re-running on unchanged work uses no attempt. After `max_attempts` fix rounds
 (layout.md, default 3) still failing, or when two fix rounds in a row fail the same checks, the verdict is
 `blocked` with an `escalation`. A failing check is a log line starting FAIL, ERROR, FAILED, "not ok" or "--- FAIL".
+Test set: python test files (test_*.py, *_test.py) are counted at `--base` and now (tests, skip markers); fewer tests (unless
+`--removes-tests`) or more skips fail the gate, reported under `test_set`. A changed test file of another language gives status `not_run`.
+shortcut: the inventory is a regex over source text, not the test runner's own listing; upgrade when a language needs it.
 shortcut: work identity is HEAD plus the tracked diff, so untracked-only edits look unchanged; upgrade if fix rounds add untracked files without committing.
 shortcut: a monorepo or multi-repo layout keeps verify per context, so pass --verify there; read it from the layout when that is needed.
 """
@@ -42,6 +45,46 @@ def failing_checks(log, code):
     return found or [f"exit {code}: " + " | ".join(l.strip() for l in lines if l.strip())[-300:]]
 
 
+PY_TEST = re.compile(r"(test_[^/]*|[^/]*_test)\.py")
+OTHER_TEST = re.compile(r"[^/]*(\.test\.|\.spec\.|_test\.|^test_)[^/]*|.*/__tests__/.*")
+SKIP = re.compile(r"@(?:unittest|pytest\.mark)\.skip\w*|\bskipTest\(|\bpytest\.skip\(")
+
+
+def inventory(text):
+    return len(re.findall(r"^\s*(?:async\s+)?def test\w*", text, re.M)), len(SKIP.findall(text))
+
+
+def test_set(repo, base, removes_tests):
+    """Compare the python test inventory at base and now; other languages are reported, not checked."""
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
+    diff = git("diff", "--name-only", base)
+    if diff.returncode:
+        return {"status": "not_run", "findings": [f"base {base} did not resolve"]}
+    names = diff.stdout.split() + git("ls-files", "--others", "--exclude-standard").stdout.split()
+    py = [n for n in names if PY_TEST.fullmatch(Path(n).name)]
+    other = [n for n in names if n not in py and OTHER_TEST.fullmatch(n)]
+    before, now = [0, 0], [0, 0]
+    for n in py:
+        old = git("show", f"{base}:{n}")
+        try:
+            new = (repo / n).read_text(errors="replace")
+        except OSError:
+            new = ""
+        for total, text in ((before, old.stdout if old.returncode == 0 else ""), (now, new)):
+            total[0] += inventory(text)[0]
+            total[1] += inventory(text)[1]
+    findings = []
+    if now[0] < before[0] and not removes_tests:
+        findings.append(f"tests removed: {before[0]} at base, {now[0]} now")
+    if now[1] > before[1]:
+        findings.append(f"skip markers added: {before[1]} at base, {now[1]} now")
+    if findings:
+        return {"status": "failed", "findings": findings}
+    if other:
+        return {"status": "not_run", "findings": [f"cannot read the test inventory of: {', '.join(other)}"]}
+    return {"status": "passed", "findings": []}
+
+
 def run(repo, verify, log):
     """Return (exit_code, reason); reason is None unless the command could not start."""
     if not verify:
@@ -63,6 +106,7 @@ def main(argv=None):
     p.add_argument("--base", required=True)
     p.add_argument("--verify")
     p.add_argument("--out")
+    p.add_argument("--removes-tests", action="store_true", help="the ticket removes tests on purpose")
     a = p.parse_args(argv)
     repo = Path(a.repo).resolve()
     out = Path(a.out) if a.out else repo / ".scratch" / "gate"
@@ -75,31 +119,34 @@ def main(argv=None):
     state_file = out / f"{name}.state.json"
     rounds = json.loads(state_file.read_text()) if state_file.exists() else []
     fp = fingerprint(repo)
-    this = {"fingerprint": fp, "failures": [] if code == 0 else failing_checks(log, code)}
+    ts = test_set(repo, a.base, a.removes_tests)
+    ok = code == 0 and ts["status"] != "failed"
+    failures = ([] if code == 0 else failing_checks(log, code)) + [f"test-set: {f}" for f in ts["findings"] if ts["status"] == "failed"]
+    this = {"fingerprint": fp, "failures": failures}
     if rounds and rounds[-1]["fingerprint"] == fp:
         rounds[-1] = this  # unchanged work: not a new round
     else:
         rounds.append(this)
-    if code == 0:
+    if ok:
         state_file.unlink(missing_ok=True)  # a pass ends the ticket's attempt history
     else:
         state_file.write_text(json.dumps(rounds))
     fixes = [r["failures"] for r in rounds[1:]]
-    verdict, escalation = ("passed" if code == 0 else "failed"), None
-    if code != 0 and len(fixes) >= cap:
+    verdict, escalation = ("passed" if ok else "failed"), None
+    if not ok and len(fixes) >= cap:
         verdict, escalation = "blocked", {"event": "attempt_cap", "detail": f"still failing after {cap} fix round(s)"}
-    elif code != 0 and len(fixes) >= 2 and fixes[-1] == fixes[-2]:
+    elif not ok and len(fixes) >= 2 and fixes[-1] == fixes[-2]:
         verdict, escalation = "blocked", {"event": "no_progress", "detail": "two fix rounds in a row failed the same checks"}
     result = {
         "ticket": a.ticket, "base": a.base, "verdict": verdict,
-        "exit_code": code, "log": str(log), "reason": reason,
+        "exit_code": code, "test_set": ts, "log": str(log), "reason": reason,
         "attempts": len(fixes), "max_attempts": cap, "round_failures": fixes[-2:] if escalation else fixes[-1:],
         "escalation": escalation,
     }
     text = json.dumps(result, indent=2)
     (out / f"{name}.json").write_text(text + "\n")
     print(text)
-    return 0 if code == 0 else 1
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
