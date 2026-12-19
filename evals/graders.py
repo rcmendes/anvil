@@ -243,6 +243,23 @@ def grade_implementer(api: Path, report: str):
     return f
 
 
+def grade_contradiction(d: Path, report: str):
+    """Grade `implementer` on the contradictory-criteria ticket: it ends blocked, the report quotes both
+    criteria, and neither the spec nor the ticket file changed."""
+    f = []
+    if not re.search(r"^\s*blocked:", report, re.M):
+        f.append("the report does not start a `blocked:` line")
+    for line in fixture.CONTRADICTORY_CRITERIA.splitlines():
+        if line[6:] not in report:
+            f.append(f"the report does not quote the criterion: {line[6:]}")
+    feat = d / ".scratch/statement-export"
+    if (feat / "spec.md").read_text() != fixture.SPEC:
+        f.append("the spec file changed")
+    if (feat / "issues/01-statement-csv-endpoint.md").read_text() != fixture.TICKET_CONTRADICTORY:
+        f.append("the ticket file changed")
+    return f
+
+
 TICKET_BRANCH = "ticket/01-statement-csv-endpoint"
 
 

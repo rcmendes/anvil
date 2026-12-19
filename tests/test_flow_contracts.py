@@ -448,6 +448,53 @@ class Invariants(unittest.TestCase):
         self.holds(implement, r"Never write `verify` into `layout.md`")
 
 
+class GateWiring(unittest.TestCase):
+    """ADR 0009: ticket mode and the implementer call the gate script, never run verify by hand."""
+    by_hand = re.compile(r"(?i)(?<!gate )\b(?:run|runs|running)\b[^.\n]{0,20}\bthe verify command\b")
+
+    def test_both_skills_call_the_gate_script(self):
+        gate = "../implement/scripts/gate.py"
+        self.assertTrue((S / "implementer" / gate).resolve().is_file())
+        self.assertRegex(implementer, r"python3 -B <gate> --repo <worktree> --ticket <id> --base <base> --verify <verify>")
+        self.assertIn(gate, implementer)
+        self.assertRegex(section(implement, "4. Build"), r'Skill tool with "implementer"')  # implement reaches the gate through it
+        self.assertRegex(section(implement, "5. Review"), r"runs the gate")
+
+    def test_no_instruction_to_run_verify_by_hand(self):
+        for name, text in (("implement", implement), ("implementer", implementer)):
+            with self.subTest(skill=name):
+                self.assertIsNone(self.by_hand.search(text))
+
+    def test_implementer_never_edits_what_the_gate_trusts(self):
+        self.holds_in(section(implementer, "Gate"), r"Never edit the gate script, the `verify:` entry of `layout.md` "
+                      r"or the file its `test_config:` names")
+
+    def test_a_gate_that_could_not_run_is_a_blocker_not_a_pass(self):
+        self.holds_in(section(implementer, "Gate"), r"could not run.*blocker, never a pass")
+
+    def test_exactly_three_escalation_events(self):
+        blocked = section(implementer, "Blocked")
+        self.assertEqual(len(re.findall(r"^\d\. ", blocked.split("When the brief")[0], re.M)), 3)
+        self.holds_in(blocked, r"Exactly three events", r"wait for the final report for everything else")
+        self.holds_in(implement, r"only when it reports one of the three escalation events.*"
+                                 r"everything else waits for the final report")
+
+    def test_a_bad_spec_is_asked_about_never_amended(self):
+        self.holds_in(section(implementer, "Blocked"), r"contradictory.*both\) verbatim|Quote the conflicting passages verbatim",
+                      r"Never amend the spec, the ticket or its criteria")
+
+    def test_gate_names_match_the_script(self):
+        gate = read("skills/implement/scripts/gate.py")
+        for flag in ("--repo", "--ticket", "--base", "--verify", "--removes-tests"):
+            self.assertIn(flag, gate)
+        for event in ("attempt_cap", "no_progress", "tamper", "unattributed"):
+            self.assertIn(f'"{event}"', gate)
+
+    def holds_in(self, text, *patterns):
+        for pat in patterns:
+            self.assertRegex(text, re.compile(pat, re.S | re.I), pat)
+
+
 class PrStewardLines(unittest.TestCase):
     report = section(read("skills/pr/SKILL.md"), "8. Report")
 

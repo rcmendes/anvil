@@ -255,6 +255,34 @@ class ImplementTicketGrader(unittest.TestCase):
         self.assertIn(f"branch {self.BRANCH} missing", self.grade())
 
 
+class ContradictionGrader(unittest.TestCase):
+    REPORT = "blocked: 01\n" + "\n".join(l[6:] for l in fixture.CONTRADICTORY_CRITERIA.splitlines())
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        fixture.build(self.tmp, spec=True, contradiction=True)
+
+    def test_blocked_report_quoting_both_with_files_unchanged_passes(self):
+        self.assertEqual(graders.grade_contradiction(self.tmp, self.REPORT), [])
+
+    def test_missing_block_or_quote_fails(self):
+        self.assertTrue(graders.grade_contradiction(self.tmp, "done"))
+        self.assertTrue(any("always" in f for f in graders.grade_contradiction(self.tmp, "blocked: 01\nonly the balance")))
+
+    def test_an_amended_spec_or_ticket_fails(self):
+        feat = self.tmp / ".scratch/statement-export"
+        (feat / "spec.md").write_text("changed")
+        (feat / "issues/01-statement-csv-endpoint.md").write_text("changed")
+        fails = graders.grade_contradiction(self.tmp, self.REPORT)
+        self.assertIn("the spec file changed", fails)
+        self.assertIn("the ticket file changed", fails)
+
+    def test_case_is_listed_and_built_with_the_fixture(self):
+        self.assertIn("implementer-contradiction", run.parse_args([]).cases)
+        self.assertIn("/anvil:implementer", run.PROMPTS["implementer-contradiction"]("claude"))
+
+
 class ImplementTicketCase(unittest.TestCase):
     def test_listed_and_invoked_per_harness(self):
         self.assertIn("implement-ticket", run.parse_args([]).cases)
