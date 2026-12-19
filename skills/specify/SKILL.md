@@ -83,7 +83,7 @@ Assets, actors and trust boundaries, abuse cases, and the mitigation for each.
 Performance, availability, consistency and idempotency, observability, data retention and privacy, migration and rollback, compatibility.
 
 ## Acceptance Criteria     (NEW)
-- [ ] Verifiable criterion that, with the others, means the feature is done
+- [ ] US-NN AC-NN Verifiable criterion that, with the others, means the feature is done
 
 ## Out of Scope
 
@@ -94,12 +94,14 @@ Rules for the body:
 
 - No file paths or code snippets in decisions; they go stale. Exception: a snippet from a prototype that encodes a decision more precisely than prose (state machine, schema, type shape). Keep only the decision-rich part and say it came from a prototype.
 - Multi-repo: name the repo for every module and interface.
+- Every acceptance criterion starts with its story's id and an `AC-NN` id, numbered from `AC-01` and unique within that story (`- [ ] US-02 AC-01 ...`).
 - The `## User Stories` section contains only story headings and their bodies, no other prose.
 
 ## Self-check before publishing
 
 - Every story has a unique `US-NN` heading and a plain title; no story has a status.
 - Every actor is bold and every glossary term italic, in every occurrence inside a story (`story-format.md`).
+- Every acceptance criterion follows the id rule above: read each one against it (story id that exists, then `AC-NN`; an `AC-NN` that repeats within a story, or a missing id, fails) and fix the draft.
 - The three NEW sections are present and not empty. Write "None, because <reason>" instead of leaving one blank.
 - Acceptance criteria check, below: a fresh-context sub-agent flags criteria it could not verify without the conversation.
 - Every module in Implementation Decisions names its repo, and every story has a `Repo:` line (multi-repo only).

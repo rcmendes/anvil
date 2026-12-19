@@ -142,8 +142,9 @@ Assets: *Postings*. Actor: another customer asking for an *Account* that is not 
 None, because a month of *Postings* is small.
 
 ## Acceptance Criteria
-- [ ] A customer can download a month's *Statement* as CSV from the *Statement view*.
-- [ ] An invalid month shows an error and downloads nothing.
+- [ ] US-01 AC-01 A customer can download a month's *Statement* as CSV from the *Statement view*.
+- [ ] US-01 AC-02 *Postings* outside the month are left out of the CSV.
+- [ ] US-02 AC-01 An invalid month shows an error and downloads nothing.
 
 ## Out of Scope
 PDF export.

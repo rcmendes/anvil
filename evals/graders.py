@@ -46,7 +46,18 @@ def grade_spec(text):
             f.append(f"empty NEW section: {h}")
     if not re.search(r"^- \[ \] .{10,}", body.get("Acceptance Criteria", ""), re.M):
         f.append("no '- [ ]' acceptance criterion")
+    seen = set()
+    for line in re.findall(r"^- \[ \] (.*)$", body.get("Acceptance Criteria", ""), re.M):
+        m = re.match(r"(US-\d+) (AC-\d+) ", line)
+        if not m:
+            f.append(f"criterion without 'US-NN AC-NN' ids: {line[:40]!r}")
+        elif m.groups() in seen:
+            f.append(f"repeated AC id: {' '.join(m.groups())}")
+        else:
+            seen.add(m.groups())
     us = stories(text)
+    for sid in sorted({s for s, _ in seen} - {i for i, _, _ in us}):
+        f.append(f"criterion for unknown story {sid}")
     if len(us) < 3:
         f.append(f"expected >=3 stories, got {len(us)}")
     ids = [i for i, _, _ in us]

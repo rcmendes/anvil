@@ -80,6 +80,24 @@ class Specify(unittest.TestCase):
             "Testing Decisions", "Threat Model", "Non-functional Requirements",
             "Acceptance Criteria", "Out of Scope", "Further Notes"])
 
+    def test_template_criteria_carry_story_and_ac_ids(self):
+        tpl = re.search(r"```md\n(## Problem Statement.*?)```", specify, re.S).group(1)
+        self.assertRegex(section(tpl, "Acceptance Criteria"), r"- \[ \] US-NN AC-NN ")
+        self.assertRegex(section(specify, "Self-check before publishing"), r"AC-NN.*(repeat|missing)")
+
+    def test_grader_checks_ac_ids(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "evals"))
+        import fixture, graders
+        spec = fixture.SPEC
+        self.assertFalse([x for x in graders.grade_spec(spec) if "AC-" in x])
+        dup = spec.replace("US-01 AC-02", "US-01 AC-01")
+        self.assertTrue([x for x in graders.grade_spec(dup) if "AC-" in x])
+        ghost = spec.replace("US-01 AC-02", "US-09 AC-01")
+        self.assertTrue([x for x in graders.grade_spec(ghost) if "unknown story" in x])
+        none = spec.replace("US-01 AC-02 ", "")
+        self.assertTrue([x for x in graders.grade_spec(none) if "AC-" in x])
+
     def test_new_sections_are_marked(self):
         for h in ("Threat Model", "Non-functional Requirements", "Acceptance Criteria"):
             self.assertRegex(specify, rf"## {h}\s+\(NEW\)")
