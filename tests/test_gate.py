@@ -390,5 +390,103 @@ class Tamper(unittest.TestCase):
             self.assertIn("multi-line", res["tamper"]["findings"][0])
 
 
+CHECK = "import os, sys\nif os.path.exists('a.py') and os.path.exists('b.py'):\n    print(open('report.txt').read())\n    sys.exit(1)\n"
+OWNERS = ["--ticket-files", "T-A=a.py,pkg_a/", "--ticket-files", "T-B=b.py"]
+
+
+def integration_fixture(report):
+    """Two ticket branches, each green alone (check.py passes with one of a.py, b.py), merged into integration; verify fails on the merge."""
+    tmp, repo = fixture("python3 check.py")
+    git = lambda cmd: subprocess.run(cmd, shell=True, cwd=repo, check=True, capture_output=True)
+    commit = "git add -A && git -c user.name=t -c user.email=t@t commit -qm "
+    (repo / "check.py").write_text(CHECK)
+    git(commit + "check")
+    for name in ("a", "b"):
+        git(f"git switch -q -c ticket/{name} main")
+        (repo / f"{name}.py").write_text("x = 1\n")
+        git(commit + name)
+    git("git switch -q -c integration main && git -c user.name=t -c user.email=t@t merge -q --no-edit ticket/a ticket/b")
+    (repo / "report.txt").write_text(report)  # untracked: what the failing check prints
+    return tmp, repo
+
+
+def integration_gate(repo, *owners):
+    run = subprocess.run([sys.executable, str(GATE), "--repo", str(repo), "--ticket", "integration", "--base", "main", *owners], capture_output=True, text=True)
+    return run, json.loads(run.stdout) if run.stdout else None
+
+
+class Integration(unittest.TestCase):
+    def test_two_green_tickets_whose_merge_fails_verify_fail_the_branch(self):
+        for alone in ("a", "b"):  # each ticket's own branch is green
+            tmp, repo = integration_fixture("FAIL: x")
+            with tmp:
+                subprocess.run(f"git switch -q ticket/{alone}", shell=True, cwd=repo, check=True)
+                self.assertEqual(integration_gate(repo, *OWNERS)[1]["verdict"], "passed")
+        tmp, repo = integration_fixture("FAIL: test_a (a.Case)")
+        with tmp:
+            run, res = integration_gate(repo, *OWNERS)
+            self.assertNotEqual(run.returncode, 0)
+            self.assertEqual((res["verdict"], res["exit_code"]), ("failed", 1))
+
+    def test_failing_checks_touching_one_tickets_files_name_that_ticket(self):
+        tmp, repo = integration_fixture("FAIL: test_a (tests.test_a)\n  File \"a.py\", line 1\n")
+        with tmp:
+            _, res = integration_gate(repo, *OWNERS)
+            self.assertEqual((res["verdict"], res["escalation"]), ("failed", None))
+            self.assertEqual((res["integration"]["status"], res["integration"]["tickets"]), ("attributed", ["T-A"]))
+
+    def test_a_folder_path_and_a_dotted_module_name_both_count_as_a_ticket_file(self):
+        for report, ticket in (("FAIL: t\n  File \"pkg_a/mod.py\"", "T-A"), ("FAIL: test_x (b.Case)", "T-B")):
+            tmp, repo = integration_fixture(report)
+            with tmp:
+                self.assertEqual(integration_gate(repo, *OWNERS)[1]["integration"]["tickets"], [ticket])
+
+    def test_failing_checks_touching_several_tickets_files_are_an_escalation(self):
+        tmp, repo = integration_fixture("FAIL: a.py conflicts with b.py")
+        with tmp:
+            _, res = integration_gate(repo, *OWNERS)
+            self.assertEqual((res["verdict"], res["integration"]["status"], res["integration"]["tickets"]), ("blocked", "escalation", ["T-A", "T-B"]))
+            self.assertEqual(res["escalation"]["event"], "unattributed")
+
+    def test_failing_checks_touching_no_ticket_files_are_an_escalation(self):
+        tmp, repo = integration_fixture("FAIL: test_c (c.Case)\n  File \"c.py\"")
+        with tmp:
+            _, res = integration_gate(repo, *OWNERS)
+            self.assertEqual((res["verdict"], res["integration"]["status"], res["integration"]["tickets"]), ("blocked", "escalation", []))
+
+    def test_a_ticket_file_named_outside_the_failing_check_does_not_implicate_its_ticket(self):
+        tmp, repo = integration_fixture("note: b.py is fine\nFAIL: test_a (a.Case)\n====\nnote: b.py again\nRan 1 test")
+        with tmp:
+            self.assertEqual(integration_gate(repo, *OWNERS)[1]["integration"]["tickets"], ["T-A"])
+
+    def test_a_failure_with_no_check_line_is_an_escalation_not_an_attribution(self):
+        tmp, repo = integration_fixture("boom in a.py")
+        with tmp:
+            self.assertEqual(integration_gate(repo, *OWNERS)[1]["integration"]["status"], "escalation")
+
+    def test_a_verify_that_cannot_start_is_not_attributed(self):
+        tmp, repo = fixture("no-such-program-anvil")
+        with tmp:
+            _, res = integration_gate(repo, *OWNERS)
+            self.assertEqual((res["integration"]["status"], res["verdict"]), ("not_run", "failed"))
+
+    def test_a_passing_branch_passes_and_without_ticket_files_there_is_no_attribution(self):
+        tmp, repo = fixture("true")
+        with tmp:
+            self.assertEqual(integration_gate(repo, *OWNERS)[1]["integration"]["status"], "passed")
+        tmp, repo = integration_fixture("FAIL: a.py")
+        with tmp:
+            self.assertIsNone(integration_gate(repo)[1]["integration"])
+
+    def test_a_malformed_ticket_files_value_is_refused_not_ignored(self):
+        tmp, repo = fixture("true")
+        with tmp:
+            for bad in (["x"], ["T=", ], ["=a.py"], ["T=../a.py"], ["T=/etc/x"], ["T=a.py", "T=b.py"]):
+                args = [x for spec in bad for x in ("--ticket-files", spec)]
+                run, res = integration_gate(repo, *args)
+                self.assertEqual(run.returncode, 2, bad)
+                self.assertIsNone(res)
+
+
 if __name__ == "__main__":
     unittest.main()
