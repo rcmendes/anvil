@@ -3,20 +3,23 @@
 Every test builds a throwaway repo in a temp folder; nothing here touches the real repo.
 """
 import json
+import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
 GATE = Path(__file__).resolve().parent.parent / "skills" / "implement" / "scripts" / "gate.py"
 
 
-def fixture(verify, cap=None):
+def fixture(verify, cap=None, limit=None):
     tmp = tempfile.TemporaryDirectory()
     repo = Path(tmp.name)
     (repo / "docs" / "agents").mkdir(parents=True)
     extra = f"max_attempts: {cap}\n" if cap else ""
+    extra += f"verify_timeout_minutes: {limit}\n" if limit else ""
     (repo / "docs" / "agents" / "layout.md").write_text(f"---\ntopology: single\nisolation: worktree\nverify: {verify}\n{extra}---\nOne repo.\n")
     subprocess.run("git init -q -b main && git add -A && git -c user.name=t -c user.email=t@t commit -qm init", shell=True, cwd=repo, check=True)
     return tmp, repo
@@ -72,6 +75,60 @@ class Gate(unittest.TestCase):
 RAND = "python3 -c \"import random; print('FAIL: t%f' % random.random()); raise SystemExit(1)\""
 RAND_QUIET = "python3 -c \"import random; print('boom %f' % random.random()); raise SystemExit(1)\""
 FAILS = "sh -c 'echo \"FAIL: test_a\"; exit 1'"
+
+
+SPAWN = "python3 -c \"import subprocess,time; open('pid','w').write(str(subprocess.Popen(['sleep','60']).pid)); time.sleep(60)\""
+
+
+class Timeout(unittest.TestCase):
+    def test_verify_past_the_limit_is_killed_and_blocked_with_a_timeout_reason_and_no_child_left(self):
+        tmp, repo = fixture(SPAWN, limit="0.03")
+        with tmp:
+            run, res = gate(repo)
+            self.assertEqual(res["verdict"], "blocked")
+            self.assertIn("timed out", res["reason"])
+            self.assertIsNone(res["escalation"])
+            pid = int((repo / "pid").read_text())
+            for _ in range(50):
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.1)
+            else:
+                self.fail("the verify command's child is still running")
+
+    def test_default_limit_is_thirty_minutes_and_an_invalid_one_falls_back(self):
+        for limit in (None, "abc", "0", "-5"):
+            with self.subTest(limit=limit):
+                tmp, repo = fixture("true", limit=limit)
+                with tmp:
+                    run, res = gate(repo)
+                    self.assertEqual((res["verdict"], res["verify_timeout_minutes"]), ("passed", 30))
+
+    def test_a_timeout_is_not_an_attempt_and_leaves_the_state_alone(self):
+        tmp, repo = fixture("sleep 60", limit="0.02")
+        with tmp:
+            state = repo / ".scratch" / "gate" / "T-1.state.json"
+            self.assertEqual(gate(repo)[1]["attempts"], 0)
+            self.assertFalse(state.exists())
+            edit(repo, "a")
+            res = gate(repo)[1]
+            self.assertEqual((res["verdict"], res["attempts"], res["escalation"]), ("blocked", 0, None))
+            self.assertFalse(state.exists())
+
+    def test_tamper_wins_over_a_timeout(self):
+        tmp, repo = fixture("sleep 60", limit="0.02")
+        with tmp:
+            path = repo / "docs" / "agents" / "layout.md"
+            path.write_text(path.read_text().replace("sleep 60", "sleep 61"))
+            res = gate(repo)[1]
+            self.assertEqual((res["verdict"], res["escalation"]["event"]), ("blocked", "tamper"))
+
+    def test_limit_in_layout_is_reported(self):
+        tmp, repo = fixture("true", limit="2.5")
+        with tmp:
+            self.assertEqual(gate(repo)[1]["verify_timeout_minutes"], 2.5)
 
 
 class Attempts(unittest.TestCase):
