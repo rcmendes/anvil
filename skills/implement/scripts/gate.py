@@ -11,7 +11,7 @@ Attempts: the first run of a ticket is the build; each later run on changed work
 `blocked` with an `escalation`. A failing check is a log line starting FAIL, ERROR, FAILED, "not ok" or "--- FAIL".
 Tamper: a diff against `--base` that changes the gate script (when it lives in the repo), the `verify:` entry of layout.md, or the file layout.md names under `test_config:` gives verdict `blocked` with escalation `tamper`, even if verify passes; a layout.md not tracked at base gives status `not_run` on the first run, which records layout `verify` and `test_config` in `<out>/<ticket>.pins.json`; every later run compares against them and a change is tamper, as is a `--verify` that differs from the first run's (tracked layout or not). A multi-line `verify:` or `test_config:` value fails the check (only single-line values are compared).
 Time limit: `verify_timeout_minutes` in layout.md (default 30; a missing, non-numeric or non-positive value gives 30). A verify past it is killed with its children and the verdict is `blocked` with a timeout `reason` and no `escalation`: verify could not run, which is not a fourth escalation.
-Integration branch: `--ticket-files NAME=path[,path...]` (repeat per ticket; paths are repo-relative files, or folders ending in `/`) makes a failed run attribute its failing checks. A ticket is implicated when one of its paths (or, for a .py file, its dotted module name) appears in a failing check's own output: the FAIL line and what follows it up to the next ==== rule or "Ran" line. Exactly one ticket gives `integration: {status: attributed, tickets: [name]}` and verdict `failed`; several or none gives `integration.status: escalation` and verdict `blocked` with escalation event `unattributed`. When verify did not fail on its own checks (it could not run, or only the test-set or tamper checks failed) the status is `not_run` and the verdict is unchanged. Without `--ticket-files`, `integration` is null.
+Integration branch: `--ticket-files NAME=path[,path...]` (repeat per ticket; paths are repo-relative files, or folders ending in `/`) makes a failed run attribute its failing checks. A ticket is implicated when one of its paths (or, for a .py file, its dotted module name) appears in a failing check's own output: the FAIL line and what follows it up to the next ==== rule, "Ran" line or passing line (ok, PASS). The dotted name counts only inside a unittest id `(mod.Case)` or after `import`/`from`, so prose such as "invalid config" matches nothing. Absolute paths under the repo and a leading `./` are read as repo-relative; `a.py` and `a.pyc` are different files. A path owned by two tickets is refused. Exactly one ticket gives `integration: {status: attributed, tickets: [name]}` and verdict `failed`; several or none gives `integration.status: escalation` and verdict `blocked` with escalation event `unattributed`; an `attempt_cap`, `no_progress` or `tamper` escalation already set wins and is kept, and the attribution still shows under `integration`. When verify did not fail on its own checks (it could not run, or only the test-set or tamper checks failed) the status is `not_run` and the verdict is unchanged. Without `--ticket-files`, `integration` is null.
 Test set: all python test files (test_*.py, *_test.py) are counted at `--base` and now (tests, skip markers incl. xfail), so a move or rename nets zero; fewer tests (unless
 `--removes-tests`) or more skips fail the gate, reported under `test_set`. A changed test file of another language, or any code file under tests/ or test/ that is not a python test, gives status `not_run`; an unresolvable `--base` in a git repo fails the gate.
 shortcut: the inventory is a regex over source text, not the test runner's own listing; upgrade when a language needs it.
@@ -58,28 +58,33 @@ def failing_checks(log, code):
     return found or [f"exit {code}: " + " | ".join(l.strip() for l in lines if l.strip())[-300:]]
 
 
-def failure_text(log):
-    """The output of the failing checks only: each failing line and what follows it, up to the next ==== rule or "Ran" line."""
+END_LINE = re.compile(r"^(====|Ran |ok\b|PASS\b|--- PASS)")
+
+
+def failure_text(log, repo):
+    """The output of the failing checks only, with paths made repo-relative: each failing line and what follows it, up to the next ==== rule, "Ran" line or passing line."""
     keep, inside = [], False
     for l in Path(log).read_text(errors="replace").splitlines():
         if FAIL_LINE.match(l):
             inside = True
-        elif l.startswith(("====", "Ran ")):
+        elif END_LINE.match(l):
             inside = False
         if inside:
             keep.append(l)
-    return "\n".join(keep)
+    return re.sub(r"(?<![\w.])\./", "", "\n".join(keep).replace(f"{repo}/", ""))
 
 
 def touches(text, path):
-    names = [path] + ([path[:-3].replace("/", ".")] if path.endswith(".py") else [])
     end = "" if path.endswith("/") else r"(?!\w)"
-    return any(re.search(r"(?<![\w./-])" + re.escape(n) + end, text) for n in names)
+    if re.search(r"(?<![\w./-])" + re.escape(path) + end, text):
+        return True
+    dotted = re.escape(path[:-3].replace("/", "."))  # a module name counts only as a unittest id or an import
+    return path.endswith(".py") and bool(re.search(rf"(?:\(|\bimport |\bfrom ){dotted}(?!\w)", text))
 
 
-def attribute(log, owners):
+def attribute(log, owners, repo):
     """Name the ticket whose files the failing checks touch; several tickets or none is an escalation."""
-    text = failure_text(log)
+    text = failure_text(log, repo)
     hit = sorted(t for t, paths in owners.items() if any(touches(text, p) for p in paths))
     if len(hit) == 1:
         return {"status": "attributed", "tickets": hit, "detail": f"the failing checks touch files of {hit[0]} only"}
@@ -97,6 +102,9 @@ def parse_owners(specs):
             raise ValueError(f"--ticket-files {spec!r}: expected NAME=path[,path...] with a new name and at least one path")
         if any(Path(x).is_absolute() or ".." in Path(x).parts for x in paths):
             raise ValueError(f"--ticket-files {spec!r}: paths must be inside the repo")
+        paths = [re.sub(r"^(\./)+", "", x) for x in paths]
+        if any(x in other for other in owners.values() for x in paths):
+            raise ValueError(f"--ticket-files {spec!r}: a path is already owned by another ticket")
         owners[name] = paths
     return owners
 
@@ -220,6 +228,15 @@ def run(repo, verify, log, minutes=30):
     return code, None, False
 
 
+def integration_result(owners, ok, code, reason, log, repo):
+    """passed, not_run (verify did not fail on its own checks) or the attribution of the failing checks."""
+    if ok:
+        return {"status": "passed", "tickets": [], "detail": ""}
+    if code in (None, 0) or reason:
+        return {"status": "not_run", "tickets": [], "detail": "verify did not fail on its own checks, so the failure cannot be attributed"}
+    return attribute(log, owners, repo)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--repo", required=True)
@@ -278,14 +295,9 @@ def main(argv=None):
         verdict, escalation = "blocked", {"event": "attempt_cap", "detail": f"still failing after {cap} fix round(s)"}
     elif not ok and len(fixes) >= 2 and fixes[-1] == fixes[-2]:
         verdict, escalation = "blocked", {"event": "no_progress", "detail": "two fix rounds in a row failed the same checks"}
-    integration = None
-    if owners:
-        integration = {"status": "passed", "tickets": [], "detail": ""}
-        if not ok:
-            ran = code not in (None, 0) and reason is None
-            integration = attribute(log, owners) if ran else {"status": "not_run", "tickets": [], "detail": "verify did not fail on its own checks, so the failure cannot be attributed"}
-        if integration["status"] == "escalation" and escalation is None:
-            verdict, escalation = "blocked", {"event": "unattributed", "detail": integration["detail"]}
+    integration = integration_result(owners, ok, code, reason, log, repo) if owners else None
+    if integration and integration["status"] == "escalation" and escalation is None:
+        verdict, escalation = "blocked", {"event": "unattributed", "detail": integration["detail"]}
     result = {
         "ticket": a.ticket, "base": a.base, "verdict": verdict,
         "exit_code": code, "test_set": ts, "tamper": tp, "log": str(log), "reason": reason,
