@@ -27,6 +27,7 @@ Adapted from mattpocock/skills (`to-tickets`), MIT License.
    - A ticket fits one fresh context window and touches exactly one repo (`layout.md` names them); in a multi-repo workspace, set it from the story's `Repo:` line.
    - Prefactoring comes first.
    - Every ticket has a `parent` story (its main one, by story id such as `US-01`, read from the spec's `### US-NN` headings), except pure prefactoring. A ticket that also completes other stories lists them in `delivers`; don't split a ticket to give each story its own.
+   - `delivers` also lists every acceptance criterion the ticket delivers, as `US-NN/AC-NN` (defined in the tracker adapter contract, `skills/setup-project/trackers/README.md`). Still list the bare story id of each other story the ticket completes; a criterion id alone does not say the whole story is done.
 3. **Give each ticket its edges**, each with a type. **Default to `merge`**, in one repo or across repos; use another type only when its condition holds and you can say why in the ticket:
    - `merge` (default): downstream waits for the upstream merge.
    - `snapshot`: downstream may start from a built, pinned pre-release of upstream. Use only when the upstream repo publishes snapshot builds and the downstream repo pins them (ask the user or read the repo's build and release setup). "Different repo" alone is not a reason.
@@ -70,6 +71,7 @@ Set `touches` only when you know the expected paths (relative to the ticket's re
 - Every `blocked_by` id exists; every edge type is `snapshot`, `merge` or `release`. Every `snapshot` or `release` edge has its reason written in the ticket.
 - Every agent ticket has a `repo` from `layout.md`; every human ticket has a checklist.
 - For each `### US-NN` story in the spec, its id appears as the `parent:` or in the `delivers:` list of some ticket's fields (front matter on the local tracker, `ticket fields` elsewhere). Prose like "this also delivers US-04" does not count. List each story with the ticket that covers it, and fix any that has none.
+- For each acceptance criterion in the spec, its `US-NN/AC-NN` id appears in the `delivers:` list of some ticket's fields. Name any criterion no ticket delivers, and fix it by adding the id to the ticket that builds it or adding a ticket. A ticket that completes a story other than its `parent` lists that story's bare id as well.
 - Glossary check, as `story-format.md` defines it, run over each ticket body.
 - A ticket that needs something another ticket builds (an endpoint, a client method, an event, a schema) is blocked by it, directly or through others. Check this one by reading: nothing else will.
 

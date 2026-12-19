@@ -68,7 +68,7 @@ class TicketGrader(unittest.TestCase):
             return graders.grade_tickets(make_feature(tmp, tickets), fixture.SPEC)
 
     def good(self):
-        return [("01-a", fm("01-a", "api", "US-01", delivers="[US-02]"), BODY),
+        return [("01-a", fm("01-a", "api", "US-01", delivers="[US-02, US-01/AC-01, US-01/AC-02, US-02/AC-01]"), BODY),
                 ("02-w", fm("02-w", "web", "US-03", "[{id: 01-a, type: merge}]"), BODY)]
 
     def test_good_passes(self):
@@ -79,13 +79,23 @@ class TicketGrader(unittest.TestCase):
         t[0] = ("01-a", fm("01-a", "api", "US-01"), BODY)
         self.assertTrue(any("US-02" in f for f in self.grade(t)))
 
+    def test_uncovered_criterion_is_named(self):
+        t = self.good()
+        t[0] = ("01-a", fm("01-a", "api", "US-01", delivers="[US-02, US-01/AC-01, US-01/AC-02]"), BODY)
+        self.assertTrue(any("US-02/AC-01" in f and "no ticket" in f for f in self.grade(t)))
+
+    def test_criterion_id_covers_its_story(self):
+        t = self.good()
+        t[0] = ("01-a", fm("01-a", "api", "US-01", delivers="[US-01/AC-01, US-01/AC-02, US-02/AC-01]"), BODY)
+        self.assertEqual(self.grade(t), [])
+
     def test_web_not_blocked_by_api(self):
         t = self.good()
         t[1] = ("02-w", fm("02-w", "web", "US-03"), BODY)
         self.assertTrue(any("not blocked" in f for f in self.grade(t)))
 
     def test_cycle(self):
-        t = [("01-a", fm("01-a", "api", "US-01", "[{id: 02-w, type: merge}]", "[US-02]"), BODY),
+        t = [("01-a", fm("01-a", "api", "US-01", "[{id: 02-w, type: merge}]", "[US-02, US-01/AC-01, US-01/AC-02, US-02/AC-01]"), BODY),
              ("02-w", fm("02-w", "web", "US-03", "[{id: 01-a, type: merge}]"), BODY)]
         self.assertTrue(any("cycle" in f for f in self.grade(t)))
 

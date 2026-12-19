@@ -55,7 +55,7 @@ Orbit has its own workflow, so status is native, not a label.
 The issue key (for example `BOARD-12`) in PR bodies. Keys are stable; the lowercase `id` works too.
 
 ### ticket fields
-The `anvil` property: `"properties": {"anvil": {"repo": "<repo>", "parent": "US-03", "delivers": ["US-04"]}}` in the ticket's batch `add`, or `orbit property set <key> anvil --value '<json>'` after `create child`. Leave out a field that does not apply. Read it from `properties.anvil` in `orbit show <key> --json`. A set replaces the whole object, so write all three fields together.
+The `anvil` property: `"properties": {"anvil": {"repo": "<repo>", "parent": "US-03", "delivers": ["US-04", "US-03/AC-02"]}}` in the ticket's batch `add`, or `orbit property set <key> anvil --value '<json>'` after `create child`. Leave out a field that does not apply. Read it from `properties.anvil` in `orbit show <key> --json`. A set replaces the whole object, so write all three fields together.
 
 ## Fallbacks
 
