@@ -4,8 +4,7 @@
 JSON: `max_attempts`, `verify_timeout_minutes`, `reviewer`, `driver` (each the layout.md value, else the
 default), `missing` (keys absent from the top-level front matter: what a re-run of setup offers) and
 `invalid` (keys present with a value that is not allowed; the default is used for them, as the gate script does).
-Defaults: cap 3, 30 minutes, a reviewer in the given harness (`claude:opus` on Claude Code; elsewhere the
-harness name alone, its own strongest model), and the harness's own driver (`native` on Claude Code, else `prose`).
+Defaults are `defaults()`, described in setup-project's SKILL.md (question H).
 Standard library only.
 """
 import argparse
