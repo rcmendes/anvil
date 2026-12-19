@@ -520,7 +520,7 @@ class PrFixture(unittest.TestCase):
 class PrStewardGrader(unittest.TestCase):
     """grade_pr_steward: the report's /steward lines, one per opened PR, only where the harness has /steward."""
     FOLDERS = {"api": "/work/api", "web": "/work/web"}
-    CLAUDE = ("Opened 2 PRs.\n\nWatch them with /steward, one session per repo:\n"
+    CLAUDE = ("Opened 2 PRs.\n\nWatch each one in its own session:\n"
               "- /steward in /work/api\n- /steward in /work/web\n")
 
     def test_claude_report_with_a_line_per_pr_passes(self):
