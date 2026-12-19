@@ -27,7 +27,7 @@ kind: agent                # agent | human
 repo: api                  # name from docs/agents/layout.md; omit for a human ticket with no repo
 spec: export-statements    # the feature folder
 parent: US-01              # US-NN id of the main story: a heading in spec.md
-delivers: []               # other US-NN story ids (headings in spec.md) this ticket also completes, plus US-NN/AC-NN criterion ids
+delivers: []               # other US-NN story ids (headings in spec.md) this ticket also completes, plus US-NN/AC-NN criterion ids (see trackers/README.md)
 blocked_by: []             # list of {id, type}; type is snapshot | merge | release
 after: []                  # soft precedence, ids
 ships_with: ""             # group name; tickets that must merge together
@@ -77,7 +77,7 @@ Read the file. To list work, scan `issues/*.md` front matter.
 Append a line under a `## Comments` heading at the end of the file.
 
 ### ticket reference
-A ticket's id is its file name without extension (`01-export-endpoint`). `parent` and `delivers` use story ids (`US-01`; `delivers` also takes criterion ids as `US-NN/AC-NN`, from the spec's `US-NN AC-NN` criteria), which are the `### US-01 <title>` headings in `spec.md`; a story has no file or id of its own beyond that heading.
+A ticket's id is its file name without extension (`01-export-endpoint`). `parent` and `delivers` use story ids (`US-01`), which are the `### US-01 <title>` headings in `spec.md`; a story has no file or id of its own beyond that heading. `delivers` also takes `US-NN/AC-NN` criterion ids, defined in the adapter contract (`README.md` in this folder).
 
 ### ticket fields
 The front matter's `repo`, `parent` and `delivers`. No trailer line.

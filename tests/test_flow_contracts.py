@@ -215,7 +215,7 @@ class AdapterOperations(unittest.TestCase):
 
     def test_ticket_fields_trailer_defined_once(self):
         readme = read("skills/setup-project/trackers/README.md")
-        self.assertIn("`Anvil: repo <repo>; parent <US-NN>; delivers <US-NN>, <US-NN>`", readme)
+        self.assertIn("`Anvil: repo <repo>; parent <US-NN>; delivers <US-NN>, <US-NN/AC-NN>`", readme)
         for name, text in trackers.items():
             with self.subTest(adapter=name):
                 self.assertNotIn("Anvil: repo", text)
