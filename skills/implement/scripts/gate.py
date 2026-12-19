@@ -10,6 +10,7 @@ Attempts: the first run of a ticket is the build; each later run on changed work
 (layout.md, default 3) still failing, or when two fix rounds in a row fail the same checks, the verdict is
 `blocked` with an `escalation`. A failing check is a log line starting FAIL, ERROR, FAILED, "not ok" or "--- FAIL".
 Tamper: a diff against `--base` that changes the gate script (when it lives in the repo), the `verify:` entry of layout.md, or the file layout.md names under `test_config:` gives verdict `blocked` with escalation `tamper`, even if verify passes; a layout.md not tracked at base gives status `not_run` on the first run, which records layout `verify` and `test_config` in `<out>/<ticket>.pins.json`; every later run compares against them and a change is tamper, as is a `--verify` that differs from the first run's (tracked layout or not). A multi-line `verify:` or `test_config:` value fails the check (only single-line values are compared).
+Time limit: `verify_timeout_minutes` in layout.md (default 30; a missing, non-numeric or non-positive value gives 30). A verify past it is killed with its children and the verdict is `blocked` with a timeout `reason` and no `escalation`: verify could not run, which is not a fourth escalation.
 Test set: all python test files (test_*.py, *_test.py) are counted at `--base` and now (tests, skip markers incl. xfail), so a move or rename nets zero; fewer tests (unless
 `--removes-tests`) or more skips fail the gate, reported under `test_set`. A changed test file of another language, or any code file under tests/ or test/ that is not a python test, gives status `not_run`; an unresolvable `--base` in a git repo fails the gate.
 shortcut: the inventory is a regex over source text, not the test runner's own listing; upgrade when a language needs it.
@@ -18,7 +19,9 @@ shortcut: a monorepo or multi-repo layout keeps verify per context, so pass --ve
 """
 import argparse
 import json
+import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -138,18 +141,34 @@ def tamper(repo, base, pins=None, now_pins=None):
     return {"status": "failed" if findings else "passed", "findings": findings}
 
 
-def run(repo, verify, log):
-    """Return (exit_code, reason); reason is None unless the command could not start."""
+def limit_minutes(repo):
+    """The verify time limit from layout.md `verify_timeout_minutes`; a missing, non-numeric or non-positive value gives 30."""
+    try:
+        v = float(layout_value(repo, "verify_timeout_minutes") or "")
+    except ValueError:
+        return 30
+    return v if 0 < v < float("inf") else 30
+
+
+def run(repo, verify, log, minutes=30):
+    """Return (exit_code, reason, timed_out); reason is None unless the command could not run to the end."""
     if not verify:
-        return None, "no verify command: pass --verify or set verify in docs/agents/layout.md"
+        return None, "no verify command: pass --verify or set verify in docs/agents/layout.md", False
     with open(log, "wb") as out:
         try:
-            code = subprocess.run(verify, shell=True, cwd=repo, stdout=out, stderr=subprocess.STDOUT).returncode
+            # own session, so a timeout can kill the whole process group, children included
+            proc = subprocess.Popen(verify, shell=True, cwd=repo, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
         except OSError as e:
-            return None, f"verify command could not start: {e}"
+            return None, f"verify command could not start: {e}", False
+        try:
+            code = proc.wait(timeout=minutes * 60)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            return None, f"verify timed out after {minutes:g} minute(s) and was killed; it cannot run within the limit", True
     if code in (126, 127):  # the shell's "not executable" and "not found"
-        return code, f"verify command could not start (shell exit {code}); see log"
-    return code, None
+        return code, f"verify command could not start (shell exit {code}); see log", False
+    return code, None, False
 
 
 def main(argv=None):
@@ -167,7 +186,8 @@ def main(argv=None):
     name = re.sub(r"[^\w.-]", "_", a.ticket)
     log = out / f"{name}.log"
     verify = a.verify or layout_value(repo, "verify")
-    code, reason = run(repo, verify, log)
+    minutes = limit_minutes(repo)
+    code, reason, timed_out = run(repo, verify, log, minutes)
     cap = layout_value(repo, "max_attempts") or ""
     cap = int(cap) if cap.isdigit() and int(cap) >= 1 else 3  # invalid values fall back to the default
     state_file = out / f"{name}.state.json"
@@ -194,7 +214,9 @@ def main(argv=None):
         state_file.write_text(json.dumps(rounds))
     fixes = [r["failures"] for r in rounds[1:]]
     verdict, escalation = ("passed" if ok else "failed"), None
-    if tp["status"] == "failed":
+    if timed_out:  # verify cannot run: blocked, but not an escalation event
+        verdict = "blocked"
+    elif tp["status"] == "failed":
         verdict, escalation = "blocked", {"event": "tamper", "detail": "; ".join(tp["findings"])}
     elif not ok and len(fixes) >= cap:
         verdict, escalation = "blocked", {"event": "attempt_cap", "detail": f"still failing after {cap} fix round(s)"}
@@ -203,7 +225,7 @@ def main(argv=None):
     result = {
         "ticket": a.ticket, "base": a.base, "verdict": verdict,
         "exit_code": code, "test_set": ts, "tamper": tp, "log": str(log), "reason": reason,
-        "attempts": len(fixes), "max_attempts": cap, "round_failures": fixes[-2:] if escalation else fixes[-1:],
+        "verify_timeout_minutes": minutes, "attempts": len(fixes), "max_attempts": cap, "round_failures": fixes[-2:] if escalation else fixes[-1:],
         "escalation": escalation,
     }
     text = json.dumps(result, indent=2)
