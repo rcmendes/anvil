@@ -448,6 +448,21 @@ class Invariants(unittest.TestCase):
         self.holds(implement, r"Never write `verify` into `layout.md`")
 
 
+class PrStewardLines(unittest.TestCase):
+    report = section(read("skills/pr/SKILL.md"), "8. Report")
+
+    def test_report_lists_one_steward_line_per_opened_pr_with_its_folder(self):
+        self.assertRegex(self.report, r"(?i)one `/steward` line per .*opened.* repo path")
+
+    def test_a_reused_pr_gets_no_steward_line(self):
+        self.assertRegex(self.report, r"(?i)already existed gets no line")
+
+    def test_steward_lines_depend_on_the_tools_not_on_harness_detection(self):
+        self.assertRegex(self.report, r"(?i)only when .*`/steward`")
+        self.assertRegex(self.report, r"(?i)no harness detection|never detect")
+        self.assertIn("ADR 0007", self.report)
+
+
 class SetupProjectRename(unittest.TestCase):
     def test_no_live_file_names_the_old_skill(self):
         self.assertTrue((S / "setup-project/SKILL.md").exists())
