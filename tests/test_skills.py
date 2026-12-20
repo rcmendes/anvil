@@ -179,5 +179,57 @@ class CapabilityMap(unittest.TestCase):
                 self.assertEqual(text.count("(../harnesses.md)"), 1)
 
 
+AGENTS = ROOT / "agents"
+
+
+def agent(name: str) -> tuple:
+    """Return (frontmatter dict, body) of agents/<name>.md; a list value is a comma-separated string."""
+    m = re.match(r"---\n(.*?)\n---\n(.*)", (AGENTS / f"{name}.md").read_text(), re.S)
+    assert m, f"{name}: missing frontmatter"
+    fields = {k.strip(): v.strip().strip('"') for k, _, v in (l.partition(":") for l in m.group(1).splitlines())}
+    return fields, m.group(2)
+
+
+def listed(fields: dict, key: str) -> list:
+    return [t.strip() for t in fields.get(key, "").split(",") if t.strip()]
+
+
+class ClaudeAgents(unittest.TestCase):
+    """Three thin Claude agent definitions at the plugin root (ADR 0009); other harnesses keep prose dispatches."""
+
+    def test_exactly_three_definitions_and_no_code_reviewer(self):
+        self.assertEqual(sorted(p.stem for p in AGENTS.glob("*.md")), ["checker", "implementer", "merger"])
+
+    def test_each_sets_name_description_model_and_tools(self):
+        for name in ("implementer", "checker", "merger"):
+            with self.subTest(agent=name):
+                fields, _ = agent(name)
+                self.assertEqual(fields["name"], name)
+                self.assertTrue(fields["description"] and fields["model"] and listed(fields, "tools"))
+
+    def test_checker_has_no_edit_or_write_tool(self):
+        tools = listed(agent("checker")[0], "tools")
+        self.assertFalse({"Edit", "Write", "NotebookEdit"} & set(tools), tools)
+
+    def test_merger_lists_git_only(self):
+        # the format cannot narrow Bash to git, so Bash alone is the whole list
+        self.assertEqual(listed(agent("merger")[0], "tools"), ["Bash"])
+
+    def test_implementer_preloads_implementer_and_not_implement(self):
+        self.assertEqual(listed(agent("implementer")[0], "skills"), ["anvil:implementer"])
+
+    def test_definitions_are_thin_and_restate_no_steps(self):
+        for name in ("implementer", "checker", "merger"):
+            with self.subTest(agent=name):
+                body = agent(name)[1]
+                self.assertLess(len(body.strip().splitlines()), 8)
+                self.assertNotRegex(body, r"(?m)^\s*(\d+\.|[-*]) ")
+
+    def test_codex_and_devin_manifests_do_not_reference_the_definitions(self):
+        for folder in (".codex-plugin", ".devin-plugin"):
+            with self.subTest(folder=folder):
+                self.assertNotIn("agents", (ROOT / folder / "plugin.json").read_text())
+
+
 if __name__ == "__main__":
     unittest.main()
