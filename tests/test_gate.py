@@ -80,6 +80,19 @@ FAILS = "sh -c 'echo \"FAIL: test_a\"; exit 1'"
 SPAWN = "python3 -c \"import subprocess,time; open('pid','w').write(str(subprocess.Popen(['sleep','60']).pid)); time.sleep(60)\""
 
 
+class Fingerprint(unittest.TestCase):
+    def test_result_carries_a_fingerprint_that_follows_the_work(self):
+        tmp, repo = fixture("true")
+        with tmp:
+            _, first = gate(repo)
+            _, same = gate(repo)
+            edit(repo)
+            _, changed = gate(repo)
+            self.assertRegex(first["fingerprint"], r"^[0-9a-f]{64}$")
+            self.assertEqual(first["fingerprint"], same["fingerprint"])
+            self.assertNotEqual(first["fingerprint"], changed["fingerprint"])
+
+
 class Timeout(unittest.TestCase):
     def test_verify_past_the_limit_is_killed_and_blocked_with_a_timeout_reason_and_no_child_left(self):
         tmp, repo = fixture(SPAWN, limit="0.03")

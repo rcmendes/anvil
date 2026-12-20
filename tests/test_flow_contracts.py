@@ -238,7 +238,7 @@ class AdapterOperations(unittest.TestCase):
         orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
         heads = {h.lower() for h in re.findall(r"^### (.+)$", orbit_wt, re.M)}
         for op in ("claim", "claim in worktree", "heartbeat", "checkpoint", "ask", "answer",
-                   "finish", "takeover", "claim without overlap", "submit", "review verdict"):
+                   "finish", "takeover", "claim without overlap", "submit", "record gate", "review verdict"):
             with self.subTest(op=op):
                 self.assertIn(op, heads)
                 self.assertIn(f'"{op}"', both + implementer)
@@ -246,9 +246,52 @@ class AdapterOperations(unittest.TestCase):
     def test_optional_ops_are_gated(self):
         orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
         body = section(orbit_wt, "Optional operations")
-        for op in ("claim without overlap", "submit", "review verdict"):
+        for op in ("claim without overlap", "submit", "record gate", "review verdict"):
             self.assertIn(f"### {op}", body)
         self.assertIn("Requires capability:", orbit_wt)
+
+    def record_gate(self):
+        orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
+        return re.search(r"^### record gate\n(.*?)(?=^### |\Z)", section(orbit_wt, "Optional operations"), re.S | re.M).group(1)
+
+    def test_record_gate_names_the_property_and_its_gating(self):
+        body = self.record_gate()
+        self.assertRegex(body, r"^Requires capability: properties\n")
+        self.assertRegex(body, r"orbit property set <key> anvil-gate")
+        self.assertRegex(body, r"no `AC-NN` criterion|knows no `AC-NN`")
+        self.assertRegex(body, r"`fingerprint`")
+
+    def test_only_the_dispatcher_records_the_gate(self):
+        self.assertRegex(self.record_gate(), r"Only the dispatcher runs it[^\n]*never the implementer")
+        self.assertRegex(implementer, r"never write the gate property")
+        self.assertNotRegex(implementer, r"run that with the gate")
+        dispatch = read("skills/implement/work-tracking-dispatch.md")
+        self.assertRegex(dispatch, r'"record gate", run it yourself after each gate run you accept')
+        self.assertRegex(read("skills/implement/spec-mode.md"), r'run "record gate" on that gate\'s result file[^\n]*record approval')
+
+    def test_submit_and_the_property_come_from_the_same_gate_run(self):
+        self.assertRegex(self.record_gate(), r"exit code `orbit submit` recorded and the `anvil-gate` property must come from the same gate run[^\n]*submit\" again")
+        self.assertRegex(read("skills/setup-project/trackers/orbit.work-tracking.md"), r"`<n>` is the gate's `exit_code`")
+
+    def test_an_oversize_result_is_a_stop_that_names_the_size(self):
+        body = self.record_gate()
+        self.assertRegex(body, r"no indent")
+        self.assertRegex(body, r"8192 bytes[^\n]*`INVALID_PROPERTY`[^\n]*stop and name its size, never a trimmed copy and never a silent skip")
+
+    def test_policy_rules_are_five_and_the_gate_one_needs_properties(self):
+        rules = read("skills/setup-project/trackers/orbit.policy-rules.md")
+        self.assertEqual(len(re.findall(r"^\[\[policy\.rules\]\]$", rules, re.M)), 5)
+        self.assertRegex(rules, r'name = "anvil-approve-gate"\ntransition = "approve"\nrequire_properties = \["anvil-gate"\]')
+        self.assertRegex(rules, r"Five `\[\[policy\.rules\]\]`")
+        self.assertRegex(rules, r"`anvil-approve-gate` also needs `properties`")
+
+    def test_setup_project_lists_record_gate_and_five_rules(self):
+        setup = read("skills/setup-project/SKILL.md")
+        wt = setup[setup.index("### `docs/agents/work-tracking.md`"):setup.index("### Board members")]
+        self.assertRegex(wt, r"Optional operations \(claim without overlap, submit, record gate, review verdict\)")
+        f2 = re.search(r"^\*\*F2\.[^\n]*", setup, re.M).group(0)
+        self.assertRegex(f2, r"all five `anvil-\*` rules")
+        self.assertRegex(f2, r"lists `properties`[^\n]*`properties` but no review `workflow`")
 
 
 class ImplementerProtocol(unittest.TestCase):

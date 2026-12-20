@@ -82,7 +82,7 @@ Only when `<config root>/docs/agents/work-tracking.md` exists; use its operation
 
 - With a ticket reference, claim before any work, replacing the manual isolation above (work with no ticket has nothing to claim): "claim in worktree" under `isolation: worktree`, "claim" under `branch`, with the base ref. On a re-dispatch the same claim renews your own lease. A claim refused because someone else holds the ticket is reported, not forced. "heartbeat" between steps of long work.
 - After each tdd cycle: commit, then "checkpoint" with progress ending `@<sha>` and the next action.
-- If the project's copy has "submit" and the Board allows it: "submit" with the verify command and exit code, the ticket's own checks, the commit and the files, after the last commit and before reporting. Submit again after each re-dispatch.
+- If the project's copy has "submit" and the Board allows it: "submit" with the verify command and exit code, the ticket's own checks, the commit and the files, after the last commit and before reporting. Submit again after each re-dispatch. You never write the gate property: the dispatcher records the gate's result file ("record gate").
 
 ## Blocked
 

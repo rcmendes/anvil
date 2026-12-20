@@ -28,7 +28,7 @@ Nothing else about the ticket's fields or edges goes in the body.
 
 The GitLab adapter is written from the `glab` docs and untested.
 
-A tracker that supports work tracking may also ship `<tracker>.work-tracking.md` (today only `orbit.work-tracking.md`). Setup copies it to `docs/agents/work-tracking.md` when the user opts in. Its operations: claim, claim in worktree, heartbeat, checkpoint, ask, answer, finish, takeover. It also has an `## Optional operations` section (claim without overlap, submit, review verdict), gated as below with `docs/agents/work-tracking.md` as the project's copy. An optional operation may add one condition on the same `orbit capabilities --json` output, stated in its section.
+A tracker that supports work tracking may also ship `<tracker>.work-tracking.md` (today only `orbit.work-tracking.md`). Setup copies it to `docs/agents/work-tracking.md` when the user opts in. Its operations: claim, claim in worktree, heartbeat, checkpoint, ask, answer, finish, takeover. It also has an `## Optional operations` section (claim without overlap, submit, record gate, review verdict), gated as below with `docs/agents/work-tracking.md` as the project's copy. An optional operation may add one condition on the same `orbit capabilities --json` output, stated in its section.
 
 ## Optional operations
 

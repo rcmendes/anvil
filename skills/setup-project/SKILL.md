@@ -37,7 +37,7 @@ Prompt-driven, not a script: explore, present, confirm, then write. Lead every q
 
 **F. Work tracking.** Offer only when B is `orbit`, `orbit` is on PATH, and `orbit capabilities --json` returns `ok` with `lease` among its capabilities. Otherwise skip this section without a word. Ask once: "Record claims, checkpoints and questions in the tracker while tickets are built? (recommended: yes)". On no, write nothing.
 
-**F2. Review policy rules.** Ask only when F was accepted on Orbit, `orbit capabilities --json` returns `ok`, lists `policy`, and lists `submit`, `approve` and `request_changes` under `data.workflow.transitions`, and the Board's `config.toml` does not already hold all four `anvil-*` rules of `trackers/orbit.policy-rules.md`. Otherwise skip it without a word. Ask once: "Add Board rules so the reviewer must differ from the author, approval needs evidence, and a `max_attempts` limit escalates to a person? (opt-in, default no)". On yes, the rules use the `max_attempts` value of question H, defined below and asked before the rules are written (see "Board `config.toml` policy rules"). On no, write nothing.
+**F2. Review policy rules.** Ask only when F was accepted on Orbit, `orbit capabilities --json` returns `ok`, lists `policy`, and lists `submit`, `approve` and `request_changes` under `data.workflow.transitions`, and the Board's `config.toml` does not already hold all five `anvil-*` rules of `trackers/orbit.policy-rules.md`. Otherwise skip it without a word. Ask once: "Add Board rules so the reviewer must differ from the author, approval needs evidence and a recorded gate result, and a `max_attempts` limit escalates to a person? (opt-in, default no)". "record gate" must be able to run for the approve rule to ever pass, so the rule `anvil-approve-gate` is added only when `orbit capabilities --json` lists `properties`; a Board with `properties` but no review `workflow` is skipped by this question as a whole. On yes, the rules use the `max_attempts` value of question H, defined below and asked before the rules are written (see "Board `config.toml` policy rules"). On no, write nothing.
 
 **G. Standards.** What `/anvil:standards-review` checks code against, and what the implementer and `code-review` read. Questions in order; for `multi-repo` and `monorepo` ask them for each context, and say so when answers match.
 
@@ -111,7 +111,7 @@ Only when D ran.
 
 ### `docs/agents/work-tracking.md`
 
-Only when F was accepted. Copy `trackers/<tracker>.work-tracking.md` (`orbit.work-tracking.md`) verbatim, every operation included; skills follow its operations by name (claim, claim in worktree, heartbeat, checkpoint, ask, answer, finish, takeover), plus its Optional operations (claim without overlap, submit, review verdict). Its absence means work tracking is off.
+Only when F was accepted. Copy `trackers/<tracker>.work-tracking.md` (`orbit.work-tracking.md`) verbatim, every operation included; skills follow its operations by name (claim, claim in worktree, heartbeat, checkpoint, ask, answer, finish, takeover), plus its Optional operations (claim without overlap, submit, record gate, review verdict). Its absence means work tracking is off.
 
 ### Board members
 
@@ -119,7 +119,7 @@ Only when F was accepted, on a first run and on a rerun. "claim in worktree" nee
 
 ### Board `config.toml` policy rules
 
-Only when F2 was accepted. Never part of the project repo: the file is the Board's `config.toml` (`data.discovery.root` of `orbit doctor --json`, plus `/config.toml`). Take the four rules from `trackers/orbit.policy-rules.md` with `<cap>` set to the `max_attempts` value written in `layout.md` (question H), skip any whose name is already in the file, show the lines to append as a diff, and append them only after the user confirms. Run `orbit doctor --json` afterwards; a `CONFIG_ERROR` means the file is invalid, so restore it from the diff and tell the user. Never edit Orbit's issue files.
+Only when F2 was accepted. Never part of the project repo: the file is the Board's `config.toml` (`data.discovery.root` of `orbit doctor --json`, plus `/config.toml`). Take the five rules (four without `anvil-approve-gate` when `properties` is not listed) from `trackers/orbit.policy-rules.md` with `<cap>` set to the `max_attempts` value written in `layout.md` (question H), skip any whose name is already in the file, show the lines to append as a diff, and append them only after the user confirms. Run `orbit doctor --json` afterwards; a `CONFIG_ERROR` means the file is invalid, so restore it from the diff and tell the user. Never edit Orbit's issue files.
 
 ### Root pointers
 
