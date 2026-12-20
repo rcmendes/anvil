@@ -33,7 +33,7 @@ When the harness cannot run sub-agents in parallel, `implement` in spec mode dis
 
 ## Spec mode without Dynamic Workflows
 
-On Claude Code, when `layout.md` has `driver: native` and Dynamic Workflows are available on the plan (not switched off with `disableWorkflows` or `CLAUDE_CODE_DISABLE_WORKFLOWS`), the dispatcher runs the plugin workflow `workflows/implement-loop.js` (it appears as `/anvil:implement-loop`) once per frontier, with `args` `{repo, config, base, maxAttempts, tickets: [{id, key, rules, name}]}`. It builds, reviews, runs the gate on and merges each ticket in order, and returns per ticket whether it is done, the stop if not, and the gate's result file. The dispatcher then closes the done tickets (step 5, "Close") and goes on with step 6. With `driver: prose`, or when workflows are unavailable, the dispatcher follows steps 4 and 5 of spec mode as written: the same run, the same gate script, not listed by `/workflows`.
+On Claude Code, when `layout.md` has `driver: native` and Dynamic Workflows are available on the plan (not switched off with `disableWorkflows` or `CLAUDE_CODE_DISABLE_WORKFLOWS`), the dispatcher runs the plugin workflow `workflows/implement-loop.js` once per frontier, with `args` `{repo, config, base, maxAttempts, tickets: [{id, key, rules, name}]}`. It builds, reviews, runs the gate on and merges each ticket in order, and returns per ticket whether it is done, the stop if not, and the gate's result file. The dispatcher then closes the done tickets (step 5, "Close") and goes on with step 6. With `driver: prose`, or when workflows are unavailable, the dispatcher follows steps 4 and 5 of spec mode as written: the same run, the same gate script, not listed by `/workflows`.
 
 ## A fresh-context check without a sub-agent
 
