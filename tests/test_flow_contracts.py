@@ -473,7 +473,11 @@ class GateWiring(unittest.TestCase):
         self.holds_in(section(implementer, "Gate"), r"could not run: a stop under \"Blocked\", never a pass")
 
     def test_gate_state_stays_outside_the_worktree(self):
-        self.holds_in(section(implementer, "Gate"), r"--out <repo>/\.scratch/gate", r"outside the worktree and are never staged")
+        self.holds_in(section(implementer, "Gate"), r"--out <repo>/\.scratch/gate", r"under `worktree` isolation .* outside the worktree",
+                      r"under `branch` or `current` they land untracked in the checkout, so stage only named paths")
+
+    def test_stop_is_the_one_word_for_a_halt(self):
+        self.assertNotRegex(implementer, r"(?i)\bblockers?\b")
 
     def test_exactly_three_escalation_events(self):
         blocked = section(implementer, "Blocked")

@@ -19,7 +19,7 @@ The dispatcher gives you:
 - `rules`: the path of the effective rule set for the repo's context, a file in the repo;
 - under work tracking: your agent `<name>`;
 - when it has them: `isolation` (`worktree`, `branch`, or `current` when the user asked in words to stay on the current branch) and `verify`, used before `layout.md`, and a pinned artifact version;
-- on a re-dispatch, one of: review findings, the user's answer to your blocker, or a merge conflict with an integration branch that moved. See "Re-dispatch".
+- on a re-dispatch, one of: review findings, the user's answer to your stop, or a merge conflict with an integration branch that moved. See "Re-dispatch".
 
 ## Read first
 
@@ -47,7 +47,7 @@ Use `verify` from the brief, else the one of the context the work is in (top-lev
 
 ## Gate
 
-The gate script decides when the ticket is done (ADR 0009). `<gate>` is `../implement/scripts/gate.py`, relative to this installed SKILL.md, not your cwd. After the last commit of each round, the first build and every fix, run `python3 -B <gate> --repo <worktree> --ticket <id> --base <base> --verify <verify> --out <repo>/.scratch/gate`, adding `--removes-tests` only when the ticket says it removes tests. `<repo>` is the repo path from the brief, so the gate's state and logs stay outside the worktree and are never staged. The docstring of `<gate>` defines the flags, the attempts and the JSON it prints; that JSON is the verify result in your report, and you never report one the gate did not produce.
+The gate script decides when the ticket is done (ADR 0009). `<gate>` is `../implement/scripts/gate.py`, relative to this installed SKILL.md, not your cwd. After the last commit of each round, the first build and every fix, run `python3 -B <gate> --repo <worktree> --ticket <id> --base <base> --verify <verify> --out <repo>/.scratch/gate`, adding `--removes-tests` only when the ticket says it removes tests. `<repo>` is the repo path from the brief: under `worktree` isolation the gate's state and logs stay outside the worktree, and under `branch` or `current` they land untracked in the checkout, so stage only named paths (see "Commit"). The docstring of `<gate>` defines the flags, the attempts and the JSON it prints; that JSON is the verify result in your report, and you never report one the gate did not produce.
 
 - `verdict` `passed`: the ticket is done.
 - `verdict` `failed`: fix test-first, commit, and run the gate again.
@@ -60,7 +60,7 @@ The gate script decides when the ticket is done (ADR 0009). `<gate>` is `../impl
 
 Follow the rule set at `rules` while you build; read it first. A rule marked `hard` is not optional. Without a `rules` path, build without one.
 
-Call the Skill tool with "tdd" before writing any code, and follow it. It is not optional, however small the ticket. Take the test seams from the ticket or spec, where they were agreed. Where neither names one, pick it yourself and list it in your report, since nobody agreed it with you. Each acceptance criterion becomes a failing check first: run it and see it fail, then write the code that makes it pass, in separate steps. Run typechecking and single test files regularly, and the gate (see "Gate") after the last commit of each round. If "tdd" is refused to you, that is a blocker (see "Blocked").
+Call the Skill tool with "tdd" before writing any code, and follow it. It is not optional, however small the ticket. Take the test seams from the ticket or spec, where they were agreed. Where neither names one, pick it yourself and list it in your report, since nobody agreed it with you. Each acceptance criterion becomes a failing check first: run it and see it fail, then write the code that makes it pass, in separate steps. Run typechecking and single test files regularly, and the gate (see "Gate") after the last commit of each round. If "tdd" is refused to you, that is a stop (see "Blocked").
 
 A worktree holds only what git tracks. A check that needs untracked material (gitignored fixtures, a local database, credentials) may skip there and still report green. A skipped check is not a pass: name each one in your report and say what it needs.
 
@@ -73,7 +73,7 @@ Inspect `git status` and `git diff` first. Stage only the paths the ticket owns,
 The branch already holds your earlier commits. Read `git log <base>..` before changing anything.
 
 - Review findings: fix each one test-first where it changes behaviour, commit the fixes on top as a separate commit, and say per finding what you did or why you left it.
-- An answer to your blocker: continue the build from where it stopped.
+- An answer to your stop: continue the build from where it stopped.
 - A merge conflict: merge the integration branch's new tip, resolve, run verify, and commit. Say whether the resolution changed lines of your ticket's own work; only then does the dispatcher review again.
 
 ## Work tracking

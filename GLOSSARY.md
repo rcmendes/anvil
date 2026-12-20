@@ -71,7 +71,7 @@ The one script that runs a repo's **Verify command** and decides whether a ticke
 _Avoid_: quality gate, verify hook
 
 **Escalation**:
-One of three events that stops the **Autonomous loop** to ask the user: a decision outside the approved spec, a ticket blocked after the attempt cap or a no-progress stop, or a verify that cannot run at all.
+One of three events that stops the **Autonomous loop** to ask the user: a decision outside the approved spec, a stop by the **Gate script** that has a reason to ask (attempts used up, no progress, a tampered gate, or an integration failure no ticket owns), or a verify that cannot run at all.
 _Avoid_: interruption, blocker
 
 ### Standards review
