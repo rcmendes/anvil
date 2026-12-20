@@ -340,6 +340,15 @@ class ImplementerProtocol(unittest.TestCase):
                       "test seams", "untracked", "submit", "not met", "re-dispatch"):
             self.assertIn(field, rep)
 
+    def test_report_has_one_evidence_row_per_criterion(self):
+        rep = section(implementer, "Report")
+        self.assertRegex(rep, r"one row per acceptance criterion[^\n]*`US-NN/AC-NN`")
+        self.assertRegex(rep, r"columns[^\n]*criterion[^\n]*check[^\n]*result[^\n]*(raw|path)")
+        self.assertRegex(rep, r"no recorded check[^\n]*`unmet`")
+        self.assertRegex(rep, r"path[^\n]*(exist|gate)[^\n]*")
+        self.assertRegex(section_of_step(spec_mode, "10"), r"table of the `implementer` skill's \"Report\"[^\n]*")
+        self.assertRegex(implement, r"criterion[^\n]*table of the `implementer` skill's \"Report\"")
+
     def test_redispatch_modes_handled_on_both_sides(self):
         rd = section(implementer, "Re-dispatch")
         for mode in ("Review findings", "answer", "merge conflict"):

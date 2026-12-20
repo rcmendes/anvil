@@ -101,7 +101,7 @@ Your final message to the dispatcher (the hand-back itself) is the report. Never
 - the branch and the base with its sha;
 - the commits (sha and subject);
 - the verify command, and the gate's `verdict`, `exit_code` and `attempts` from its JSON;
-- per acceptance criterion: the check that failed first, and whether it now passes;
+- a table with one row per acceptance criterion id (`US-NN/AC-NN`), in the spec's order, with the columns criterion, check (the check that failed first), result (`pass` or `fail`) and raw output (the `log` path from the gate's JSON). A criterion with no recorded check is a row with check `none` and result `unmet`. Every path in the table must exist: check each with `ls` before you report;
 - the test seams you picked that the ticket or spec did not name;
 - each check that skipped or could not run for want of untracked material;
 - under work tracking with "submit": its result (the ticket is now `in_review`), or the error that stopped it. A report without it is not finished;
