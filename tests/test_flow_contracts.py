@@ -238,7 +238,7 @@ class AdapterOperations(unittest.TestCase):
         orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
         heads = {h.lower() for h in re.findall(r"^### (.+)$", orbit_wt, re.M)}
         for op in ("claim", "claim in worktree", "heartbeat", "checkpoint", "ask", "answer",
-                   "finish", "takeover", "claim without overlap", "submit", "review verdict"):
+                   "finish", "takeover", "claim without overlap", "submit", "record gate", "review verdict"):
             with self.subTest(op=op):
                 self.assertIn(op, heads)
                 self.assertIn(f'"{op}"', both + implementer)
@@ -246,9 +246,20 @@ class AdapterOperations(unittest.TestCase):
     def test_optional_ops_are_gated(self):
         orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
         body = section(orbit_wt, "Optional operations")
-        for op in ("claim without overlap", "submit", "review verdict"):
+        for op in ("claim without overlap", "submit", "record gate", "review verdict"):
             self.assertIn(f"### {op}", body)
         self.assertIn("Requires capability:", orbit_wt)
+
+    def test_gate_result_reaches_orbit_as_evidence(self):
+        orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
+        rules = read("skills/setup-project/trackers/orbit.policy-rules.md")
+        spec_mode = read("skills/implement/spec-mode.md")
+        self.assertRegex(section(orbit_wt, "Optional operations"),
+                         r"### record gate\nRequires capability: properties\n\n[^\n]*property set <key> anvil-gate")
+        self.assertRegex(orbit_wt, r"`<n>` is the gate's `exit_code`")
+        self.assertRegex(rules, r'name = "anvil-approve-gate"\ntransition = "approve"\nrequire_properties = \["anvil-gate"\]')
+        self.assertRegex(implementer, r'"record gate"[^\n]*gate\'s JSON')
+        self.assertRegex(spec_mode, r'run "record gate"[^\n]*record approval')
 
 
 class ImplementerProtocol(unittest.TestCase):

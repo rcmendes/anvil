@@ -53,7 +53,12 @@ Requires capability: scheduler
 ### submit
 Requires capability: workflow
 
-`orbit submit <key> --by <name> --command "<verify command>" --exit-code <n> --commit <sha> --file <path> [--file ...] --note "<checks>" --json`. Moves the ticket from `in_progress` to `in_review` and records the evidence; it releases the claim, so the ticket stays held only through review. One `--file` per path the work changed (from `git diff --name-only <base>`). `<checks>` is one line per check from the ticket's own checks (its `verification` field) with its result, for example `grep README: pass`; without ticket checks, `no ticket checks`. Run it after the last commit, before reporting.
+`orbit submit <key> --by <name> --command "<verify command>" --exit-code <n> --commit <sha> --file <path> [--file ...] --note "<checks>" --json`. Moves the ticket from `in_progress` to `in_review` and records the evidence; it releases the claim, so the ticket stays held only through review. One `--file` per path the work changed (from `git diff --name-only <base>`). `<checks>` is one line per check from the ticket's own checks (its `verification` field) with its result, for example `grep README: pass`; without ticket checks, `no ticket checks`. `<n>` is the gate's `exit_code`, never one you read from the log. Run it after the last commit, before reporting.
+
+### record gate
+Requires capability: properties
+
+After the gate (GLOSSARY.md) ran, store its recorded result unedited on the ticket: `orbit property set <key> anvil-gate --value "$(cat <out>/<ticket>.json)" --json`, where that file is the gate's JSON, the one its `--out` and `--ticket` name. The property holds the verdict, `exit_code` and `attempts` of that run. Orbit accepts at most 8192 bytes; when the file is larger, report it, never a trimmed copy. The property is replaced by each call, so record again after a later gate run: the one on the ticket is the last. Run it right after "submit".
 
 ### review verdict
 Requires capability: workflow
