@@ -196,13 +196,26 @@ def tamper(repo, base, pins=None, now_pins=None):
     return {"status": "failed" if findings else "passed", "findings": findings}
 
 
-def limit_minutes(repo):
-    """The verify time limit from layout.md `verify_timeout_minutes`; a missing, non-numeric or non-positive value gives 30."""
+DEFAULT_ATTEMPTS, DEFAULT_MINUTES = 3, 30
+
+
+def parse_attempts(raw):
+    """`max_attempts`: an integer of 1 or more, else None (the caller uses DEFAULT_ATTEMPTS)."""
+    return int(raw) if raw.isdigit() and int(raw) >= 1 else None
+
+
+def parse_minutes(raw):
+    """`verify_timeout_minutes`: a positive finite number, else None (the caller uses DEFAULT_MINUTES)."""
     try:
-        v = float(layout_value(repo, "verify_timeout_minutes") or "")
+        v = float(raw)
     except ValueError:
-        return 30
-    return v if 0 < v < float("inf") else 30
+        return None
+    return v if 0 < v < float("inf") else None
+
+
+def limit_minutes(repo):
+    """The verify time limit from layout.md `verify_timeout_minutes`; a missing or invalid value gives the default."""
+    return parse_minutes(layout_value(repo, "verify_timeout_minutes") or "") or DEFAULT_MINUTES
 
 
 def run(repo, verify, log, minutes=30):
@@ -260,8 +273,7 @@ def main(argv=None):
     verify = a.verify or layout_value(repo, "verify")
     minutes = limit_minutes(repo)
     code, reason, timed_out = run(repo, verify, log, minutes)
-    cap = layout_value(repo, "max_attempts") or ""
-    cap = int(cap) if cap.isdigit() and int(cap) >= 1 else 3  # invalid values fall back to the default
+    cap = parse_attempts(layout_value(repo, "max_attempts") or "") or DEFAULT_ATTEMPTS
     state_file = out / f"{name}.state.json"
     rounds = json.loads(state_file.read_text()) if state_file.exists() else []
     fp = fingerprint(repo)

@@ -23,26 +23,20 @@ KEYS = ("max_attempts", "verify_timeout_minutes", "reviewer", "driver")
 
 
 def defaults(harness):
-    return {"max_attempts": 3, "verify_timeout_minutes": 30,
+    return {"max_attempts": gate.DEFAULT_ATTEMPTS, "verify_timeout_minutes": gate.DEFAULT_MINUTES,
             "reviewer": "claude:opus" if harness == "claude" else harness,
             "driver": "native" if harness == "claude" else "prose"}
 
 
-def minutes(raw):
-    try:
-        return float(raw)
-    except ValueError:
-        return 0
-
-
-def valid(key, raw):
+def parsed(key, raw):
+    """The value of a setting, or None when `raw` is not allowed."""
     if key == "max_attempts":
-        return raw.isdigit() and int(raw) >= 1
+        return gate.parse_attempts(raw)
     if key == "verify_timeout_minutes":
-        return 0 < minutes(raw) < float("inf")
+        return gate.parse_minutes(raw)
     if key == "reviewer":
-        return bool(REVIEWER.fullmatch(raw))
-    return raw in DRIVERS
+        return raw if REVIEWER.fullmatch(raw) else None
+    return raw if raw in DRIVERS else None
 
 
 def settings(repo, harness):
@@ -51,10 +45,10 @@ def settings(repo, harness):
         raw = gate.layout_value(repo, key)
         if raw is None:
             missing.append(key)
-        elif not valid(key, raw):
+        elif parsed(key, raw) is None:
             invalid.append(key)
         else:
-            out[key] = int(raw) if key == "max_attempts" else minutes(raw) if key == "verify_timeout_minutes" else raw
+            out[key] = parsed(key, raw)
     return {**out, "missing": missing, "invalid": invalid}
 
 
