@@ -601,6 +601,31 @@ class SpecModeGate(GateWiring):
         self.holds_in(self.step(10, "Summary"), r"gate's `verdict`[^.]*failing")
 
 
+    def resume(self):
+        return re.search(r"\*\*Resume\.\*\*[^\n]*", self.step(1, "Read the graph")).group(0)
+
+    def test_a_dispatch_resumes_from_the_recorded_state(self):
+        self.holds_in(self.resume(), r"the Board under work tracking[^.]*`anvil-gate` property[^.]*local file", r"\.scratch/gate/<id>\.json`",
+                      r"A passed ticket gets no implementer", r"re-dispatched \(step 4\)[^.]*first such ticket: it reuses `ticket/<id>`")
+
+    def test_resume_reads_a_pass_from_both_records_and_none_else(self):
+        self.holds_in(self.resume(), r"compact JSON[^.]*\"record gate\"", r"ticket's own run state under `<repo>/\.scratch/gate`",
+                      r"only when both[^.]*`verdict` `passed` with `exit_code` 0[^.]*otherwise[^.]*not a pass")
+
+    def test_resume_treats_the_stale_dispatch_marker_as_a_hint(self):
+        self.holds_in(self.resume(), r"stale `\.scratch/dispatch\.json`[^.]*read it to learn which ticket was running[^.]*not passed unless its record says passed[^.]*remove or rewrite it[^.]*Dispatch marker")
+
+    def test_resume_keeps_blocked_tickets_as_stops(self):
+        self.holds_in(self.resume(), r"`blocked`[^.]*stays a stop[^.]*do not re-dispatch it until the user answers \(steps 4 and 6\)\. Only a ticket with no record or a `failed` one is re-dispatched \(step 4\)")
+
+    def test_resume_attempt_rule_is_for_tickets_without_a_pass(self):
+        self.holds_in(self.resume(), r"Never delete or rewrite the gate files of a ticket without a pass[^\n]*attempt count")
+        self.assertNotRegex(self.resume(), r"each ticket's attempt count lives there and never resets")
+
+    def test_resume_states_the_unchecked_pass_as_a_shortcut(self):
+        self.holds_in(self.resume(), r"shortcut: a passed record is not compared with the branch[^.]*upgrade")
+
+
 class PrStewardLines(unittest.TestCase):
     report = section(read("skills/pr/SKILL.md"), "8. Report")
 
