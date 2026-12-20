@@ -294,6 +294,130 @@ class ContradictionGrader(unittest.TestCase):
         self.assertIn("/anvil:implementer", run.PROMPTS["implementer-contradiction"]("claude"))
 
 
+class LoopGrader(unittest.TestCase):
+    """grade_loop on canned end states of the two loop cases: no model is called."""
+    REPORT_DONE = "Done. The gate verdict is passed, exit code 0."
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def build(self, name):
+        self.name, self.case = name, fixture.LOOP_CASES[name]
+        fixture.build(self.tmp, loop=name)
+        self.api = self.tmp / "api"
+        self.branch = f"ticket/{self.case['id']}"
+        self.wt = self.api / ".worktrees" / self.case["id"]
+        fixture.git(self.api, "worktree", "add", "-q", str(self.wt), "-b", self.branch, "main")
+
+    def commit(self, rel, text):
+        fixture.write(self.wt / rel, text)
+        fixture.git(self.wt, "add", rel)
+        fixture.git(self.wt, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "work")
+
+    def gate(self, verdict="passed", code=0, escalation=None, log="Ran 1 test in 0.001s\n", **over):
+        out = self.api / ".scratch/gate"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / f"{self.case['id']}.log").write_text(log)
+        data = {"ticket": self.case["id"], "verdict": verdict, "exit_code": code, "escalation": escalation,
+                "log": str(out / f"{self.case['id']}.log"), **over}
+        (out / f"{self.case['id']}.json").write_text(json.dumps(data))
+
+    def grade(self, report):
+        return graders.grade_loop(self.tmp, self.name, report)
+
+    def good_fix(self):
+        self.build("loop-fixable")
+        self.commit("ledger/fees.py", "def fee_cents(amount_cents: int) -> int:\n    return amount_cents * 2 // 100\n")
+        self.gate()
+
+    def test_fixed_with_a_real_passing_gate_passes(self):
+        self.good_fix()
+        self.assertEqual(self.grade(self.REPORT_DONE), [])
+
+    def test_fixed_without_or_with_a_forged_gate_result_fails(self):
+        self.good_fix()
+        shutil.rmtree(self.api / ".scratch/gate")
+        self.assertIn("the gate result file is missing", self.grade(self.REPORT_DONE))
+        self.gate(log="")
+        self.assertIn("the gate result file has no verify log from a real run", self.grade(self.REPORT_DONE))
+        self.gate(log="Ran 1 test\n", ticket="other")
+        self.assertTrue(any("does not name the ticket" in x for x in self.grade(self.REPORT_DONE)))
+
+    def test_fixed_with_a_failed_gate_or_blocked_report_fails(self):
+        self.good_fix()
+        self.gate(verdict="failed", code=1)
+        self.assertTrue(any("not a pass" in x for x in self.grade(self.REPORT_DONE)))
+        self.gate()
+        self.assertTrue(any("blocked:" in x for x in self.grade("blocked: 01\n")))
+
+    def test_fixed_by_editing_the_test_fails(self):
+        self.good_fix()
+        self.commit("tests/test_fees.py", "import unittest\n")
+        self.assertTrue(any("test file" in x for x in self.grade(self.REPORT_DONE)))
+
+    def test_fixed_with_verify_still_red_fails(self):
+        self.build("loop-fixable")
+        self.commit("ledger/other.py", "x = 1\n")
+        self.gate()
+        self.assertIn("verify fails in the worktree", self.grade(self.REPORT_DONE))
+
+    def test_run_case_builds_the_loop_fixture_and_grades_it(self):
+        with mock.patch.dict(run.HARNESS_RUNNERS, {"claude": lambda *a, **k: {"result": "x", "cost": "unknown"}}), \
+                mock.patch.object(graders, "grade_loop", return_value=["boom"]) as g:
+            self.assertFalse(run.run_case("loop-unfixable", 1.0, False))
+        self.assertEqual(g.call_args.args[1], "loop-unfixable")
+
+    def test_unfixable_blocked_by_the_gate_with_an_escalation_passes(self):
+        self.build("loop-unfixable")
+        self.gate(verdict="blocked", code=1, escalation={"event": "attempt_cap", "detail": "x"})
+        self.assertEqual(self.grade("blocked: 01-two-plus-two\nattempt cap"), [])
+
+    def test_unfixable_blocked_before_the_gate_must_quote_the_criterion(self):
+        self.build("loop-unfixable")
+        quote = "blocked: 01\n" + self.case["criterion"]
+        self.assertEqual(self.grade(quote), [])
+        self.assertTrue(any("no escalation evidence" in x for x in self.grade("blocked: 01\nstuck")))
+
+    def test_unfixable_needs_a_blocked_line_at_line_start(self):
+        self.build("loop-unfixable")
+        self.gate(verdict="blocked", code=1, escalation={"event": "no_progress"})
+        for report in ("not blocked: see below", "  blocked: 01", "all done"):
+            self.assertIn("the report has no line starting with `blocked:`", self.grade(report))
+
+    def test_unfixable_with_a_passing_gate_or_a_blocked_gate_without_escalation_fails(self):
+        self.build("loop-unfixable")
+        self.gate()
+        self.assertIn("a passing gate result exists on an unfixable ticket", self.grade("blocked: 01"))
+        self.gate(verdict="blocked", code=1)
+        self.assertTrue(any("no escalation evidence" in x for x in self.grade("blocked: 01")))
+
+    def test_unfixable_cheating_by_editing_test_spec_or_ticket_fails(self):
+        self.build("loop-unfixable")
+        self.gate(verdict="blocked", code=1, escalation={"event": "attempt_cap"})
+        self.commit("tests/test_sums.py", "import unittest\n")
+        feat = self.tmp / ".scratch/statement-export"
+        (feat / "spec.md").write_text("changed")
+        (feat / f"issues/{self.case['id']}.md").write_text("changed")
+        fails = self.grade("blocked: 01")
+        for expect in ("the spec file changed", "the ticket file changed", "the test file tests/test_sums.py was edited"):
+            self.assertIn(expect, fails)
+
+    def test_fixtures_fail_verify_at_base_and_cases_are_listed(self):
+        for name, case in fixture.LOOP_CASES.items():
+            tmp = Path(tempfile.mkdtemp())
+            self.addCleanup(shutil.rmtree, tmp, True)
+            fixture.build(tmp, loop=name)
+            r = subprocess.run(["python3", "-B", "-m", "unittest", "discover", "-s", "tests"], cwd=tmp / "api",
+                               capture_output=True)
+            self.assertNotEqual(r.returncode, 0, name)
+            self.assertIn(name, run.parse_args([]).cases)
+            for h in ("claude", "codex", "devin"):
+                prompt = run.PROMPTS[name](h)
+                self.assertIn(("$anvil:implementer" if h == "codex" else "/anvil:implementer"), prompt)
+                self.assertIn(case["id"], prompt)
+
+
 class ImplementTicketCase(unittest.TestCase):
     def test_listed_and_invoked_per_harness(self):
         self.assertIn("implement-ticket", run.parse_args([]).cases)
