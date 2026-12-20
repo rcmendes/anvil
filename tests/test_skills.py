@@ -276,7 +276,7 @@ class ClaudeWorkflowDriver(unittest.TestCase):
     def test_capability_map_names_the_workflow_and_its_prose_fallback(self):
         text = CAPABILITY_MAP.read_text()
         self.assertRegex(text, r"(?i)\| Dynamic Workflow[^\n]*spec mode[^\n]*\|")
-        self.assertRegex(text, r"(?m)^## Spec mode without Dynamic Workflows\n\n[^\n]*`driver: native`[^\n]*`anvil:implement-loop`[^\n]*\n")
+        self.assertRegex(text, r"(?m)^## Spec mode without Dynamic Workflows\n\n[^\n]*`driver: native`[^\n]*`workflows/implement-loop\.js`[^\n]*\n")
 
 
 if __name__ == "__main__":
