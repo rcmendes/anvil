@@ -601,6 +601,13 @@ class SpecModeGate(GateWiring):
         self.holds_in(self.step(10, "Summary"), r"gate's `verdict`[^.]*failing")
 
 
+    def test_a_dispatch_resumes_from_the_recorded_state(self):
+        resume = re.search(r"\*\*Resume\.\*\*[^\n]*", self.step(1, "Read the graph")).group(0)
+        self.holds_in(resume, r"the Board under work tracking[^.]*`anvil-gate` property[^.]*local file", r"`\.scratch/gate/<id>\.json`",
+                      r"`passed` with `exit_code` 0[^.]*is not a pass", r"A passed ticket gets no implementer",
+                      r"first ticket without a pass[^.]*reuses `ticket/<id>`", r"Never delete or rewrite gate files[^.]*attempt count[^.]*never resets")
+
+
 class PrStewardLines(unittest.TestCase):
     report = section(read("skills/pr/SKILL.md"), "8. Report")
 
