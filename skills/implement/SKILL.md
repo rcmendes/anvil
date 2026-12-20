@@ -61,7 +61,7 @@ When it reports `blocked: <id>` for an escalation event (its "Blocked" section s
 
 1. Call the Skill tool with "code-review" on the work, giving it the same `rules` path as the implementer's brief as its standards file, and the ticket as its spec when the work is a ticket of a larger spec (the rest of the spec is not built yet).
 2. Note that a review whose only findings are `judgement` ones ends the loop. Only `hard` findings from presets and findings against the ticket send the implementer back: call "implementer" again with the same brief plus those findings; it fixes them and commits on top as a separate commit, then runs the gate. When it reports `blocked: <id>` instead, do not call it again with findings; handle the stop as in section 4. `judgement` findings never re-dispatch: list them in the status report.
-3. Report the branch, the base, the commits, the gate's `verdict` and `exit_code`, the `judgement` findings, any finding left unfixed and why, and any acceptance criterion not met. Do not merge, and do not push unless asked.
+3. Report the branch, the base, the commits, the gate's `verdict` and `exit_code`, the `judgement` findings, any finding left unfixed and why, and any acceptance criterion not met, as the criteria table of the `implementer` skill's "Report". Do not merge, and do not push unless asked.
 
 ## 6. Spec mode
 
