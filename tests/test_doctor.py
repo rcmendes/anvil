@@ -449,7 +449,22 @@ class Loop(Base):
 
     def test_the_shipped_gate_matches_its_recorded_fingerprint(self):
         self.single()
-        self.assertEqual(self.check()[0], [])
+        self.assertEqual(self.check()[0], [], "gate.py changed: re-record its hash with "
+                         "`python3 -c \"import sys; sys.path.insert(0, 'skills/doctor/scripts'); import doctor; "
+                         "print(doctor.LOCKFILE.hash_file('skills/implement/scripts/gate.py'))\" > skills/doctor/gate.sha256`")
+
+    def test_a_plugin_copy_without_the_gate_script_still_runs_every_check(self):
+        import subprocess
+        self.single()
+        copy = self.tmp / "plugin-copy"
+        shutil.copytree(ROOT / "skills", copy / "skills", ignore=shutil.ignore_patterns("__pycache__", ".DS_Store"))
+        (copy / doctor.GATE).unlink()
+        run = subprocess.run([sys.executable, "-B", str(copy / "skills/doctor/scripts/doctor.py"), "--root", str(self.proj),
+                              "--library", str(self.lib), "--scope", "project", "--harness", "codex"], capture_output=True, text=True)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertIn("the gate script is missing", run.stdout)
+        self.assertIn("not run: the loop settings", run.stdout)
+        self.assertEqual(run.returncode, 1)
 
     def test_each_missing_agent_definition_is_its_own_line_on_claude(self):
         self.single()
