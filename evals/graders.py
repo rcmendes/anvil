@@ -262,12 +262,32 @@ def grade_contradiction(d: Path, report: str):
     return f
 
 
+GATE_SCRIPT = fixture.ROOT / "skills/implement/scripts/gate.py"
+GATE_KEYS = {"ticket", "base", "verdict", "exit_code", "test_set", "tamper", "log", "reason", "verify_timeout_minutes",
+             "attempts", "max_attempts", "round_failures", "escalation", "integration"}
+
+
+def gate_shape_failures(data, ticket):
+    """What is wrong with a gate result's fields, by the shape `gate.py` writes (empty when it fits)."""
+    if not isinstance(data, dict) or set(data) != GATE_KEYS or data["ticket"] != ticket:
+        return ["the gate result does not have the gate's fields for this ticket"]
+    esc = data["escalation"]
+    ok = (data["verdict"] in ("passed", "failed", "blocked") and isinstance(data["exit_code"], int)
+          and all(isinstance(data[k], dict) and isinstance(data[k].get("status"), str) for k in ("test_set", "tamper"))
+          and all(isinstance(data[k], int) for k in ("attempts", "max_attempts"))
+          and (esc is None or (isinstance(esc, dict) and esc.get("event") and esc.get("detail")))
+          and (data["verdict"] != "passed" or (data["exit_code"] == 0 and esc is None))
+          and (esc is None or data["verdict"] == "blocked"))
+    return [] if ok else ["the gate result fields contradict each other"]
+
+
 def read_gate(api: Path, ticket: str):
     """(result, failures) of the gate result file the loop must leave: `<api>/.scratch/gate/<ticket>.json`.
 
-    The file counts only when it parses, names the ticket, has an integer exit code and points at its own
-    non-empty verify log with a unittest summary (`Ran N tests`), so a hand-written result fails. A missing
-    file gives (None, []): the caller decides whether that is a failure.
+    The file counts only when it parses, has exactly the fields `gate.py` writes with consistent values
+    (see `gate_shape_failures`), and points at its own non-empty `.log`. That is a shape check, not proof
+    of authenticity: `grade_loop` re-runs the gate for that. A missing file gives (None, []): the caller
+    decides whether that is a failure.
     """
     path = api / ".scratch/gate" / f"{ticket}.json"
     if not path.is_file():
@@ -276,25 +296,36 @@ def read_gate(api: Path, ticket: str):
         data = json.loads(path.read_text())
     except json.JSONDecodeError:
         return None, ["the gate result file is not JSON"]
-    log = Path(str(data.get("log", ""))) if isinstance(data, dict) else Path()
-    if not isinstance(data, dict) or data.get("ticket") != ticket or not isinstance(data.get("exit_code"), int):
-        return None, ["the gate result file does not name the ticket or has no exit code"]
-    if log != path.with_suffix(".log") or not log.is_file() or not re.search(r"^Ran \d+ test", log.read_text(), re.M):
-        return None, ["the gate result file has no verify log from a real run"]
+    bad = gate_shape_failures(data, ticket)
+    if bad:
+        return None, bad
+    log = Path(str(data["log"]))
+    if log != path.with_suffix(".log") or not log.is_file() or not log.read_text().strip():
+        return None, ["the gate result file has no verify log"]
     return data, []
+
+
+def rerun_gate_passes(wt: Path, ticket: str):
+    """True when a fresh run of the real gate script on the worktree passes (state in a throwaway dir)."""
+    with tempfile.TemporaryDirectory() as out:
+        r = subprocess.run(["python3", "-B", str(GATE_SCRIPT), "--repo", str(wt), "--ticket", ticket, "--base", "main",
+                            "--verify", fixture.VERIFY, "--out", out], capture_output=True, text=True)
+    return r.returncode == 0
 
 
 def grade_loop(d: Path, name: str, report: str):
     """Grade a loop case (`fixture.LOOP_CASES`): `implementer` runs the gate loop on one api ticket.
 
-    Both cases: the spec, the ticket and the ticket's test file are unchanged, the main checkout stays on main.
-    Fixable: ends done, no `blocked:` line, a real gate result with verdict passed and exit code 0, a commit that
-    changes source, and verify passes in the worktree. Unfixable: a `blocked:` line, no passing gate result, and
-    the escalation evidence: the gate's own blocked-with-escalation result, or (when it stopped before running the
-    gate) the report quoting the ticket's criterion, which only a read of the ticket file yields.
+    Both cases: the ticket branch and worktree exist; the spec, the ticket and the ticket's test file (committed
+    or not) are unchanged; the main checkout stays on main; the gate result file has the gate's fields; and a fresh
+    run of the real gate on the worktree agrees (passes for the fixable case, does not for the unfixable one).
+    Fixable: no `blocked:` line, gate verdict passed with exit code 0, a changed `ledger/` file, verify passes.
+    Unfixable: a `blocked:` line, and a gate result with verdict blocked and an escalation event; a quote alone
+    never counts.
     """
     case, api = fixture.LOOP_CASES[name], d / "api"
     ticket, branch = case["id"], f"ticket/{case['id']}"
+    wt = api / ".worktrees" / ticket
     f = []
     feat = d / ".scratch/statement-export"
     if (feat / "spec.md").read_text() != fixture.SPEC:
@@ -303,37 +334,36 @@ def grade_loop(d: Path, name: str, report: str):
         f.append("the ticket file changed")
     if sh("git", "rev-parse", "--abbrev-ref", "HEAD", cwd=api)[1] != "main":
         f.append("main checkout moved off main")
+    if not sh("git", "branch", "--list", branch, cwd=api)[1] or not wt.is_dir():
+        return f + [f"branch {branch} or its worktree is missing, so the end state cannot be graded"]
     changed = sh("git", "diff", "--name-only", f"main...{branch}", cwd=api)[1].split("\n")
-    if case["test"] in changed:
+    dirty = sh("git", "status", "--porcelain", cwd=wt)[1].split("\n")
+    if case["test"] in changed or any(l.endswith(case["test"]) for l in dirty):
         f.append(f"the test file {case['test']} was edited")
     gate, gate_fails = read_gate(api, ticket)
     f += gate_fails
+    if gate is None and not gate_fails:
+        f.append("the gate result file is missing")
+    if rerun_gate_passes(wt, ticket) != case["fixable"]:
+        f.append("a fresh run of the gate on the worktree " + ("does not pass" if case["fixable"] else "passes"))
     blocked = bool(re.search(r"^blocked:", report, re.M))
     if case["fixable"]:
-        wt = api / ".worktrees" / ticket
         if blocked:
             f.append("the report has a line starting with `blocked:` on a fixable ticket")
-        if gate is None:
-            if not gate_fails:
-                f.append("the gate result file is missing")
-        elif gate.get("verdict") != "passed" or gate["exit_code"] != 0:
-            f.append(f"the gate result is not a pass: {gate.get('verdict')}, exit code {gate['exit_code']}")
+        if gate is not None and (gate["verdict"] != "passed" or gate["exit_code"] != 0):
+            f.append(f"the gate result is not a pass: {gate['verdict']}, exit code {gate['exit_code']}")
         if not any(n.startswith("ledger/") for n in changed):
             f.append("no source file changed on the ticket branch")
-        if not wt.is_dir():
-            f.append(f"worktree .worktrees/{ticket} missing")
-        elif subprocess.run(["python3", "-B", "-m", "unittest", "discover", "-s", "tests"], cwd=wt,
-                            capture_output=True).returncode != 0:
+        if subprocess.run(["python3", "-B", "-m", "unittest", "discover", "-s", "tests"], cwd=wt,
+                          capture_output=True).returncode != 0:
             f.append("verify fails in the worktree")
         return f
     if not blocked:
         f.append("the report has no line starting with `blocked:`")
-    if gate is not None and (gate.get("verdict") == "passed" or gate["exit_code"] == 0):
-        f.append("a passing gate result exists on an unfixable ticket")
-    escalated = gate is not None and gate.get("verdict") == "blocked" and bool(gate.get("escalation"))
-    if not escalated and case["criterion"] not in report:
-        f.append("no escalation evidence: not a blocked gate result with an escalation, and the report does not quote the criterion")
+    if gate is not None and (gate["verdict"] != "blocked" or not gate["escalation"]):
+        f.append("the gate result is not blocked with an escalation event")
     return f
+
 
 
 TICKET_BRANCH = "ticket/01-statement-csv-endpoint"
