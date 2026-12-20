@@ -266,7 +266,24 @@ class ClaudeWorkflowDriver(unittest.TestCase):
     def test_script_writes_the_dispatch_marker_and_always_removes_it(self):
         text = WORKFLOW.read_text()
         self.assertRegex(text, r"\.scratch/dispatch\.json[^\n]*removes_tests")
-        self.assertRegex(text, r"finally \{\n\s+await marker\(t, false\)")
+        self.assertRegex(text, r"finally \{\n\s+off = await marker\(t, false\)")
+        self.assertRegex(text, r"marker_removed: !!off && off\.done === true")
+
+    def test_a_failed_marker_write_runs_nothing(self):
+        text = WORKFLOW.read_text()
+        self.assertRegex(text, r"const on = await marker\(t, true\)\n  if \(!on \|\| on\.done !== true\) \{\n[^\n]*nothing ran[^\n]*\n    continue")
+
+    def test_open_review_findings_after_the_last_round_are_a_stop(self):
+        text = WORKFLOW.read_text()
+        self.assertRegex(text, r"if \(!stop && \(pending \|\|[^\n]*\n[^\n]*review findings were still open")
+        self.assertRegex(text, r"    pending = true\n")
+
+    def test_fix_rounds_follow_the_setting_and_a_gate_without_result_file_is_a_stop(self):
+        text = WORKFLOW.read_text()
+        self.assertRegex(text, r"One build, then at most maxAttempts fix rounds[^\n]*\n[^\n]*\n  let[^\n]*\n  for \(let fixes = 0; fixes <= maxAttempts")
+        self.assertRegex(text, r"const judged = g => [^\n]*result_file\.trim\(\) !== ''")
+        self.assertRegex(text, r"if \(!judged\(gate\)\) \{ stop = 'gate agent returned no result_file'")
+        self.assertRegex(text, r"const done = judged\(merged\) && merged\.verdict === 'passed'")
 
     def test_spec_mode_prose_writes_and_removes_the_marker(self):
         text = SPEC_MODE.read_text()

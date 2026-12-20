@@ -12,6 +12,7 @@ if (!args || need.some(k => args[k] === undefined) || !Array.isArray(args.ticket
 }
 const { repo, config, base, maxAttempts } = args
 
+const judged = g => !!g && typeof g.result_file === 'string' && g.result_file.trim() !== ''
 const brief = t => `Brief: ticket ${t.key} (id ${t.id}), repo ${repo}, config root ${config}, base ${base}, rules ${t.rules}, name ${t.name}.`
 const gateSchema = {
   type: 'object',
@@ -47,41 +48,56 @@ const marker = (t, on) => agent(
   on
     ? `Write ${repo}/.scratch/dispatch.json holding exactly ${JSON.stringify({ ticket: t.id, base, removes_tests: t.removesTests === true })} (create the folder). Change no other file.`
     : `Delete ${repo}/.scratch/dispatch.json. Change no other file.`,
-  { label: `${on ? 'mark' : 'unmark'} ${t.key}` },
+  { label: `${on ? 'mark' : 'unmark'} ${t.key}`, schema: { type: 'object', required: ['done'], properties: { done: { type: 'boolean' } } } },
 )
+
+// One build, then at most maxAttempts fix rounds (each re-dispatch after a failed gate or review finding is one).
+const runTicket = async t => {
+  let note = null, finds = null, reviewed = false, pending = false, gate = null, stop = null
+  for (let fixes = 0; fixes <= maxAttempts && !stop; fixes++) {
+    const built = await build(t, note)
+    if (!built) { stop = 'implementer returned nothing'; break }
+    if (built.blocked) { stop = `blocked: ${built.blocked}`; break }
+    gate = await check(t, finds)
+    if (!judged(gate)) { stop = 'gate agent returned no result_file'; break }
+    if (gate.verdict === 'blocked') { stop = `gate blocked: ${gate.escalation ?? gate.reason}`; break }
+    const unfixed = gate.unfixed ?? []
+    if (gate.verdict === 'failed' || unfixed.length) {
+      note = unfixed.length ? `Fix: ${unfixed.join('; ')}` : `The gate failed; see ${gate.result_file}.`
+      continue
+    }
+    pending = false
+    if (reviewed) break
+    const found = await review(t)
+    reviewed = true
+    if (!found) { stop = 'review returned nothing'; break }
+    if (!found.findings.length) break
+    pending = true
+    finds = found.findings.join('; ')
+    note = `Review findings: ${finds}`
+  }
+  if (!stop && (pending || !(gate && gate.verdict === 'passed' && reviewed))) {
+    stop = pending ? 'review findings were still open after the last round' : 'rounds used up before the gate passed and the review was clean'
+  }
+  if (stop) return { ticket: t.key, done: false, stop, gate: gate && gate.result_file }
+  const merged = await merge(t)
+  const done = judged(merged) && merged.verdict === 'passed'
+  return { ticket: t.key, done, gate: merged && merged.result_file, stop: done ? undefined : 'merge or its gate did not pass' }
+}
 
 const outcomes = []
 for (const t of args.tickets) {
-  await marker(t, true)
-  try {
-    let note = null, finds = null, reviewed = false, gate = null, stop = null
-    for (let round = 0; round <= maxAttempts && !stop; round++) {
-      const built = await build(t, note)
-      if (!built) { stop = 'implementer returned nothing'; break }
-      if (built.blocked) { stop = `blocked: ${built.blocked}`; break }
-      gate = await check(t, finds)
-      if (!gate) { stop = 'gate agent returned nothing'; break }
-      if (gate.verdict === 'blocked') { stop = `gate blocked: ${gate.escalation ?? gate.reason}`; break }
-      const unfixed = gate.unfixed ?? []
-      if (gate.verdict === 'failed' || unfixed.length) {
-        note = unfixed.length ? `Fix: ${unfixed.join('; ')}` : `The gate failed; see ${gate.result_file}.`
-        continue
-      }
-      if (reviewed) break
-      const found = await review(t)
-      reviewed = true
-      if (!found) { stop = 'review returned nothing'; break }
-      if (!found.findings.length) break
-      finds = found.findings.join('; ')
-      note = `Review findings: ${finds}`
-    }
-    if (!stop && !(gate && gate.verdict === 'passed' && reviewed)) stop = 'rounds used up before the gate passed and the review was clean'
-    if (stop) { outcomes.push({ ticket: t.key, done: false, stop, gate: gate && gate.result_file }); continue }
-    const merged = await merge(t)
-    const done = !!merged && merged.verdict === 'passed'
-    outcomes.push({ ticket: t.key, done, gate: merged && merged.result_file, stop: done ? undefined : 'merge or its gate did not pass' })
-  } finally {
-    await marker(t, false)
+  const on = await marker(t, true)
+  if (!on || on.done !== true) {
+    outcomes.push({ ticket: t.key, done: false, stop: 'dispatch marker not written: the Stop hook backstop would be off; nothing ran' })
+    continue
   }
+  let outcome, off
+  try {
+    outcome = await runTicket(t)
+  } finally {
+    off = await marker(t, false)
+  }
+  outcomes.push({ ...outcome, marker_removed: !!off && off.done === true })
 }
 return outcomes
