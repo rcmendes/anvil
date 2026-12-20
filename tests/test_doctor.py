@@ -447,11 +447,25 @@ class Loop(Base):
         self.assertEqual(problems, [])
         self.assertTrue(any(n.startswith("not run") and "gate script" in n for n in notes), notes)
 
-    def test_the_shipped_gate_matches_its_recorded_fingerprint(self):
-        self.single()
-        self.assertEqual(self.check()[0], [], "gate.py changed: re-record its hash with "
+    def assert_gate_recorded(self, plugin):
+        """Not via `check()`, which makes paths relative to the project: the gate lives under the plugin."""
+        problems, _ = doctor.check_project(self.proj, SHIPPED, self.lib, plugin=plugin, harness="codex")
+        self.assertEqual([m for _, _, m in problems], [], "gate.py changed: re-record its hash with "
                          "`python3 -c \"import sys; sys.path.insert(0, 'skills/doctor/scripts'); import doctor; "
                          "print(doctor.LOCKFILE.hash_file('skills/implement/scripts/gate.py'))\" > skills/doctor/gate.sha256`")
+
+    def test_the_shipped_gate_matches_its_recorded_fingerprint(self):
+        self.single()
+        self.assert_gate_recorded(ROOT)
+
+    def test_a_changed_gate_shows_the_re_record_command_not_a_crash(self):
+        self.single()
+        plug = self.plugin()
+        put(plug / doctor.GATE, "edited")
+        with self.assertRaises(AssertionError) as caught:
+            self.assert_gate_recorded(plug)
+        self.assertIn("re-record its hash with", str(caught.exception))
+        self.assertIn("changed from its recorded fingerprint", str(caught.exception))
 
     def test_a_plugin_copy_without_the_gate_script_still_runs_every_check(self):
         import subprocess
