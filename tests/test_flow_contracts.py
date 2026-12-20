@@ -470,14 +470,17 @@ class GateWiring(unittest.TestCase):
                       r"or the file its `test_config:` names")
 
     def test_a_gate_that_could_not_run_is_a_blocker_not_a_pass(self):
-        self.holds_in(section(implementer, "Gate"), r"could not run.*blocker, never a pass")
+        self.holds_in(section(implementer, "Gate"), r"could not run: a stop under \"Blocked\", never a pass")
+
+    def test_gate_state_stays_outside_the_worktree(self):
+        self.holds_in(section(implementer, "Gate"), r"--out <repo>/\.scratch/gate", r"outside the worktree and are never staged")
 
     def test_exactly_three_escalation_events(self):
         blocked = section(implementer, "Blocked")
-        self.assertEqual(len(re.findall(r"^\d\. ", blocked.split("When the brief")[0], re.M)), 3)
-        self.holds_in(blocked, r"Exactly three events", r"wait for the final report for everything else")
-        self.holds_in(implement, r"only when it reports one of the three escalation events.*"
-                                 r"everything else waits for the final report")
+        self.assertEqual(len(re.findall(r"^\d\. ", blocked, re.M)), 3)
+        self.holds_in(blocked, r"Three stops are escalation events", r"not an escalation event: it waits for the final report")
+        self.assertNotRegex(implement, r"(?i)waits for the final report")
+        self.holds_in(implement, r"for an escalation event \(its \"Blocked\" section")
 
     def test_a_bad_spec_is_asked_about_never_amended(self):
         self.holds_in(section(implementer, "Blocked"), r"contradictory.*both\) verbatim|Quote the conflicting passages verbatim",

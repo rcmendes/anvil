@@ -266,6 +266,17 @@ class ContradictionGrader(unittest.TestCase):
     def test_blocked_report_quoting_both_with_files_unchanged_passes(self):
         self.assertEqual(graders.grade_contradiction(self.tmp, self.REPORT), [])
 
+    def test_committed_work_fails(self):
+        api = self.tmp / "api"
+        for args in (["switch", "-qc", "ticket/01-statement-csv-endpoint"],
+                     ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "work"]):
+            subprocess.run(["git", *args], cwd=api, check=True, capture_output=True)
+        self.assertIn("work was committed on the ticket branch", graders.grade_contradiction(self.tmp, self.REPORT))
+
+    def test_blocked_must_start_a_line(self):
+        for report in ("I am not blocked: see below\n" + self.REPORT.split("\n", 1)[1], "  blocked: 01\n" + self.REPORT.split("\n", 1)[1]):
+            self.assertIn("the report has no line starting with `blocked:`", graders.grade_contradiction(self.tmp, report))
+
     def test_missing_block_or_quote_fails(self):
         self.assertTrue(graders.grade_contradiction(self.tmp, "done"))
         self.assertTrue(any("always" in f for f in graders.grade_contradiction(self.tmp, "blocked: 01\nonly the balance")))

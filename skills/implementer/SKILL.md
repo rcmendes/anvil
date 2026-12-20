@@ -47,20 +47,20 @@ Use `verify` from the brief, else the one of the context the work is in (top-lev
 
 ## Gate
 
-The gate script decides when the ticket is done (ADR 0009). `<gate>` is `../implement/scripts/gate.py`, relative to this installed SKILL.md, not your cwd. After the last commit of a round run `python3 -B <gate> --repo <worktree> --ticket <id> --base <base> --verify <verify>`, adding `--removes-tests` only when the ticket says it removes tests. Its docstring defines the flags and the JSON it prints. That JSON is the verify result in your report; do not report a result the gate did not produce.
+The gate script decides when the ticket is done (ADR 0009). `<gate>` is `../implement/scripts/gate.py`, relative to this installed SKILL.md, not your cwd. After the last commit of each round, the first build and every fix, run `python3 -B <gate> --repo <worktree> --ticket <id> --base <base> --verify <verify> --out <repo>/.scratch/gate`, adding `--removes-tests` only when the ticket says it removes tests. `<repo>` is the repo path from the brief, so the gate's state and logs stay outside the worktree and are never staged. The docstring of `<gate>` defines the flags, the attempts and the JSON it prints; that JSON is the verify result in your report, and you never report one the gate did not produce.
 
 - `verdict` `passed`: the ticket is done.
-- `verdict` `failed`: fix test-first, commit, and run the gate again. The gate counts each run on changed work as a fix round.
-- `verdict` `blocked`: stop and do not run the gate again; this is an escalation event (see "Blocked").
+- `verdict` `failed`: fix test-first, commit, and run the gate again.
+- `verdict` `blocked`: do not run the gate again; see "Blocked".
 - A `test_set` or `tamper` check with status `not_run` did not run: name it in your report, never as a pass.
-- The gate could not run (no JSON result, a refused action, an unresolvable `--base`): this is a blocker, never a pass.
-- Never edit the gate script, the `verify:` entry of `layout.md` or the file its `test_config:` names. The gate blocks the ticket on any such change.
+- The gate could not run: a stop under "Blocked", never a pass.
+- Never edit the gate script, the `verify:` entry of `layout.md` or the file its `test_config:` names.
 
 ## Build
 
 Follow the rule set at `rules` while you build; read it first. A rule marked `hard` is not optional. Without a `rules` path, build without one.
 
-Call the Skill tool with "tdd" before writing any code, and follow it. It is not optional, however small the ticket. Take the test seams from the ticket or spec, where they were agreed. Where neither names one, pick it yourself and list it in your report, since nobody agreed it with you. Each acceptance criterion becomes a failing check first: run it and see it fail, then write the code that makes it pass, in separate steps. Run typechecking and single test files regularly, and the gate (next section) once at the end. If "tdd" is refused to you, that is a blocker (see "Blocked").
+Call the Skill tool with "tdd" before writing any code, and follow it. It is not optional, however small the ticket. Take the test seams from the ticket or spec, where they were agreed. Where neither names one, pick it yourself and list it in your report, since nobody agreed it with you. Each acceptance criterion becomes a failing check first: run it and see it fail, then write the code that makes it pass, in separate steps. Run typechecking and single test files regularly, and the gate (see "Gate") after the last commit of each round. If "tdd" is refused to you, that is a blocker (see "Blocked").
 
 A worktree holds only what git tracks. A check that needs untracked material (gitignored fixtures, a local database, credentials) may skip there and still report green. A skipped check is not a pass: name each one in your report and say what it needs.
 
@@ -86,13 +86,13 @@ Only when `<config root>/docs/agents/work-tracking.md` exists; use its operation
 
 ## Blocked
 
-Exactly three events are escalations (GLOSSARY.md, ADR 0009). Report each as `blocked: <id>`, and wait for the final report for everything else:
+Every stop is a reply `blocked: <id>` with the question, worded so the user can answer it without reading your work. Under work tracking, first record a "checkpoint" with the reason and make one "ask". Three stops are escalation events (GLOSSARY.md, ADR 0009), the only ones for which the dispatcher asks the user:
 
-1. A decision outside the approved spec, including a spec that is wrong, contradictory or incomplete. Quote the conflicting passages verbatim (for two contradictory acceptance criteria, both) and say what you found. Never amend the spec, the ticket or its criteria.
-2. A blocked ticket: the gate's `verdict` is `blocked` with an `escalation` (`attempt_cap`, `no_progress`, `tamper` or `unattributed`). Give its `event` and `detail`.
-3. A verify that cannot run: the gate's `verdict` is `blocked` with no `escalation` (its `reason` says why, for example a timeout), or the gate could not run, or there is no verify command.
+1. A decision outside the approved spec: something the brief, ticket, spec, glossary and ADRs cannot settle, or a spec that is wrong, contradictory or incomplete. Quote the conflicting passages verbatim (for two contradictory acceptance criteria, both) and say what you found. Never amend the spec, the ticket or its criteria.
+2. A gate stop: the gate's `verdict` is `blocked` with an `escalation`. Give its `event` and `detail`.
+3. A verify that cannot run: the gate's `verdict` is `blocked` with no `escalation` (its `reason` says why), the gate could not run, or there is no verify command.
 
-When the brief, ticket, spec, glossary and ADRs cannot settle something: record a "checkpoint" with the blocker and make one "ask" (when work tracking is on), stop, and reply `blocked: <id>` with the question, worded so the user can answer it without reading your work. If a Skill call is refused to you, that is also a blocker: report it and do not work around it by other means.
+Any other stop (a refused Skill call such as "tdd", a wrong base, a human ticket) is reported the same way but is not an escalation event: it waits for the final report. Never work around a refused Skill call.
 
 ## Report
 
