@@ -13,9 +13,9 @@ The fallbacks apply to every skill the harness runs for Anvil, the skills taken 
 | Parallel sub-agents | Subagents, capped by its config; where they cannot run in parallel, the fallback applies. | Subagents in the foreground or the background. | Dispatch Implementers one at a time. |
 | Fresh-context sub-agent (one, to check a draft) | Subagents, capped by its config. | Subagents in the foreground or the background. | Run the check as a separate pass over the text only, and say so in the report. |
 | Dynamic Workflow (`/workflows`, a script that orchestrates sub-agents) | No equivalent. | No equivalent. | Drive spec mode from its prose steps. |
-| Stop hook (`skills/implement/scripts/stop_hook.py`, registered in `.claude-plugin/plugin.json`) | Not registered here; the prose driver runs the gate script itself. | Not registered here; the prose driver runs the gate script itself. | Run the gate script from the skill steps. |
-| Plugin workflow (`workflows/implement-loop.js`), the `native` driver | Not used; `driver` is `prose`. | Not used; `driver` is `prose`. | Follow spec mode steps 4 and 5 as written. |
-| Agent definitions (`agents/`: `implementer`, `checker`, `merger`) | Not read; the skill dispatches a subagent with the same brief. | Not read; the skill dispatches a subagent with the same brief. | Dispatch a general subagent with the role's brief. |
+| Stop hook (`skills/implement/scripts/stop_hook.py`, registered in `.claude-plugin/plugin.json`) | This plugin registers it only for Claude Code; whether Codex reads hooks is not verified. | This plugin registers it only for Claude Code; whether Devin reads hooks is not verified. | Run the gate script from the skill steps. |
+| Plugin workflow (`workflows/implement-loop.js`), the `native` driver | Not shipped for Codex; the `prose` driver applies. | Not shipped for Devin; the `prose` driver applies. | Follow spec mode steps 4 and 5 as written. |
+| Agent definitions (`agents/`: `implementer`, `checker`, `merger`) | Shipped at the plugin root for Claude Code; whether Codex reads them is not verified. | Shipped at the plugin root for Claude Code; whether Devin reads them is not verified. | Dispatch a general subagent with the role's brief. |
 | Actions a sandbox or approval mode can refuse (a git write, a script run, a network call) | Its sandbox and approval settings decide; a refusal is final. | Its permission mode decides; the default print mode refuses script runs. | Stop and report the refusal as a blocker. |
 
 ## Calling a skill without a Skill tool
@@ -56,19 +56,21 @@ A skill is degraded in a harness when a Claude feature it relies on is missing o
 
 No skill is degraded: the Skill tool, `AskUserQuestion`, parallel sub-agents and permission prompts are all native.
 
+### Codex and Devin loop driver
+
+- **Loop driver** (both harnesses below): this plugin ships the Stop hook, the workflow and the agent definitions for Claude Code only, so on Codex and Devin the `prose` driver runs the gate script from skill steps; see the feature map.
+
 ### Codex
 
 - **Skill calls use the fallback** (no Skill tool): `boot` (calls `doctor`), `grill` (calls `boot`, `grilling`, `domain-modeling`), `implement` (calls `implementer`, `code-review`), `implementer` (calls `tdd`). Pocock's skills called this way degrade the same way.
 - **Questions outside Plan mode** (no usable multiple-choice tool): `ask`, `config`, `decompose`, `grill`, `implement`, `retro`, `setup-project`, `pr`, `standards-review` and `walkthrough` ask in numbered text blocks.
 - **Spec mode**: `implement` dispatches Implementers one at a time where parallel sub-agents are unavailable or capped.
-- **Loop driver**: the Stop hook, the workflow and the agent definitions are Claude Code only, so `driver` is `prose` and the gate script runs from skill steps; see the feature map.
 - **Refusals**: Codex's sandbox and approval settings can refuse a git write, script run or network call; the skill stops as a blocker rather than working around it.
 - **Explicit `$skill` invocation in `codex exec`**: broken upstream — explicit-only skills are excluded from the advertised list and the `$skill` mention never expands (openai/codex#40600, #23454; the TUI picker works). The eval runner works around it by pointing codex at the installed `SKILL.md` path; interactive Codex CLI users invoke `$anvil:<skill>` normally.
 
 ### Devin
 
 - **Script runs under the default permission mode**: the default print mode refuses script runs (spike, ADR 0007). `doctor`, `config`, `setup-project`, `pr`, `standards-review` and `walkthrough` run bundled scripts, and `implement` runs the standards resolver; each stops as a blocker on a refusal. The fix is the permission setting, not a workaround: Devin's smart permission mode lets judged-safe commands run (the evals use it).
-- **Loop driver**: as on Codex, `driver` is `prose` and the gate script runs from skill steps.
 - **Skill calls**: native — Devin calls a skill in another plugin by name as `<plugin>:<skill>`, so no skill-call fallback is needed.
 - **Questions and sub-agents**: Devin's own prompt and foreground/background sub-agents cover the Claude features; where a question prompt is unusable, the numbered text-block fallback applies.
 - **Refusals**: Devin's permission mode can refuse a git write, script run or network call; the skill stops as a blocker rather than working around it.

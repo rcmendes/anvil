@@ -112,16 +112,16 @@ Anvil is deliberately narrow. It is not a project-management suite, a CI system,
 
 `/anvil:implement` runs the build, review, verify and fix loop (ADR 0009). The gate script, `skills/implement/scripts/gate.py`, alone decides a ticket is done: it runs the repo's `verify` command and records one JSON result under `.scratch/gate/`. It also counts fix rounds, and it fails a run that removes tests, adds skips or edits `verify` or the test config. Where the harness allows it, a Stop hook runs the same script when a marked run (`.scratch/dispatch.json`) tries to finish.
 
-Four settings in `docs/agents/layout.md` tune it. An absent key uses its default, and `setup-project` asks for them (question H).
+Four settings in `docs/agents/layout.md` tune it; `setup-project` asks for them (question H), which defines each one. An absent key uses its default.
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `max_attempts` | `3` | fix rounds allowed per ticket |
-| `verify_timeout_minutes` | `30` | time limit for one verify run |
-| `reviewer` | `claude:opus` on Claude Code, else the harness name | who reviews the diff; `setup-project` records it, the loop does not read it yet |
-| `driver` | `native` on Claude Code, else `prose` | `native` is the Dynamic Workflow plus the Stop hook; `prose` is skill text calling the same gate script |
+| Setting | Default |
+|---|---|
+| `max_attempts` | `3` |
+| `verify_timeout_minutes` | `30` |
+| `reviewer` | `claude:opus` on Claude Code, else the harness name; recorded by `setup-project`, not read by the loop yet |
+| `driver` | `native` on Claude Code, else `prose`; only the dispatcher reads it, to pick the workflow, and the Stop hook is registered whatever it says |
 
-The loop stops and asks you only at three escalation events: a decision outside the approved spec, a gate stop (the fix-round cap, two rounds failing the same checks, a tampered `verify` or test config, or a failure no ticket owns), and a verify that cannot run. Every other stop waits for the final report.
+The loop stops and asks you only at three escalation events: a decision outside the approved spec, a gate stop (the fix-round cap, two rounds failing the same checks, a tampered `verify` or test config, or a failure no ticket owns), and a verify that cannot run. A verify past its time limit is a `blocked` result with no escalation, not a fourth event. Every other stop waits for the final report.
 
 On Claude Code the `native` driver is `workflows/implement-loop.js` with three agent definitions in `agents/` (`implementer`, `checker`, `merger`). Codex and Devin have neither the workflow nor the hook, so they follow the `prose` driver; [`skills/harnesses.md`](skills/harnesses.md) lists each fallback. After `/anvil:pr` opens the draft PRs, run `/steward` in each repo it names to watch the PR until it is merged or closed; `/anvil:pr` prints those lines only where a `/steward` command exists.
 
