@@ -9,7 +9,7 @@ Claude Code sends the Stop input as JSON on stdin. The hook exits:
 - 1 with a message on stderr when the hook input is unreadable.
 
 A dispatched run is marked by `<repo>/.scratch/dispatch.json`, written by the dispatcher before the implementer starts and removed when
-the run ends: {"ticket": "<key>", "base": "<ref>", "removes_tests": false}. `<repo>` is the git top level of the session's `cwd`.
+the run ends: {"ticket": "<key>", "base": "<ref>", "removes_tests": false, "verify": "<command>"}; `verify` is optional, the brief's verify command, and the hook passes it as `--verify`. `<repo>` is the git top level of the session's `cwd`.
 The gate script writes its result file; this hook only calls it.
 """
 import json
@@ -49,11 +49,16 @@ def main(stdin=sys.stdin):
             raise ValueError("ticket and base must be non-empty strings")
         if not isinstance(dispatch.get("removes_tests", False), bool):
             raise ValueError("removes_tests must be true or false")
+        verify = dispatch.get("verify")
+        if verify is not None and not (isinstance(verify, str) and verify):
+            raise ValueError("verify must be a non-empty string")
     except (ValueError, KeyError, TypeError, OSError) as e:
         return fail(f"anvil stop hook: {marker} is unreadable ({e!r}); the gate did not run. Fix or remove the dispatch file.")
     cmd = [sys.executable, str(GATE), "--repo", str(repo), "--ticket", ticket, "--base", base]
     if dispatch.get("removes_tests"):
         cmd.append("--removes-tests")
+    if verify:
+        cmd += ["--verify", verify]  # the implementer's gate runs pass it too; gate.py treats a changed --verify as tamper
     run = subprocess.run(cmd, capture_output=True, text=True)
     if run.returncode == 0:
         return 0

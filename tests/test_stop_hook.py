@@ -8,7 +8,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from test_gate import edit, fixture
+from test_gate import GATE, edit, fixture
 
 HOOK = Path(__file__).resolve().parent.parent / "skills" / "implement" / "scripts" / "stop_hook.py"
 FAILS = "sh -c 'echo \"FAIL: test_a\"; exit 1'"
@@ -87,6 +87,36 @@ class StopHook(unittest.TestCase):
             self.assertEqual(run.returncode, 2)
             self.assertIn("removes_tests", run.stderr)
             self.assertFalse(result(repo).exists())
+
+    def test_the_hook_after_a_passing_verify_flag_gate_leaves_the_result_passed(self):
+        tmp, repo = fixture("true")
+        with tmp:
+            gate = [sys.executable, str(GATE), "--repo", str(repo), "--ticket", "T-1", "--base", "main", "--verify", "true"]
+            self.assertEqual(subprocess.run(gate, capture_output=True, text=True).returncode, 0)
+            dispatch(repo, json.dumps({"ticket": "T-1", "base": "main", "verify": "true"}))
+            run = hook(repo)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(json.loads(result(repo).read_text())["verdict"], "passed")
+
+    def test_a_verify_only_in_the_marker_is_what_the_hook_runs(self):
+        tmp, repo = fixture("true")
+        with tmp:
+            layout = repo / "docs" / "agents" / "layout.md"
+            layout.write_text(layout.read_text().replace("verify: true\n", ""))
+            subprocess.run("git add -A && git -c user.name=t -c user.email=t@t commit -q --amend --no-edit", shell=True, cwd=repo, check=True)
+            dispatch(repo, json.dumps({"ticket": "T-1", "base": "main", "verify": "true"}))
+            self.assertEqual(hook(repo).returncode, 0)
+            self.assertEqual(json.loads(result(repo).read_text())["verdict"], "passed")
+
+    def test_a_bad_verify_in_the_marker_is_a_bad_dispatch_file(self):
+        tmp, repo = fixture("true")
+        with tmp:
+            for bad in ("", 1, ["true"]):
+                dispatch(repo, json.dumps({"ticket": "T-1", "base": "main", "verify": bad}))
+                run = hook(repo)
+                self.assertEqual(run.returncode, 2, bad)
+                self.assertIn("verify", run.stderr)
+                self.assertFalse(result(repo).exists())
 
     def test_a_gate_that_crashes_gives_one_clear_line_not_a_traceback(self):
         tmp, repo = fixture("true")
