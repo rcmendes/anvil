@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gate script: run a repo's verify command and record one JSON result. Standard library only.
 
-Writes `<out>/<ticket>.json` (default out: `<repo>/.scratch/gate`) with verdict, exit_code, log, reason,
+Writes `<out>/<ticket>.json` (default out: `<repo>/.scratch/gate`) with verdict, exit_code, log, reason, fingerprint (sha256 of HEAD plus the tracked diff, the work identity of the attempts),
 and prints it. Exit status is 0 only when the verdict is passed. The verify command comes from
 `--verify`, else the top-level `verify:` of `<repo>/docs/agents/layout.md`.
 
@@ -19,6 +19,7 @@ shortcut: work identity is HEAD plus the tracked diff, so untracked-only edits l
 shortcut: a monorepo or multi-repo layout keeps verify per context, so pass --verify there; read it from the layout when that is needed.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -299,7 +300,7 @@ def main(argv=None):
     if integration and integration["status"] == "escalation" and escalation is None:
         verdict, escalation = "blocked", {"event": "unattributed", "detail": integration["detail"]}
     result = {
-        "ticket": a.ticket, "base": a.base, "verdict": verdict,
+        "ticket": a.ticket, "base": a.base, "fingerprint": hashlib.sha256(fp.encode()).hexdigest(), "verdict": verdict,
         "exit_code": code, "test_set": ts, "tamper": tp, "log": str(log), "reason": reason,
         "verify_timeout_minutes": minutes, "attempts": len(fixes), "max_attempts": cap, "round_failures": fixes[-2:] if escalation else fixes[-1:],
         "escalation": escalation, "integration": integration,

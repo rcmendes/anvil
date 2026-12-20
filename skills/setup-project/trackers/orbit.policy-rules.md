@@ -2,7 +2,7 @@
 
 Offered by `/anvil:setup-project` question F2, only after work tracking was accepted on Orbit. Five `[[policy.rules]]` entries for the Board's `config.toml`, which make the Board itself refuse a broken review loop. Orbit applies them to every surface, so a self-review or an approval without evidence fails with `POLICY_VIOLATION`.
 
-Requires: `orbit capabilities --json` returns `ok`, lists `policy` in `data.capabilities`, and lists `submit`, `approve` and `request_changes` under `data.workflow.transitions` (a `minimal` workflow has none of them).
+Requires: `orbit capabilities --json` returns `ok`, lists `policy` in `data.capabilities`, and lists `submit`, `approve` and `request_changes` under `data.workflow.transitions` (a `minimal` workflow has none of them). The rule `anvil-approve-gate` also needs `properties` in `data.capabilities`, since "record gate" writes a property.
 
 ```toml
 [[policy.rules]]

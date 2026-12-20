@@ -58,7 +58,7 @@ Requires capability: workflow
 ### record gate
 Requires capability: properties
 
-After the gate (GLOSSARY.md) ran, store its recorded result unedited on the ticket: `orbit property set <key> anvil-gate --value "$(cat <out>/<ticket>.json)" --json`, where that file is the gate's JSON, the one its `--out` and `--ticket` name. The property holds the verdict, `exit_code` and `attempts` of that run. Orbit accepts at most 8192 bytes; when the file is larger, report it, never a trimmed copy. The property is replaced by each call, so record again after a later gate run: the one on the ticket is the last. Run it right after "submit".
+Only the dispatcher runs it, never the implementer: the implementer never writes the `anvil-gate` property (ADR 0009). Run it after each gate run the dispatcher accepts, on the gate's own result file `<out>/<ticket>.json` (the file the `implementer` skill's "Gate" section names), read by the dispatcher and never retyped: `orbit property set <key> anvil-gate --value '<compact JSON>' --json`. The value is that file's JSON with no indent, so it carries the verdict, `exit_code`, `attempts` and `fingerprint` of that run; the gate knows no `AC-NN` criterion, so none is recorded. Orbit refuses a property over 8192 bytes with `INVALID_PROPERTY`: when the compact JSON is over it, stop and name its size, never a trimmed copy and never a silent skip, because the approve rule would then refuse the ticket for good. The exit code `orbit submit` recorded and the `anvil-gate` property must come from the same gate run: after a re-dispatch, "submit" again, then record again, since each call replaces the property.
 
 ### review verdict
 Requires capability: workflow

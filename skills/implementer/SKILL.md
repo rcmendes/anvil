@@ -82,7 +82,7 @@ Only when `<config root>/docs/agents/work-tracking.md` exists; use its operation
 
 - With a ticket reference, claim before any work, replacing the manual isolation above (work with no ticket has nothing to claim): "claim in worktree" under `isolation: worktree`, "claim" under `branch`, with the base ref. On a re-dispatch the same claim renews your own lease. A claim refused because someone else holds the ticket is reported, not forced. "heartbeat" between steps of long work.
 - After each tdd cycle: commit, then "checkpoint" with progress ending `@<sha>` and the next action.
-- If the project's copy has "submit" and the Board allows it: "submit" with the verify command and exit code, the ticket's own checks, the commit and the files, after the last commit and before reporting. Right after it, when the project's copy has "record gate", run that with the gate's JSON. Submit and record again after each re-dispatch.
+- If the project's copy has "submit" and the Board allows it: "submit" with the verify command and exit code, the ticket's own checks, the commit and the files, after the last commit and before reporting. Submit again after each re-dispatch. You never write the gate property: the dispatcher records the gate's result file ("record gate").
 
 ## Blocked
 
@@ -104,7 +104,7 @@ Your final message to the dispatcher (the hand-back itself) is the report. Never
 - per acceptance criterion: the check that failed first, and whether it now passes;
 - the test seams you picked that the ticket or spec did not name;
 - each check that skipped or could not run for want of untracked material;
-- under work tracking with "submit": its result (the ticket is now `in_review`) and that of "record gate", or the error that stopped it. A report without it is not finished;
+- under work tracking with "submit": its result (the ticket is now `in_review`), or the error that stopped it. A report without it is not finished;
 - any criterion not met, and why;
 - on a re-dispatch, what changed since the last report.
 
