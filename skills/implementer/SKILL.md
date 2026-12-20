@@ -101,7 +101,7 @@ Your final message to the dispatcher (the hand-back itself) is the report. Never
 - the branch and the base with its sha;
 - the commits (sha and subject);
 - the verify command, and the gate's `verdict`, `exit_code` and `attempts` from its JSON;
-- a table with one row per acceptance criterion id (`US-NN/AC-NN`), in the spec's order, with the columns criterion, check (the check that failed first), result (`pass` or `fail`) and raw output (the `log` path from the gate's JSON). A criterion with no recorded check is a row with check `none` and result `unmet`. Every path in the table must exist: check each with `ls` before you report;
+- a table with one row per acceptance criterion id (`US-NN/AC-NN`), in the spec's order, with the columns criterion, check (the check that proves it, run after the fix), result (`pass`, `fail` or `unmet`) and raw output. The gate knows no `AC-NN` id: raw output is the gate JSON's `log` path, the whole-run log, the same in every row of one ticket; check and result are your own statement. `pass` means that check passes after the fix, even when it never failed first. A criterion with no recorded check has check `none` and result `unmet`. When the gate did not run or returned no `log`, every row has raw output `none` and result `unmet`, and the report says the gate did not run, never a pass. Check each path with `ls` before you report;
 - the test seams you picked that the ticket or spec did not name;
 - each check that skipped or could not run for want of untracked material;
 - under work tracking with "submit": its result (the ticket is now `in_review`), or the error that stopped it. A report without it is not finished;

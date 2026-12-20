@@ -345,8 +345,14 @@ class ImplementerProtocol(unittest.TestCase):
         self.assertRegex(rep, r"one row per acceptance criterion[^\n]*`US-NN/AC-NN`")
         self.assertRegex(rep, r"columns[^\n]*criterion[^\n]*check[^\n]*result[^\n]*(raw|path)")
         self.assertRegex(rep, r"no recorded check[^\n]*`unmet`")
-        self.assertRegex(rep, r"path[^\n]*(exist|gate)[^\n]*")
-        self.assertRegex(section_of_step(spec_mode, "10"), r"table of the `implementer` skill's \"Report\"[^\n]*")
+        self.assertRegex(rep, r"`ls`[^\n]*before you report")
+        self.assertRegex(rep, r"gate knows no `AC-NN`[^\n]*whole-run[^\n]*log[^\n]*(same|every row)")
+        self.assertRegex(rep, r"check and result are your own statement")
+        self.assertRegex(rep, r"no `log`[^\n]*`none`[^\n]*`unmet`[^\n]*did not run")
+        self.assertRegex(rep, r"`pass`[^\n]*after the fix[^\n]*never failed")
+        step10 = section_of_step(spec_mode, "10")
+        self.assertRegex(step10, r"table of the `implementer` skill's \"Report\"")
+        self.assertRegex(step10, r"criterion ids[^\n]*acceptance criteria[^\n]*(read|fetch)[^\n]*tracker")
         self.assertRegex(implement, r"criterion[^\n]*table of the `implementer` skill's \"Report\"")
 
     def test_redispatch_modes_handled_on_both_sides(self):
