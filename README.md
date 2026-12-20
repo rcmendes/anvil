@@ -14,9 +14,9 @@
 
 Anvil is a plugin that ships [Matt Pocock's engineering skills](https://github.com/mattpocock/skills) alongside its own, and does the setup work they assume away: it wires your issue tracker, your repos, your glossaries and ADR folders, your coding standards, and your verification command into one project configuration — then every skill reads from it. Specs hold their user stories inline, tickets carry typed blocking edges, and one spec can span several repositories with one integration branch and one draft PR per repo.
 
-Skills it doesn't change (`tdd`, `grilling`, `domain-modeling`, `prototype`, `research`, ...) are his, vendored into Anvil (a few, such as `code-review` and `triage`, carry small Anvil edits), so installing Anvil is all you need. There is no CLI, no run directory, no state file, no gate — the tracker is the source of truth for specs and tickets, and `docs/agents/` is the source of truth for how skills read them.
+Skills it doesn't change (`tdd`, `grilling`, `domain-modeling`, `prototype`, `research`, ...) are his, vendored into Anvil (a few, such as `code-review` and `triage`, carry small Anvil edits), so installing Anvil is all you need. There is no CLI of its own — the tracker is the source of truth for specs and tickets, and `docs/agents/` is the source of truth for how skills read them.
 
-**14 skills · 7 trackers · 0 CLIs · 0 state files · 100% Markdown config**
+**14 skills · 7 trackers · 0 CLIs · 100% Markdown config**
 
 ## Install
 
@@ -107,6 +107,23 @@ Anvil is deliberately narrow. It is not a project-management suite, a CI system,
 | `/anvil:ask` | Router. Shows the main flow, sends unconfigured projects to `setup-project`, and given a spec suggests the next step from its progress. |
 | `/anvil:config` | Manages your machine-level library: your own language rules, design profiles and guidelines, offered next to the shipped presets. |
 | `/anvil:doctor` | Validates machine and project configuration; the one validator (ADR 0006). |
+
+## The autonomous loop
+
+`/anvil:implement` runs the build, review, verify and fix loop (ADR 0009). The gate script, `skills/implement/scripts/gate.py`, alone decides a ticket is done: it runs the repo's `verify` command and records one JSON result under `.scratch/gate/`. It also counts fix rounds, and it fails a run that removes tests, adds skips or edits `verify` or the test config. Where the harness allows it, a Stop hook runs the same script when a marked run (`.scratch/dispatch.json`) tries to finish.
+
+Four settings in `docs/agents/layout.md` tune it; `setup-project` asks for them (question H), which defines each one. An absent key uses its default.
+
+| Setting | Default |
+|---|---|
+| `max_attempts` | `3` |
+| `verify_timeout_minutes` | `30` |
+| `reviewer` | `claude:opus` on Claude Code, else the harness name; recorded by `setup-project`, not read by the loop yet |
+| `driver` | `native` on Claude Code, else `prose`; only the dispatcher reads it, to pick the workflow, and the Stop hook is registered whatever it says |
+
+The loop stops and asks you only at three escalation events: a decision outside the approved spec, a gate stop (the fix-round cap, two rounds failing the same checks, a tampered `verify` or test config, or a failure no ticket owns), and a verify that cannot run. A verify past its time limit is a `blocked` result with no escalation, not a fourth event. Every other stop waits for the final report.
+
+On Claude Code the `native` driver is `workflows/implement-loop.js` with three agent definitions in `agents/` (`implementer`, `checker`, `merger`). Codex and Devin have neither the workflow nor the hook, so they follow the `prose` driver; [`skills/harnesses.md`](skills/harnesses.md) lists each fallback. After `/anvil:pr` opens the draft PRs, run `/steward` in each repo it names to watch the PR until it is merged or closed; `/anvil:pr` prints those lines only where a `/steward` command exists.
 
 ## What `setup-project` writes
 

@@ -20,6 +20,10 @@ _Avoid_: PRD, feature doc
 What one **Actor** gets, written as a `### US-NN <title>` heading inside the spec's User Stories section, with a `Repo: <name>` line in multi-repo workspaces. It has no status and no file or issue of its own; tickets, not stories, are what gets built.
 _Avoid_: user story file, story issue, requirement
 
+**Acceptance criterion**:
+One checkable condition a story must meet, with an id (`AC-NN`) unique within its story. The loop's final report shows evidence for each id.
+_Avoid_: requirement, done item
+
 **Actor**:
 Who a story is written for: the "As a" part of a story.
 _Avoid_: user, persona, role
@@ -57,6 +61,18 @@ _Avoid_: Orbit extras, lease mode
 **Verify command**:
 The one command per repo that proves a change is green (typecheck and tests).
 _Avoid_: test command, CI command
+
+**Autonomous loop**:
+The stretch from the user's dispatch of approved work to its final report, in which tickets are built, reviewed, verified and fixed without the user, who is called in only for an **Escalation**.
+_Avoid_: agent loop, auto mode, Ralph loop
+
+**Gate script**:
+The one script that runs a repo's **Verify command** and decides whether a ticket is done, counting attempts and noticing rounds that make no progress. A pass the script did not record does not count.
+_Avoid_: quality gate, verify hook
+
+**Escalation**:
+One of three events that stops the **Autonomous loop** to ask the user: a decision outside the approved spec, a stop by the **Gate script** that has a reason to ask (attempts used up, no progress, a tampered gate, or an integration failure no ticket owns), or a verify that cannot run at all.
+_Avoid_: interruption, blocker
 
 ### Standards review
 

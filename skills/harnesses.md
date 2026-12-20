@@ -12,6 +12,10 @@ The fallbacks apply to every skill the harness runs for Anvil, the skills taken 
 | Multiple-choice questions (`AskUserQuestion`) | Clickable questions exist only in Plan mode; outside Plan mode there is no usable question tool. | Its own prompt to the user where the mode allows one. | Ask in numbered text blocks, each with a recommendation. |
 | Parallel sub-agents | Subagents, capped by its config; where they cannot run in parallel, the fallback applies. | Subagents in the foreground or the background. | Dispatch Implementers one at a time. |
 | Fresh-context sub-agent (one, to check a draft) | Subagents, capped by its config. | Subagents in the foreground or the background. | Run the check as a separate pass over the text only, and say so in the report. |
+| Dynamic Workflow (`/workflows`, a script that orchestrates sub-agents) | No equivalent. | No equivalent. | Drive spec mode from its prose steps. |
+| Stop hook (`skills/implement/scripts/stop_hook.py`, registered in `.claude-plugin/plugin.json`) | This plugin registers it only for Claude Code; whether Codex reads hooks is not verified. | This plugin registers it only for Claude Code; whether Devin reads hooks is not verified. | Run the gate script from the skill steps. |
+| Plugin workflow (`workflows/implement-loop.js`), the `native` driver | Not shipped for Codex; the `prose` driver applies. | Not shipped for Devin; the `prose` driver applies. | Follow spec mode steps 4 and 5 as written. |
+| Agent definitions (`agents/`: `implementer`, `checker`, `merger`) | Shipped at the plugin root for Claude Code; whether Codex reads them is not verified. | Shipped at the plugin root for Claude Code; whether Devin reads them is not verified. | Dispatch a general subagent with the role's brief. |
 | Actions a sandbox or approval mode can refuse (a git write, a script run, a network call) | Its sandbox and approval settings decide; a refusal is final. | Its permission mode decides; the default print mode refuses script runs. | Stop and report the refusal as a blocker. |
 
 ## Calling a skill without a Skill tool
@@ -30,6 +34,10 @@ When the harness's multiple-choice tool is missing or unusable in the current mo
 
 When the harness cannot run sub-agents in parallel, `implement` in spec mode dispatches Implementers **one at a time** instead of a frontier of them at once. Everything else in spec mode is unchanged: the orchestrator still never builds a ticket itself, an Implementer still never reviews its own work, and merging still waits for review.
 
+## Spec mode without Dynamic Workflows
+
+On Claude Code, when `layout.md` has `driver: native` and Dynamic Workflows are available on the plan (not switched off with `disableWorkflows` or `CLAUDE_CODE_DISABLE_WORKFLOWS`), the dispatcher runs the plugin workflow `workflows/implement-loop.js` once per frontier, with the `args` its header comment lists. It builds, reviews, runs the gate on and merges each ticket in order, and returns per ticket whether it is done, the stop if not, and the gate's result file. The dispatcher then closes the done tickets (step 5, "Close") and goes on with step 6. With `driver: prose`, or when workflows are unavailable, the dispatcher follows steps 4 and 5 of spec mode as written: the same run, the same gate script, not listed by `/workflows`.
+
 ## A fresh-context check without a sub-agent
 
 When a skill needs one fresh-context sub-agent to check a draft (`specify` checks its acceptance criteria this way) and the harness has none or refuses it, the skill runs the check as a **separate pass** in the same session. The pass uses only the text it names, and the skill ignores the rest of the conversation while it runs. The check is weaker, because the writer's context is still present, so the skill's report says the check ran in the same context. Skipping the check silently is not allowed.
@@ -47,6 +55,10 @@ A skill is degraded in a harness when a Claude feature it relies on is missing o
 ### Claude Code
 
 No skill is degraded: the Skill tool, `AskUserQuestion`, parallel sub-agents and permission prompts are all native.
+
+### Codex and Devin loop driver
+
+- **Loop driver** (both harnesses below): this plugin ships the Stop hook, the workflow and the agent definitions for Claude Code only, so on Codex and Devin the `prose` driver runs the gate script from skill steps; see the feature map.
 
 ### Codex
 

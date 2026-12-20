@@ -8,6 +8,7 @@ How to set up your own rules, design profiles and guidelines once, and reuse the
 - **Machine config** is a folder on your machine: `~/.anvil/`, or `$ANVIL_HOME` when set. It holds `config.yaml` (your defaults) and `library/` (your own entries). `/anvil:config` creates and changes it. It is user-only and never touches a project.
 - A project names an entry; the entry's text stays on your machine. Your coding style is a preference and does not ship in the repo.
 - Machine config is optional. Without it, the shipped presets apply (`kotlin`, `typescript`, `go`, `rust`; design profiles `ddd` and `hexagonal`).
+- The loop settings (`max_attempts`, `verify_timeout_minutes`, `reviewer`, `driver`) are project config too: `/anvil:setup-project` question H defines them and the README's "The autonomous loop" lists their defaults.
 - Machine defaults are only the recommended answer in `/anvil:setup-project`. A project may choose otherwise.
 
 ## 2. First steps and the folder tree

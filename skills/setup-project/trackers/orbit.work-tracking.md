@@ -53,7 +53,12 @@ Requires capability: scheduler
 ### submit
 Requires capability: workflow
 
-`orbit submit <key> --by <name> --command "<verify command>" --exit-code <n> --commit <sha> --file <path> [--file ...] --note "<checks>" --json`. Moves the ticket from `in_progress` to `in_review` and records the evidence; it releases the claim, so the ticket stays held only through review. One `--file` per path the work changed (from `git diff --name-only <base>`). `<checks>` is one line per check from the ticket's own checks (its `verification` field) with its result, for example `grep README: pass`; without ticket checks, `no ticket checks`. Run it after the last commit, before reporting.
+`orbit submit <key> --by <name> --command "<verify command>" --exit-code <n> --commit <sha> --file <path> [--file ...] --note "<checks>" --json`. Moves the ticket from `in_progress` to `in_review` and records the evidence; it releases the claim, so the ticket stays held only through review. One `--file` per path the work changed (from `git diff --name-only <base>`). `<checks>` is one line per check from the ticket's own checks (its `verification` field) with its result, for example `grep README: pass`; without ticket checks, `no ticket checks`. `<n>` is the gate's `exit_code`, never one you read from the log. Run it after the last commit, before reporting.
+
+### record gate
+Requires capability: properties
+
+Only the dispatcher runs it, never the implementer: the implementer never writes the `anvil-gate` property (ADR 0009). Run it after each gate run the dispatcher accepts, on the gate's own result file `<out>/<ticket>.json` (the file the `implementer` skill's "Gate" section names), read by the dispatcher and never retyped: `orbit property set <key> anvil-gate --value '<compact JSON>' --json`. The value is that file's JSON with no indent, so it carries the verdict, `exit_code`, `attempts` and `fingerprint` of that run; the gate knows no `AC-NN` criterion, so none is recorded. Orbit refuses a property over 8192 bytes with `INVALID_PROPERTY`: when the compact JSON is over it, stop and name its size, never a trimmed copy and never a silent skip, because the approve rule would then refuse the ticket for good. The exit code `orbit submit` recorded and the `anvil-gate` property must come from the same gate run: after a re-dispatch, "submit" again, then record again, since each call replaces the property.
 
 ### review verdict
 Requires capability: workflow

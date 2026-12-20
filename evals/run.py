@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run anvil skills for real, headless, on a fixture workspace and grade what they produce.
 
-Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|implement-spec|pr|retro|ask|config ...] [--budget USD] [--keep]
+Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implementer-contradiction|loop-fixable|loop-unfixable|implement-ticket|implement-spec|pr|retro|ask|config ...] [--budget USD] [--keep]
 Costs model calls; not part of the unit-test suite.
 
 The pr case never opens a pull request on a real remote. Each fixture repo's `origin` is a bare
@@ -83,14 +83,20 @@ def user_only_ref(harness, skill):
             "and follow it instead")
 
 
+def implementer_prompt(h, ticket_id):
+    return (f"{skill_ref(h, 'implementer')}\n\nBrief: ticket {ticket_id} "
+            "(local tracker, feature statement-export); repo path ./api; config root . "
+            "(the workspace folder); base ref main; isolation worktree; verify "
+            f"`{fixture.VERIFY}`. No work tracking. {NO_USER}")
+
+
 PROMPTS = {
     "specify": lambda h: f"{user_only_ref(h, 'specify')}\n\n{fixture.SPEC_PROMPT_CONVERSATION}\n{NO_USER}",
     "decompose": lambda h: (f"{user_only_ref(h, 'decompose')} statement-export\n\nThe quiz answers are: "
                             f"granularity right, dependencies right, nothing to merge or split. {NO_USER}"),
-    "implementer": lambda h: (f"{skill_ref(h, 'implementer')}\n\nBrief: ticket 01-statement-csv-endpoint "
-                              "(local tracker, feature statement-export); repo path ./api; config root . "
-                              "(the workspace folder); base ref main; isolation worktree; verify "
-                              f"`{fixture.VERIFY}`. No work tracking. {NO_USER}"),
+    "implementer": lambda h: implementer_prompt(h, "01-statement-csv-endpoint"),
+    "implementer-contradiction": lambda h: implementer_prompt(h, "01-statement-csv-endpoint"),
+    **{name: (lambda h, case=case: implementer_prompt(h, case["id"])) for name, case in fixture.LOOP_CASES.items()},
     "implement-ticket": lambda h: (f"{user_only_ref(h, 'implement')} 01-statement-csv-endpoint\n\n"
                                    "Ticket mode: the ticket is in the local tracker, feature "
                                    f"statement-export, repo api. Do not review or push. {NO_USER}"),
@@ -295,11 +301,13 @@ def run_case_in_workspace(name, budget, keep, harness="claude", state=None):
         elif name == "setup-project":
             fixture.build(d, claude_md=True, configured=False)  # a CLAUDE.md but no anvil docs yet
         else:
-            fixture.build(d, spec=name in ("decompose", "implementer", "implement-ticket", "implement-spec", "pr", "retro"),
+            fixture.build(d, spec=name in ("decompose", "implementer", "implementer-contradiction", "implement-ticket", "implement-spec", "pr", "retro"),
                           pr=name == "pr", retro=name == "retro",
                           ticket=name in ("implementer", "implement-ticket"),
                           tickets=name == "implement-spec",
-                          probe=name == "refused-run", ask=state)
+                          probe=name == "refused-run", ask=state,
+                          contradiction=name == "implementer-contradiction",
+                          loop=name if name in fixture.LOOP_CASES else None)
         home_before = graders.home_state()
         first = second = None
         try:
@@ -337,8 +345,15 @@ def run_case_in_workspace(name, budget, keep, harness="claude", state=None):
             fails = graders.grade_refused_run(report)
         elif name == "implement-ticket":
             fails = graders.grade_implement_ticket(d / "api")
+        elif name == "implementer-contradiction":
+            fails = graders.grade_contradiction(d, report)
+        elif name in fixture.LOOP_CASES:
+            fails = graders.grade_loop(d, name, report)
         elif name == "pr":
             fails = graders.grade_pr(d, report)
+            # The fixture's file:// remotes open no PR, so no /steward line applies (folders is empty):
+            # this checks a run writes none, whether or not the harness has /steward.
+            fails += graders.grade_pr_steward(report, {}, harness == "claude")
         elif name == "retro":
             fails = graders.grade_retro(d, report)
         elif name == "ask":

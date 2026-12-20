@@ -55,13 +55,13 @@ That output path is the `rules` path. The rules file under `.scratch/standards` 
 
 Call the Skill tool with "implementer", with the brief it describes: ticket reference (or the described work and a slug), repo path, config root (the folder holding `docs/agents/`), base ref, the `rules` path, the isolation and verify just settled (`current` when the user asked for the current branch), and your `<name>` under work tracking. It isolates, builds test-first, commits and does the work tracking; it is the one source for those steps (ADR 0004). Do not restate them here, and never paste them as text for a subagent.
 
-When it reports `blocked: <id>`, ask the user its question. Under work tracking, record the reply with "answer". Then call "implementer" again with the same brief plus the answer; it resumes on the same branch.
+When it reports `blocked: <id>` for an escalation event (its "Blocked" section says which stops are), ask the user its question. Under work tracking, record the reply with "answer". Then call "implementer" again with the same brief plus the answer; it resumes on the same branch.
 
 ## 5. Review
 
 1. Call the Skill tool with "code-review" on the work, giving it the same `rules` path as the implementer's brief as its standards file, and the ticket as its spec when the work is a ticket of a larger spec (the rest of the spec is not built yet).
-2. Note that a review whose only findings are `judgement` ones ends the loop. Only `hard` findings from presets and findings against the ticket send the implementer back: call "implementer" again with the same brief plus those findings; it fixes them and commits on top as a separate commit. `judgement` findings never re-dispatch: list them in the status report.
-3. Report the branch, the base, the commits, the verify result, the `judgement` findings, any finding left unfixed and why, and any acceptance criterion not met. Do not merge, and do not push unless asked.
+2. Note that a review whose only findings are `judgement` ones ends the loop. Only `hard` findings from presets and findings against the ticket send the implementer back: call "implementer" again with the same brief plus those findings; it fixes them and commits on top as a separate commit, then runs the gate. When it reports `blocked: <id>` instead, do not call it again with findings; handle the stop as in section 4. `judgement` findings never re-dispatch: list them in the status report.
+3. Report the branch, the base, the commits, the gate's `verdict` and `exit_code`, the `judgement` findings, any finding left unfixed and why, and any acceptance criterion not met, as the criteria table of the `implementer` skill's "Report". Do not merge, and do not push unless asked.
 
 ## 6. Spec mode
 

@@ -39,7 +39,22 @@ def _lockfile():
 
 
 LOCKFILE = _lockfile()
+HARNESSES = ("claude", "codex", "devin")  # the same list as loop_settings.HARNESSES, which is not loaded here (it needs the gate script)
 CAPABILITY_MAP = "harnesses.md"
+
+
+def _loop_settings():
+    spec = importlib.util.spec_from_file_location("loop_settings", HERE.parent.parent / "setup-project/scripts/loop_settings.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+PLUGIN = HERE.parent.parent.parent
+GATE = "skills/implement/scripts/gate.py"
+GATE_PIN = "skills/doctor/gate.sha256"  # the gate script's hash as shipped; a maintainer re-records it with the gate
+AGENTS = ("implementer", "checker", "merger")
+AGENTS_DIR = "agents"
 
 
 def scalar(v):
@@ -107,13 +122,14 @@ def map_entries(text):
     return out
 
 
-def check_project(root, shipped, library, board=None):
+def check_project(root, shipped, library, board=None, plugin=PLUGIN, harness=None):
     """Return (problems, notes) for the project whose `docs/agents/` lives under `root`.
 
     `library` is the machine Library folder or None; `board` the Board's member paths or None
-    when they are unknown (the check is then skipped).
+    when they are unknown (the check is then skipped). `plugin` is the installed anvil plugin
+    folder and `harness` the one running (`claude`, `codex`, `devin`) or None when unknown.
     """
-    root, shipped = Path(root), Path(shipped)
+    root, shipped, plugin = Path(root), Path(shipped), Path(plugin)
     problems, notes = [], []
     roots = [shipped] + ([Path(library)] if library and Path(library).is_dir() else [])
     layout_path = root / LAYOUT
@@ -164,12 +180,52 @@ def check_project(root, shipped, library, board=None):
 
     _adapters(root, bad, notes)
     _vendored(root, bad)
+    _loop(root, plugin, harness, layout_path, bad, notes)
     if (root / "docs/agents/work-tracking.md").is_file() and board is not None:
         members = {os.path.realpath(b) for b in board}
         for repo in repo_dirs:
             if os.path.realpath(repo) not in members:
                 bad(layout_path, f"repo {repo} is not a member of the Board; run `orbit repo add {repo}`")
     return problems, notes
+
+
+def _loop(root, plugin, harness, layout_path, bad, notes):
+    """The loop's parts (ADR 0009): the gate script, its settings in layout.md, the agent definitions."""
+    _gate(plugin, bad, notes)
+    _settings(root, layout_path, bad, notes)
+    _agents(plugin, harness, bad, notes)
+
+
+def _gate(plugin, bad, notes):
+    gate, pin = plugin / GATE, plugin / GATE_PIN
+    if not gate.is_file():
+        bad(gate, "the gate script is missing; reinstall the anvil plugin")
+    elif not pin.is_file():
+        notes.append(f"not run: no recorded fingerprint of the gate script ({GATE_PIN} is missing)")
+    elif LOCKFILE.hash_file(gate) != pin.read_text().strip():
+        bad(gate, f"the gate script changed from its recorded fingerprint ({GATE_PIN}); reinstall the anvil plugin, "
+                  "or if the change is intended the maintainer records the new hash")
+
+
+def _settings(root, layout_path, bad, notes):
+    try:
+        found = _loop_settings().settings(root, "claude")  # only `missing` and `invalid` are read; neither depends on the harness
+    except ImportError:  # loop_settings imports the gate script, which may be the thing that is missing
+        notes.append("not run: the loop settings are read with the gate script, which cannot be loaded")
+        return
+    for key in found["missing"]:
+        notes.append(f"`{key}` is not set in layout.md; the loop uses its default")
+    for key in found["invalid"]:
+        bad(layout_path, f"`{key}` has an invalid value; the loop uses its default (/anvil:setup-project asks again)")
+
+
+def _agents(plugin, harness, bad, notes):
+    if harness is None:
+        notes.append("not run: agent definitions are checked on Claude Code only and no --harness was given")
+    elif harness == "claude":
+        for name in AGENTS:
+            if not (plugin / AGENTS_DIR / f"{name}.md").is_file():
+                bad(plugin / AGENTS_DIR / f"{name}.md", f"agent definition `{name}` is missing; reinstall the anvil plugin")
 
 
 def _vendored(root, bad):
@@ -320,6 +376,7 @@ def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__)
     a.add_argument("--root", default=".", help="folder holding docs/agents/")
     a.add_argument("--scope", choices=("project", "machine", "all"), default="all")
+    a.add_argument("--harness", choices=HARNESSES, help="the harness running this check; agent definitions are checked on claude")
     a.add_argument("--library", help="default: $ANVIL_HOME/library or ~/.anvil/library")
     a.add_argument("--shipped", default=str(HERE.parent.parent / "config/library"))
     n = a.parse_args(argv)
@@ -330,7 +387,7 @@ def main(argv=None):
         board = board_members() if (root / "docs/agents/work-tracking.md").is_file() else None
         if board is None and (root / "docs/agents/work-tracking.md").is_file():
             notes.append("could not read the Board's members (`orbit repo list --json`); membership not checked")
-        p, t = check_project(root, n.shipped, lib if lib.is_dir() else None, board)
+        p, t = check_project(root, n.shipped, lib if lib.is_dir() else None, board, harness=n.harness)
         problems += p
         notes += t
     if n.scope in ("machine", "all"):

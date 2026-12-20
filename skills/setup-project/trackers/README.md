@@ -6,11 +6,11 @@ Every adapter defines the same operations (`orbit.md` also carries the four sect
 
 ## Ticket fields
 
-Every ticket carries three fields that a remote tracker has no native place for: `repo` (a repo name from `layout.md`; none for a human ticket with no repo), `parent` (the `US-NN` id of its main story; none for pure prefactoring) and `delivers` (other `US-NN` ids it also completes). The adapter's `ticket fields` operation writes them when the ticket is created and reads them back on fetch. The tracker's own parent is the spec issue, never a story.
+Every ticket carries three fields that a remote tracker has no native place for: `repo` (a repo name from `layout.md`; none for a human ticket with no repo), `parent` (the `US-NN` id of its main story; none for pure prefactoring) and `delivers` (other `US-NN` story ids it also completes, and the criterion ids it delivers). A criterion id is `US-NN/AC-NN`: the story id and the `AC-NN` id from the spec's `- [ ] US-NN AC-NN` line. It names its story `US-NN`. The adapter's `ticket fields` operation writes them when the ticket is created and reads them back on fetch. The tracker's own parent is the spec issue, never a story.
 
 An adapter with no structured place for them writes this trailer as the last line of the ticket body, leaving out any part that does not apply:
 
-`Anvil: repo <repo>; parent <US-NN>; delivers <US-NN>, <US-NN>`
+`Anvil: repo <repo>; parent <US-NN>; delivers <US-NN>, <US-NN/AC-NN>`
 
 Nothing else about the ticket's fields or edges goes in the body.
 
@@ -28,7 +28,7 @@ Nothing else about the ticket's fields or edges goes in the body.
 
 The GitLab adapter is written from the `glab` docs and untested.
 
-A tracker that supports work tracking may also ship `<tracker>.work-tracking.md` (today only `orbit.work-tracking.md`). Setup copies it to `docs/agents/work-tracking.md` when the user opts in. Its operations: claim, claim in worktree, heartbeat, checkpoint, ask, answer, finish, takeover. It also has an `## Optional operations` section (claim without overlap, submit, review verdict), gated as below with `docs/agents/work-tracking.md` as the project's copy. An optional operation may add one condition on the same `orbit capabilities --json` output, stated in its section.
+A tracker that supports work tracking may also ship `<tracker>.work-tracking.md` (today only `orbit.work-tracking.md`). Setup copies it to `docs/agents/work-tracking.md` when the user opts in. Its operations: claim, claim in worktree, heartbeat, checkpoint, ask, answer, finish, takeover. It also has an `## Optional operations` section (claim without overlap, submit, record gate, review verdict), gated as below with `docs/agents/work-tracking.md` as the project's copy. An optional operation may add one condition on the same `orbit capabilities --json` output, stated in its section.
 
 ## Optional operations
 

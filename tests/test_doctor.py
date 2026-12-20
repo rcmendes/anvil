@@ -21,6 +21,10 @@ SHIPPED = ROOT / "skills" / "config" / "library"
 SINGLE = """---
 topology: single
 isolation: worktree
+max_attempts: 3
+verify_timeout_minutes: 30
+reviewer: claude:opus
+driver: native
 verify: python3 -m unittest discover -s tests
 glossary: GLOSSARY.md
 adr: docs/adr/
@@ -34,6 +38,10 @@ One repo.
 MULTI = """---
 topology: multi-repo
 isolation: worktree
+max_attempts: 3
+verify_timeout_minutes: 30
+reviewer: claude:opus
+driver: native
 glossary: GLOSSARY.md
 adr: docs/adr/
 contexts:
@@ -89,6 +97,7 @@ class Base(unittest.TestCase):
         return self.proj
 
     def check(self, library="lib", **kw):
+        kw.setdefault("harness", "codex")  # agent definitions are a Claude Code matter
         problems, notes = doctor.check_project(self.proj, SHIPPED, self.lib if library == "lib" else library, **kw)
         return [(p.relative_to(self.proj).as_posix(), m) for p, _, m in problems], notes
 
@@ -403,6 +412,109 @@ class Cli(Base):
             code = doctor.main(["--root", str(self.proj)])
         self.assertEqual(code, 1)
         self.assertIn(str(home / "library/languages/go.md"), out.getvalue())
+
+
+class Loop(Base):
+    """A half-installed autonomous loop: gate script, agent definitions, layout.md settings."""
+
+    def plugin(self, gate="gate", pin=True, agents=doctor.AGENTS):
+        plug = self.proj / "plug"
+        if gate is not None:
+            put(plug / doctor.GATE, gate)
+        if pin:
+            put(plug / doctor.GATE_PIN, doctor.LOCKFILE.hash_file(plug / doctor.GATE) + "\n")
+        for name in agents:
+            put(plug / "agents" / f"{name}.md", "---\nname: x\n---\n")
+        return plug
+
+    def test_a_missing_gate_script_is_reported(self):
+        self.single()
+        self.assertFault("plug/skills/implement/scripts/gate.py", "gate script is missing", plugin=self.plugin(gate=None, pin=False))
+
+    def test_a_changed_gate_script_is_reported(self):
+        self.single()
+        plug = self.plugin()
+        put(plug / doctor.GATE, "edited")
+        self.assertFault("plug/skills/implement/scripts/gate.py", "changed from its recorded fingerprint", plugin=plug)
+
+    def test_an_unchanged_gate_script_is_not_reported(self):
+        self.single()
+        self.assertEqual(self.check(plugin=self.plugin(), harness="claude"), ([], []))
+
+    def test_no_recorded_fingerprint_is_a_note_that_says_not_run(self):
+        self.single()
+        problems, notes = self.check(plugin=self.plugin(pin=False))
+        self.assertEqual(problems, [])
+        self.assertTrue(any(n.startswith("not run") and "gate script" in n for n in notes), notes)
+
+    def assert_gate_recorded(self, plugin):
+        """Not via `check()`, which makes paths relative to the project: the gate lives under the plugin."""
+        problems, _ = doctor.check_project(self.proj, SHIPPED, self.lib, plugin=plugin, harness="codex")
+        self.assertEqual([m for _, _, m in problems], [], "gate.py changed: re-record its hash with "
+                         "`python3 -c \"import sys; sys.path.insert(0, 'skills/doctor/scripts'); import doctor; "
+                         "print(doctor.LOCKFILE.hash_file('skills/implement/scripts/gate.py'))\" > skills/doctor/gate.sha256`")
+
+    def test_the_shipped_gate_matches_its_recorded_fingerprint(self):
+        self.single()
+        self.assert_gate_recorded(ROOT)
+
+    def test_a_changed_gate_shows_the_re_record_command_not_a_crash(self):
+        self.single()
+        plug = self.plugin()
+        put(plug / doctor.GATE, "edited")
+        with self.assertRaises(AssertionError) as caught:
+            self.assert_gate_recorded(plug)
+        self.assertIn("re-record its hash with", str(caught.exception))
+        self.assertIn("changed from its recorded fingerprint", str(caught.exception))
+
+    def test_a_plugin_copy_without_the_gate_script_still_runs_every_check(self):
+        import subprocess
+        self.single()
+        copy = self.tmp / "plugin-copy"
+        shutil.copytree(ROOT / "skills", copy / "skills", ignore=shutil.ignore_patterns("__pycache__", ".DS_Store"))
+        (copy / doctor.GATE).unlink()
+        run = subprocess.run([sys.executable, "-B", str(copy / "skills/doctor/scripts/doctor.py"), "--root", str(self.proj),
+                              "--library", str(self.lib), "--scope", "project", "--harness", "codex"], capture_output=True, text=True)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertIn("the gate script is missing", run.stdout)
+        self.assertIn("not run: the loop settings", run.stdout)
+        self.assertEqual(run.returncode, 1)
+
+    def test_each_missing_agent_definition_is_its_own_line_on_claude(self):
+        self.single()
+        plug = self.plugin(agents=("implementer",))
+        found = self.faults(plugin=plug, harness="claude")
+        self.assertEqual(sorted(m for _, m in found), sorted(f"agent definition `{n}` is missing; reinstall the anvil plugin" for n in ("checker", "merger")))
+
+    def test_agent_definitions_are_not_required_on_other_harnesses(self):
+        self.single()
+        self.assertEqual(self.faults(plugin=self.plugin(agents=()), harness="devin"), [])
+
+    def test_an_unknown_harness_says_not_run(self):
+        self.single()
+        notes = self.check(plugin=self.plugin(agents=()), harness=None)[1]
+        self.assertTrue(any(n.startswith("not run") and "agent definitions" in n for n in notes), notes)
+
+    def test_verify_missing_is_still_reported_per_scope(self):
+        self.single(SINGLE.replace("verify: python3 -m unittest discover -s tests\n", ""))
+        self.assertTrue(any("no `verify`" in n for n in self.check()[1]))
+
+    def test_unset_settings_are_one_note_each_and_no_problem(self):
+        self.single(SINGLE.replace("max_attempts: 3\nverify_timeout_minutes: 30\nreviewer: claude:opus\ndriver: native\n", ""))
+        problems, notes = self.check()
+        self.assertEqual(problems, [])
+        for key in ("max_attempts", "verify_timeout_minutes", "reviewer", "driver"):
+            self.assertEqual(len([n for n in notes if f"`{key}` is not set" in n]), 1, notes)
+
+    def test_an_invalid_setting_is_a_problem_including_one_with_a_trailing_comment(self):
+        self.single(SINGLE.replace("max_attempts: 3", "max_attempts: 0").replace("driver: native", "driver: native   # fast"))
+        found = self.faults()
+        self.assertEqual(sorted(m.split("`")[1] for f, m in found if f == "docs/agents/layout.md" and "invalid value" in m),
+                         ["driver", "max_attempts"])
+
+    def test_this_repo_has_no_loop_problem(self):
+        problems, _ = doctor.check_project(ROOT, SHIPPED, None, harness="codex")
+        self.assertEqual([p for p in problems if "loop" in p[2] or "gate" in p[2]], [])
 
 
 class VendoredSkills(Base):

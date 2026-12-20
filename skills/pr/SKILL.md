@@ -33,8 +33,8 @@ The deterministic steps are scripted in `scripts/ship.py`, relative to this inst
 
 The argument is a spec reference (local tracker: the `.scratch/<feature>/` folder; remote: the spec issue) or a list of ticket references. Expand a spec to its tickets:
 
-- **Local tracker:** every file in `.scratch/<feature>/issues/`; the front matter carries `parent` and `delivers` (the spec's `US-NN` story ids), `repo`, `status`, `kind`, `blocked_by`, `ships_with`. A ticket belongs to the spec when its `parent` or `delivers` names a story id in that spec.
-- **Remote tracker:** fetch the spec with the adapter's "fetch" and list the tickets that are its child issues (sub-issues, children or whatever the adapter exposes); read each one's `repo`, `parent` and `delivers` with the adapter's `ticket fields`. A ticket belongs to the spec when those ids name stories in the spec body. If the adapter gives no way to enumerate them, ask the user for the ticket refs.
+- **Local tracker:** every file in `.scratch/<feature>/issues/`; the front matter carries `parent` and `delivers` (the spec's `US-NN` story ids), `repo`, `status`, `kind`, `blocked_by`, `ships_with`. A ticket belongs to the spec when its `parent` or `delivers` names a story id in that spec; a `US-NN/AC-NN` entry in `delivers` names the story `US-NN` (criterion ids: `skills/setup-project/trackers/README.md`).
+- **Remote tracker:** fetch the spec with the adapter's "fetch" and list the tickets that are its child issues (sub-issues, children or whatever the adapter exposes); read each one's `repo`, `parent` and `delivers` with the adapter's `ticket fields`. A ticket belongs to the spec when those ids name stories in the spec body (a `US-NN/AC-NN` entry names its story, as above). If the adapter gives no way to enumerate them, ask the user for the ticket refs.
 
 Keep only tickets whose status is done or merged (the adapter's `names.status.done`/`merged`) and whose `repo` names a repo in `layout.md`. List what was left out and why. A not-done agent ticket or an open human ticket is not a reason to stop: it is a merge blocker and goes into that repo's WARNING alert.
 
@@ -113,6 +113,8 @@ Optional operation "record delivery" (gated as in `skills/setup-project/trackers
 | 1 | <repo> | Created / Already existed / Skipped (merged, closed, lookup failed) | <url> |
 
 Then the merge order with edge types (`api -> web (snapshot)`), every unverified rationale so the author can fill it in before review, and any skipped upstream repo that leaves a downstream PR with a missing dependency.
+
+End with one `/steward` line per PR opened in this run, each naming the repo path to open it in, as `- /steward in <repo path>`. A PR that already existed gets no line. Write these lines only when you have a `/steward` command in front of you, judged from the tools you can see with no harness detection (ADR 0007); otherwise write none.
 
 ## PR body template
 

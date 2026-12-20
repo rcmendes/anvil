@@ -80,6 +80,24 @@ class Specify(unittest.TestCase):
             "Testing Decisions", "Threat Model", "Non-functional Requirements",
             "Acceptance Criteria", "Out of Scope", "Further Notes"])
 
+    def test_template_criteria_carry_story_and_ac_ids(self):
+        tpl = re.search(r"```md\n(## Problem Statement.*?)```", specify, re.S).group(1)
+        self.assertRegex(section(tpl, "Acceptance Criteria"), r"- \[ \] US-NN AC-NN ")
+        self.assertRegex(section(specify, "Self-check before publishing"), r"AC-NN.*(repeat|missing)")
+
+    def test_grader_checks_ac_ids(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "evals"))
+        import fixture, graders
+        spec = fixture.SPEC
+        self.assertFalse([x for x in graders.grade_spec(spec) if "AC-" in x])
+        dup = spec.replace("US-01 AC-02", "US-01 AC-01")
+        self.assertTrue([x for x in graders.grade_spec(dup) if "AC-" in x])
+        ghost = spec.replace("US-01 AC-02", "US-09 AC-01")
+        self.assertTrue([x for x in graders.grade_spec(ghost) if "unknown story" in x])
+        none = spec.replace("US-01 AC-02 ", "")
+        self.assertTrue([x for x in graders.grade_spec(none) if "AC-" in x])
+
     def test_new_sections_are_marked(self):
         for h in ("Threat Model", "Non-functional Requirements", "Acceptance Criteria"):
             self.assertRegex(specify, rf"## {h}\s+\(NEW\)")
@@ -153,6 +171,13 @@ class Decompose(unittest.TestCase):
         for needle in ("No cycles", "Every `blocked_by` id exists", "`parent:`", "`delivers:`"):
             self.assertIn(needle, chk)
 
+    def test_delivers_carries_criterion_ids_and_pr_reads_them(self):
+        chk = section(decompose, "Self-check before publishing")
+        self.assertIn("`US-NN/AC-NN`", decompose)
+        self.assertRegex(chk, r"(?i)acceptance criterion.*delivers")
+        self.assertIn("`US-NN/AC-NN`", read("skills/pr/SKILL.md"))
+        self.assertIn("`US-NN/AC-NN`", trackers["local"])
+
     def test_front_matter_fields_match_local_adapter(self):
         fields = re.search(r"\(`type: ticket`.*?`updated_at`\)", decompose, re.S).group(0)
         local = trackers["local"]
@@ -190,7 +215,7 @@ class AdapterOperations(unittest.TestCase):
 
     def test_ticket_fields_trailer_defined_once(self):
         readme = read("skills/setup-project/trackers/README.md")
-        self.assertIn("`Anvil: repo <repo>; parent <US-NN>; delivers <US-NN>, <US-NN>`", readme)
+        self.assertIn("`Anvil: repo <repo>; parent <US-NN>; delivers <US-NN>, <US-NN/AC-NN>`", readme)
         for name, text in trackers.items():
             with self.subTest(adapter=name):
                 self.assertNotIn("Anvil: repo", text)
@@ -213,7 +238,7 @@ class AdapterOperations(unittest.TestCase):
         orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
         heads = {h.lower() for h in re.findall(r"^### (.+)$", orbit_wt, re.M)}
         for op in ("claim", "claim in worktree", "heartbeat", "checkpoint", "ask", "answer",
-                   "finish", "takeover", "claim without overlap", "submit", "review verdict"):
+                   "finish", "takeover", "claim without overlap", "submit", "record gate", "review verdict"):
             with self.subTest(op=op):
                 self.assertIn(op, heads)
                 self.assertIn(f'"{op}"', both + implementer)
@@ -221,9 +246,52 @@ class AdapterOperations(unittest.TestCase):
     def test_optional_ops_are_gated(self):
         orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
         body = section(orbit_wt, "Optional operations")
-        for op in ("claim without overlap", "submit", "review verdict"):
+        for op in ("claim without overlap", "submit", "record gate", "review verdict"):
             self.assertIn(f"### {op}", body)
         self.assertIn("Requires capability:", orbit_wt)
+
+    def record_gate(self):
+        orbit_wt = read("skills/setup-project/trackers/orbit.work-tracking.md")
+        return re.search(r"^### record gate\n(.*?)(?=^### |\Z)", section(orbit_wt, "Optional operations"), re.S | re.M).group(1)
+
+    def test_record_gate_names_the_property_and_its_gating(self):
+        body = self.record_gate()
+        self.assertRegex(body, r"^Requires capability: properties\n")
+        self.assertRegex(body, r"orbit property set <key> anvil-gate")
+        self.assertRegex(body, r"no `AC-NN` criterion|knows no `AC-NN`")
+        self.assertRegex(body, r"`fingerprint`")
+
+    def test_only_the_dispatcher_records_the_gate(self):
+        self.assertRegex(self.record_gate(), r"Only the dispatcher runs it[^\n]*never the implementer")
+        self.assertRegex(implementer, r"never write the gate property")
+        self.assertNotRegex(implementer, r"run that with the gate")
+        dispatch = read("skills/implement/work-tracking-dispatch.md")
+        self.assertRegex(dispatch, r'"record gate", run it yourself after each gate run you accept')
+        self.assertRegex(read("skills/implement/spec-mode.md"), r'run "record gate" on that gate\'s result file[^\n]*record approval')
+
+    def test_submit_and_the_property_come_from_the_same_gate_run(self):
+        self.assertRegex(self.record_gate(), r"exit code `orbit submit` recorded and the `anvil-gate` property must come from the same gate run[^\n]*submit\" again")
+        self.assertRegex(read("skills/setup-project/trackers/orbit.work-tracking.md"), r"`<n>` is the gate's `exit_code`")
+
+    def test_an_oversize_result_is_a_stop_that_names_the_size(self):
+        body = self.record_gate()
+        self.assertRegex(body, r"no indent")
+        self.assertRegex(body, r"8192 bytes[^\n]*`INVALID_PROPERTY`[^\n]*stop and name its size, never a trimmed copy and never a silent skip")
+
+    def test_policy_rules_are_five_and_the_gate_one_needs_properties(self):
+        rules = read("skills/setup-project/trackers/orbit.policy-rules.md")
+        self.assertEqual(len(re.findall(r"^\[\[policy\.rules\]\]$", rules, re.M)), 5)
+        self.assertRegex(rules, r'name = "anvil-approve-gate"\ntransition = "approve"\nrequire_properties = \["anvil-gate"\]')
+        self.assertRegex(rules, r"Five `\[\[policy\.rules\]\]`")
+        self.assertRegex(rules, r"`anvil-approve-gate` also needs `properties`")
+
+    def test_setup_project_lists_record_gate_and_five_rules(self):
+        setup = read("skills/setup-project/SKILL.md")
+        wt = setup[setup.index("### `docs/agents/work-tracking.md`"):setup.index("### Board members")]
+        self.assertRegex(wt, r"Optional operations \(claim without overlap, submit, record gate, review verdict\)")
+        f2 = re.search(r"^\*\*F2\.[^\n]*", setup, re.M).group(0)
+        self.assertRegex(f2, r"all five `anvil-\*` rules")
+        self.assertRegex(f2, r"lists `properties`[^\n]*`properties` but no review `workflow`")
 
 
 class ImplementerProtocol(unittest.TestCase):
@@ -272,6 +340,21 @@ class ImplementerProtocol(unittest.TestCase):
                       "test seams", "untracked", "submit", "not met", "re-dispatch"):
             self.assertIn(field, rep)
 
+    def test_report_has_one_evidence_row_per_criterion(self):
+        rep = section(implementer, "Report")
+        self.assertRegex(rep, r"one row per acceptance criterion[^\n]*`US-NN/AC-NN`")
+        self.assertRegex(rep, r"columns[^\n]*criterion[^\n]*check[^\n]*result[^\n]*(raw|path)")
+        self.assertRegex(rep, r"no recorded check[^\n]*`unmet`")
+        self.assertRegex(rep, r"`ls`[^\n]*before you report")
+        self.assertRegex(rep, r"gate knows no `AC-NN`[^\n]*whole-run[^\n]*log[^\n]*(same|every row)")
+        self.assertRegex(rep, r"check and result are your own statement")
+        self.assertRegex(rep, r"no `log`[^\n]*`none`[^\n]*`unmet`[^\n]*did not run")
+        self.assertRegex(rep, r"`pass`[^\n]*after the fix[^\n]*never failed")
+        step10 = section_of_step(spec_mode, "10")
+        self.assertRegex(step10, r"table of the `implementer` skill's \"Report\"")
+        self.assertRegex(step10, r"criterion ids[^\n]*acceptance criteria[^\n]*(read|fetch)[^\n]*tracker")
+        self.assertRegex(implement, r"criterion[^\n]*table of the `implementer` skill's \"Report\"")
+
     def test_redispatch_modes_handled_on_both_sides(self):
         rd = section(implementer, "Re-dispatch")
         for mode in ("Review findings", "answer", "merge conflict"):
@@ -299,12 +382,11 @@ class ImplementDispatcher(unittest.TestCase):
         adr = read("docs/adr/0004-implementers-run-a-model-invocable-steering-skill.md")
         self.assertIn("never the spec itself", spec_mode)
         self.assertIn("never the spec itself", adr)
-        self.assertIn("2 rounds", spec_mode)
-        self.assertIn("2-round cap", adr)
+        self.assertIn("2-round cap", adr)  # history: ADR 0009 replaced it, spec mode no longer holds it
         self.assertIn("The author never reviews its own work (ADR 0004)", spec_mode)
 
     def test_whole_spec_review_only_at_the_end(self):
-        s7 = re.search(r"7\. \*\*Review\.\*\*.*", spec_mode).group(0)
+        s7 = re.search(r"8\. \*\*Review\.\*\*.*", spec_mode).group(0)
         self.assertIn("and only this one, gets the whole spec", s7)
         self.assertIn("Open no PRs here", s7)
 
@@ -325,7 +407,7 @@ class ImplementDispatcher(unittest.TestCase):
 class KeyRules(unittest.TestCase):
     def test_implement_loop_and_summary(self):
         self.assertIn("Stop when nothing is runnable", spec_mode)
-        self.assertRegex(section_of_step(spec_mode, "9"), r"tickets waiting on the user, tickets not done and why, and any unmet acceptance criteria")
+        self.assertRegex(section_of_step(spec_mode, "10"), r"tickets waiting on the user, tickets not done and why, and any unmet acceptance criteria")
         self.assertIn("recommending that the user open the PRs by running `/anvil:pr <spec ref>`", spec_mode)
         self.assertNotIn("draft PR", both)
 
@@ -371,14 +453,14 @@ class Invariants(unittest.TestCase):
 
     def test_user_only_skills_are_never_invoked(self):
         for text in (section(read("skills/grill/SKILL.md"), "Closing"), section(specify, "Publish"),
-                     section(decompose, "Publish"), section_of_step(spec_mode, "9")):
+                     section(decompose, "Publish"), section_of_step(spec_mode, "10")):
             self.holds(text, r"user-only: do not ask whether to run it, invoke it, or dispatch it")
         self.holds(spec_mode, r"never this skill, which is user-only")
 
     def test_judgement_findings_never_re_dispatch(self):
         self.holds(section(implement, "5. Review"), r"only findings are `judgement` ones ends the loop",
                    r"`judgement` findings never re-dispatch")
-        step7 = section_of_step(spec_mode, "7")
+        step7 = section_of_step(spec_mode, "8")
         self.holds(step7, r"only `hard` findings from presets and findings against the spec",
                    r"Fix the findings that policy selects")
         self.assertNotRegex(step7, r"Fix all findings")
@@ -401,7 +483,7 @@ class Invariants(unittest.TestCase):
         self.holds(section(implement, "7. Work tracking"), r"Only when `docs/agents/work-tracking.md` exists",
                    r"otherwise do not read it and nothing here applies")
         self.holds(spec_mode, r"`--steal`\) is only for a claim held by another identity",
-                   r"`max_attempts` replaces", r"Surface every open ask at each status report",
+                   r"Surface every open ask of an escalation event at each status report",
                    r"\[work-tracking-dispatch.md\]\(work-tracking-dispatch.md\)")
         self.assertNotRegex(spec_mode, r"(?<![/-])`work-tracking\.md`")
 
@@ -421,6 +503,142 @@ class Invariants(unittest.TestCase):
         self.holds(implementer, r"never write it into `layout.md`", r"`current`: only from the brief, never from `layout.md`",
                    r"never from a worktree", r"reported, not forced")
         self.holds(implement, r"Never write `verify` into `layout.md`")
+
+
+class GateWiring(unittest.TestCase):
+    """ADR 0009: ticket mode and the implementer call the gate script, never run verify by hand."""
+    by_hand = re.compile(r"(?i)(?<!gate )\b(?:run|runs|running)\b[^.\n]{0,20}\bthe verify command\b")
+
+    def test_both_skills_call_the_gate_script(self):
+        gate = "../implement/scripts/gate.py"
+        self.assertTrue((S / "implementer" / gate).resolve().is_file())
+        self.assertRegex(implementer, r"python3 -B <gate> --repo <worktree> --ticket <id> --base <base> --verify <verify>")
+        self.assertIn(gate, implementer)
+        self.assertRegex(section(implement, "4. Build"), r'Skill tool with "implementer"')  # implement reaches the gate through it
+        self.assertRegex(section(implement, "5. Review"), r"runs the gate")
+
+    def test_no_instruction_to_run_verify_by_hand(self):
+        for name, text in (("implement", implement), ("implementer", implementer)):
+            with self.subTest(skill=name):
+                self.assertIsNone(self.by_hand.search(text))
+
+    def test_implementer_never_edits_what_the_gate_trusts(self):
+        self.holds_in(section(implementer, "Gate"), r"Never edit the gate script, the `verify:` entry of `layout.md` "
+                      r"or the file its `test_config:` names")
+
+    def test_a_gate_that_could_not_run_is_a_blocker_not_a_pass(self):
+        self.holds_in(section(implementer, "Gate"), r"could not run: a stop under \"Blocked\", never a pass")
+
+    def test_gate_state_stays_outside_the_worktree(self):
+        self.holds_in(section(implementer, "Gate"), r"--out <repo>/\.scratch/gate", r"under `worktree` isolation .* outside the worktree",
+                      r"under `branch` or `current` they land untracked in the checkout, so stage only named paths")
+
+    def test_stop_is_the_one_word_for_a_halt(self):
+        self.assertNotRegex(implementer, r"(?i)\bblockers?\b")
+
+    def test_exactly_three_escalation_events(self):
+        blocked = section(implementer, "Blocked")
+        self.assertEqual(len(re.findall(r"^\d\. ", blocked, re.M)), 3)
+        self.holds_in(blocked, r"Three stops are escalation events", r"not an escalation event: it waits for the final report")
+        self.assertNotRegex(implement, r"(?i)waits for the final report")
+        self.holds_in(implement, r"for an escalation event \(its \"Blocked\" section")
+
+    def test_a_bad_spec_is_asked_about_never_amended(self):
+        self.holds_in(section(implementer, "Blocked"), r"contradictory.*both\) verbatim|Quote the conflicting passages verbatim",
+                      r"Never amend the spec, the ticket or its criteria")
+
+    def test_gate_names_match_the_script(self):
+        gate = read("skills/implement/scripts/gate.py")
+        for flag in ("--repo", "--ticket", "--base", "--verify", "--removes-tests"):
+            self.assertIn(flag, gate)
+        for event in ("attempt_cap", "no_progress", "tamper", "unattributed"):
+            self.assertIn(f'"{event}"', gate)
+
+    def holds_in(self, text, *patterns):
+        for pat in patterns:
+            self.assertRegex(text, re.compile(pat, re.S | re.I), pat)
+
+
+class SpecModeGate(GateWiring):
+    """ADR 0009: spec mode calls the gate script, uses its cap, gates each integration branch and escalates for three events only."""
+    step = lambda self, n, name: section_of_step(spec_mode, str(n))
+    gate_para = re.search(r"\*\*Gate\.\*\*[^\n]*", spec_mode).group(0)
+
+    def test_spec_mode_calls_the_gate_script_and_no_2_round_cap(self):
+        self.holds_in(self.gate_para, r"never a verify run by hand", r"`implementer` skill's \"Gate\" section", r"`--ticket-files`")
+        self.assertNotRegex(spec_mode, r"(?i)\b2[- ]rounds?\b")
+        self.assertIsNone(self.by_hand.search(spec_mode))
+        self.assertNotRegex(spec_mode, r"(?i)\bruns? verify\b")
+
+    def test_integration_gate_names_both_outcomes(self):
+        s7 = self.step(7, "Integration gate")
+        self.holds_in(s7, r"after every ticket", r"--ticket-files <name>=<paths>", r"`attributed`: the branch goes back to the one ticket[^\n]*Re-dispatch",
+                      r"`blocked` with an `escalation`[^.]*escalation event", r"`not_run`[^.]*third escalation event, never a pass")
+        self.assertIn("8. **Review.**", spec_mode)
+
+    def test_the_boards_cap_and_the_gates_cap_are_one_number(self):
+        self.holds_in(spec_mode, r"Board's `max_attempts` rule[^.]*same number as the gate's cap")
+
+    def test_spec_mode_asks_only_for_escalation_events(self):
+        self.holds_in(self.step(4, "Dispatch"), r"for an escalation event[^.;]*[^;]*;\s*any other stop waits for the final summary")
+        self.holds_in(self.step(6, "Repeat"), r"every question an escalation event left")
+        self.assertNotRegex(spec_mode, r"every question a `blocked")
+        self.assertNotRegex(spec_mode, r"(?i)report the ticket as blocked")
+
+    def test_a_merge_that_fails_its_gate_is_reset(self):
+        merge = re.search(r"\*\*Merge\.\*\*[^\n]*", spec_mode).group(0)
+        self.holds_in(merge, r"When it does not pass, the merger resets `integration/<spec>` to its tip from before the merge[^.]*not merged")
+
+    def test_each_gate_has_its_own_ticket_name(self):
+        self.holds_in(self.gate_para, r"`<id>` for a gate run after a merge[^.]*`integration-<spec>` for the gate of step 7")
+        self.holds_in(self.step(7, "Integration gate"), r"--ticket integration-<spec>")
+        self.assertNotIn("--ticket integration/<spec>", spec_mode)
+
+    def test_a_failing_post_fix_gate_is_an_escalation_event(self):
+        self.holds_in(self.step(8, "Review"), r"When that gate does not pass, it is an escalation event")
+
+    def test_a_failing_integration_branch_is_marked_failing_in_the_report(self):
+        self.holds_in(self.step(10, "Summary"), r"gate's `verdict`[^.]*failing")
+
+
+    def resume(self):
+        return re.search(r"\*\*Resume\.\*\*[^\n]*", self.step(1, "Read the graph")).group(0)
+
+    def test_a_dispatch_resumes_from_the_recorded_state(self):
+        self.holds_in(self.resume(), r"the Board under work tracking[^.]*`anvil-gate` property[^.]*local file", r"\.scratch/gate/<id>\.json`",
+                      r"A passed ticket gets no implementer", r"re-dispatched \(step 4\)[^.]*first such ticket: it reuses `ticket/<id>`")
+
+    def test_resume_reads_a_pass_from_both_records_and_none_else(self):
+        self.holds_in(self.resume(), r"compact JSON[^.]*\"record gate\"", r"ticket's own run state under `<repo>/\.scratch/gate`",
+                      r"only when both[^.]*`verdict` `passed` with `exit_code` 0[^.]*otherwise[^.]*not a pass")
+
+    def test_resume_treats_the_stale_dispatch_marker_as_a_hint(self):
+        self.holds_in(self.resume(), r"stale `\.scratch/dispatch\.json`[^.]*read it to learn which ticket was running[^.]*not passed unless its record says passed[^.]*remove or rewrite it[^.]*Dispatch marker")
+
+    def test_resume_keeps_blocked_tickets_as_stops(self):
+        self.holds_in(self.resume(), r"`blocked`[^.]*stays a stop[^.]*do not re-dispatch it until the user answers \(steps 4 and 6\)\. Only a ticket with no record or a `failed` one is re-dispatched \(step 4\)")
+
+    def test_resume_attempt_rule_is_for_tickets_without_a_pass(self):
+        self.holds_in(self.resume(), r"Never delete or rewrite the gate files of a ticket without a pass[^\n]*attempt count")
+        self.assertNotRegex(self.resume(), r"each ticket's attempt count lives there and never resets")
+
+    def test_resume_states_the_unchecked_pass_as_a_shortcut(self):
+        self.holds_in(self.resume(), r"shortcut: a passed record is not compared with the branch[^.]*upgrade")
+
+
+class PrStewardLines(unittest.TestCase):
+    report = section(read("skills/pr/SKILL.md"), "8. Report")
+
+    def test_report_lists_one_steward_line_per_opened_pr_with_its_folder(self):
+        self.assertRegex(self.report, r"(?i)one `/steward` line per .*opened.* repo path")
+
+    def test_a_reused_pr_gets_no_steward_line(self):
+        self.assertRegex(self.report, r"(?i)already existed gets no line")
+
+    def test_steward_lines_depend_on_the_tools_not_on_harness_detection(self):
+        self.assertRegex(self.report, r"(?i)only when .*`/steward`")
+        self.assertRegex(self.report, r"(?i)no harness detection|never detect")
+        self.assertIn("ADR 0007", self.report)
 
 
 class SetupProjectRename(unittest.TestCase):
@@ -454,6 +672,13 @@ class ImplementWorkTrackingReference(unittest.TestCase):
 
     def test_skill_md_stays_within_the_character_limit(self):
         self.assertLessEqual(len(implement), 8000)
+
+
+class WorkflowArgsDefinedOnce(unittest.TestCase):
+    def test_harnesses_points_at_the_workflow_header_and_does_not_copy_its_args(self):
+        text = read("skills", "harnesses.md")
+        self.assertNotRegex(text, r"tickets: \[\{[^\n]*\}\]")
+        self.assertRegex(text, r"implement-loop\.js[^.\n]*`args`[^.\n]*header")
 
 
 if __name__ == "__main__":
