@@ -324,12 +324,11 @@ class ImplementDispatcher(unittest.TestCase):
         adr = read("docs/adr/0004-implementers-run-a-model-invocable-steering-skill.md")
         self.assertIn("never the spec itself", spec_mode)
         self.assertIn("never the spec itself", adr)
-        self.assertIn("2 rounds", spec_mode)
-        self.assertIn("2-round cap", adr)
+        self.assertIn("2-round cap", adr)  # history: ADR 0009 replaced it, spec mode no longer holds it
         self.assertIn("The author never reviews its own work (ADR 0004)", spec_mode)
 
     def test_whole_spec_review_only_at_the_end(self):
-        s7 = re.search(r"7\. \*\*Review\.\*\*.*", spec_mode).group(0)
+        s7 = re.search(r"8\. \*\*Review\.\*\*.*", spec_mode).group(0)
         self.assertIn("and only this one, gets the whole spec", s7)
         self.assertIn("Open no PRs here", s7)
 
@@ -350,7 +349,7 @@ class ImplementDispatcher(unittest.TestCase):
 class KeyRules(unittest.TestCase):
     def test_implement_loop_and_summary(self):
         self.assertIn("Stop when nothing is runnable", spec_mode)
-        self.assertRegex(section_of_step(spec_mode, "9"), r"tickets waiting on the user, tickets not done and why, and any unmet acceptance criteria")
+        self.assertRegex(section_of_step(spec_mode, "10"), r"tickets waiting on the user, tickets not done and why, and any unmet acceptance criteria")
         self.assertIn("recommending that the user open the PRs by running `/anvil:pr <spec ref>`", spec_mode)
         self.assertNotIn("draft PR", both)
 
@@ -396,14 +395,14 @@ class Invariants(unittest.TestCase):
 
     def test_user_only_skills_are_never_invoked(self):
         for text in (section(read("skills/grill/SKILL.md"), "Closing"), section(specify, "Publish"),
-                     section(decompose, "Publish"), section_of_step(spec_mode, "9")):
+                     section(decompose, "Publish"), section_of_step(spec_mode, "10")):
             self.holds(text, r"user-only: do not ask whether to run it, invoke it, or dispatch it")
         self.holds(spec_mode, r"never this skill, which is user-only")
 
     def test_judgement_findings_never_re_dispatch(self):
         self.holds(section(implement, "5. Review"), r"only findings are `judgement` ones ends the loop",
                    r"`judgement` findings never re-dispatch")
-        step7 = section_of_step(spec_mode, "7")
+        step7 = section_of_step(spec_mode, "8")
         self.holds(step7, r"only `hard` findings from presets and findings against the spec",
                    r"Fix the findings that policy selects")
         self.assertNotRegex(step7, r"Fix all findings")
@@ -426,7 +425,7 @@ class Invariants(unittest.TestCase):
         self.holds(section(implement, "7. Work tracking"), r"Only when `docs/agents/work-tracking.md` exists",
                    r"otherwise do not read it and nothing here applies")
         self.holds(spec_mode, r"`--steal`\) is only for a claim held by another identity",
-                   r"`max_attempts` replaces", r"Surface every open ask at each status report",
+                   r"Surface every open ask of an escalation event at each status report",
                    r"\[work-tracking-dispatch.md\]\(work-tracking-dispatch.md\)")
         self.assertNotRegex(spec_mode, r"(?<![/-])`work-tracking\.md`")
 
@@ -500,6 +499,48 @@ class GateWiring(unittest.TestCase):
     def holds_in(self, text, *patterns):
         for pat in patterns:
             self.assertRegex(text, re.compile(pat, re.S | re.I), pat)
+
+
+class SpecModeGate(GateWiring):
+    """ADR 0009: spec mode calls the gate script, uses its cap, gates each integration branch and escalates for three events only."""
+    step = lambda self, n, name: section_of_step(spec_mode, str(n))
+    gate_para = re.search(r"\*\*Gate\.\*\*[^\n]*", spec_mode).group(0)
+
+    def test_spec_mode_calls_the_gate_script_and_no_2_round_cap(self):
+        self.holds_in(self.gate_para, r"never a verify run by hand", r"`implementer` skill's \"Gate\" section", r"`--ticket-files`")
+        self.assertNotRegex(spec_mode, r"(?i)\b2[- ]rounds?\b")
+        self.assertIsNone(self.by_hand.search(spec_mode))
+        self.assertNotRegex(spec_mode, r"(?i)\bruns? verify\b")
+
+    def test_integration_gate_names_both_outcomes(self):
+        s7 = self.step(7, "Integration gate")
+        self.holds_in(s7, r"after every ticket", r"--ticket-files <name>=<paths>", r"`attributed`: the branch goes back to the one ticket[^\n]*Re-dispatch",
+                      r"`blocked` with an `escalation`[^.]*escalation event", r"`not_run`[^.]*third escalation event, never a pass")
+        self.assertIn("8. **Review.**", spec_mode)
+
+    def test_the_boards_cap_and_the_gates_cap_are_one_number(self):
+        self.holds_in(spec_mode, r"Board's `max_attempts` rule[^.]*same number as the gate's cap")
+
+    def test_spec_mode_asks_only_for_escalation_events(self):
+        self.holds_in(self.step(4, "Dispatch"), r"for an escalation event[^.;]*[^;]*;\s*any other stop waits for the final summary")
+        self.holds_in(self.step(6, "Repeat"), r"every question an escalation event left")
+        self.assertNotRegex(spec_mode, r"every question a `blocked")
+        self.assertNotRegex(spec_mode, r"(?i)report the ticket as blocked")
+
+    def test_a_merge_that_fails_its_gate_is_reset(self):
+        merge = re.search(r"\*\*Merge\.\*\*[^\n]*", spec_mode).group(0)
+        self.holds_in(merge, r"When it does not pass, the merger resets `integration/<spec>` to its tip from before the merge[^.]*not merged")
+
+    def test_each_gate_has_its_own_ticket_name(self):
+        self.holds_in(self.gate_para, r"`<id>` for a gate run after a merge[^.]*`integration-<spec>` for the gate of step 7")
+        self.holds_in(self.step(7, "Integration gate"), r"--ticket integration-<spec>")
+        self.assertNotIn("--ticket integration/<spec>", spec_mode)
+
+    def test_a_failing_post_fix_gate_is_an_escalation_event(self):
+        self.holds_in(self.step(8, "Review"), r"When that gate does not pass, it is an escalation event")
+
+    def test_a_failing_integration_branch_is_marked_failing_in_the_report(self):
+        self.holds_in(self.step(10, "Summary"), r"gate's `verdict`[^.]*failing")
 
 
 class PrStewardLines(unittest.TestCase):
