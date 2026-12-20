@@ -231,5 +231,53 @@ class ClaudeAgents(unittest.TestCase):
                 self.assertNotIn("agents", (ROOT / folder / "plugin.json").read_text())
 
 
+WORKFLOW = ROOT / "workflows" / "implement-loop.js"
+SPEC_MODE = ROOT / "skills" / "implement" / "spec-mode.md"
+
+
+class ClaudeWorkflowDriver(unittest.TestCase):
+    """The Claude driver (ADR 0009): a plugin Dynamic Workflow in workflows/, with spec mode's prose as the fallback."""
+
+    def test_workflow_file_starts_with_a_literal_meta_block(self):
+        text = WORKFLOW.read_text()
+        self.assertRegex(text, r"\Aexport const meta = \{\n  name: 'implement-loop',\n  description: '[^'\n]+',\n\}")
+
+    def test_script_obeys_the_runtime_limits(self):
+        text = WORKFLOW.read_text()
+        for banned in ("import(", "Date.now", "Math.random", "new Date()", "require("):
+            with self.subTest(banned=banned):
+                self.assertNotIn(banned, text)
+        self.assertNotRegex(text, r"(?m)^import ")
+
+    def test_script_runs_no_verify_command_and_only_the_gate_judges_done(self):
+        text = WORKFLOW.read_text()
+        for verify in ("--verify", "unittest", "npm test", "pytest"):
+            with self.subTest(verify=verify):
+                self.assertNotIn(verify, text)
+        self.assertRegex(text, r"""the `implementer` skill\\'s "Gate" section""")
+        self.assertRegex(text, r"gate\.verdict === 'passed'")
+        self.assertRegex(text, r"merged\.verdict === 'passed'")
+
+    def test_script_never_reviews_by_the_builder(self):
+        text = WORKFLOW.read_text()
+        self.assertRegex(text, r"const review = [^\n]*\n[^\n]*code-review skill")
+        self.assertNotRegex(text, r"const review = [^\n]*\n[^\n]*implementer")
+
+    def test_script_writes_the_dispatch_marker_and_always_removes_it(self):
+        text = WORKFLOW.read_text()
+        self.assertRegex(text, r"\.scratch/dispatch\.json[^\n]*removes_tests")
+        self.assertRegex(text, r"finally \{\n\s+await marker\(t, false\)")
+
+    def test_spec_mode_prose_writes_and_removes_the_marker(self):
+        text = SPEC_MODE.read_text()
+        self.assertRegex(text, r"Before the first implementer of a ticket starts, a subagent writes `<repo>/\.scratch/dispatch\.json`")
+        self.assertRegex(text, r"\.scratch/dispatch\.json`[^\n]*and removes it when the ticket ends, whatever the outcome")
+
+    def test_capability_map_names_the_workflow_and_its_prose_fallback(self):
+        text = CAPABILITY_MAP.read_text()
+        self.assertRegex(text, r"(?i)\| Dynamic Workflow[^\n]*spec mode[^\n]*\|")
+        self.assertRegex(text, r"(?m)^## Spec mode without Dynamic Workflows\n\n[^\n]*`driver: native`[^\n]*`anvil:implement-loop`[^\n]*\n")
+
+
 if __name__ == "__main__":
     unittest.main()

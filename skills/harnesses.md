@@ -12,6 +12,7 @@ The fallbacks apply to every skill the harness runs for Anvil, the skills taken 
 | Multiple-choice questions (`AskUserQuestion`) | Clickable questions exist only in Plan mode; outside Plan mode there is no usable question tool. | Its own prompt to the user where the mode allows one. | Ask in numbered text blocks, each with a recommendation. |
 | Parallel sub-agents | Subagents, capped by its config; where they cannot run in parallel, the fallback applies. | Subagents in the foreground or the background. | Dispatch Implementers one at a time. |
 | Fresh-context sub-agent (one, to check a draft) | Subagents, capped by its config. | Subagents in the foreground or the background. | Run the check as a separate pass over the text only, and say so in the report. |
+| Dynamic Workflow (`/workflows`, a script that orchestrates sub-agents) | No equivalent. | No equivalent. | Drive spec mode from its prose steps. |
 | Actions a sandbox or approval mode can refuse (a git write, a script run, a network call) | Its sandbox and approval settings decide; a refusal is final. | Its permission mode decides; the default print mode refuses script runs. | Stop and report the refusal as a blocker. |
 
 ## Calling a skill without a Skill tool
@@ -29,6 +30,10 @@ When the harness's multiple-choice tool is missing or unusable in the current mo
 ## Spec mode without parallel sub-agents
 
 When the harness cannot run sub-agents in parallel, `implement` in spec mode dispatches Implementers **one at a time** instead of a frontier of them at once. Everything else in spec mode is unchanged: the orchestrator still never builds a ticket itself, an Implementer still never reviews its own work, and merging still waits for review.
+
+## Spec mode without Dynamic Workflows
+
+On Claude Code, when `layout.md` has `driver: native` and Dynamic Workflows are available on the plan (not switched off with `disableWorkflows` or `CLAUDE_CODE_DISABLE_WORKFLOWS`), the dispatcher runs the plugin workflow `anvil:implement-loop` (`workflows/implement-loop.js`) once per frontier, with `args` `{repo, config, base, maxAttempts, tickets: [{id, key, rules, name}]}`. It builds, reviews, runs the gate on and merges each ticket in order, and returns per ticket whether it is done, the stop if not, and the gate's result file. The dispatcher then closes the done tickets (step 5, "Close") and goes on with step 6. With `driver: prose`, or when workflows are unavailable, the dispatcher follows steps 4 and 5 of spec mode as written: the same run, the same gate script, not listed by `/workflows`.
 
 ## A fresh-context check without a sub-agent
 
