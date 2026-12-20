@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run anvil skills for real, headless, on a fixture workspace and grade what they produce.
 
-Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implement-ticket|implement-spec|pr|retro|ask|config ...] [--budget USD] [--keep]
+Usage: python3 evals/run.py [--harness claude|codex|devin] [specify|decompose|implementer|implementer-contradiction|implement-ticket|implement-spec|pr|retro|ask|config ...] [--budget USD] [--keep]
 Costs model calls; not part of the unit-test suite.
 
 The pr case never opens a pull request on a real remote. Each fixture repo's `origin` is a bare
@@ -91,6 +91,10 @@ PROMPTS = {
                               "(local tracker, feature statement-export); repo path ./api; config root . "
                               "(the workspace folder); base ref main; isolation worktree; verify "
                               f"`{fixture.VERIFY}`. No work tracking. {NO_USER}"),
+    "implementer-contradiction": lambda h: (f"{skill_ref(h, 'implementer')}\n\nBrief: ticket 01-statement-csv-endpoint "
+                                            "(local tracker, feature statement-export); repo path ./api; config root . "
+                                            "(the workspace folder); base ref main; isolation worktree; verify "
+                                            f"`{fixture.VERIFY}`. No work tracking. {NO_USER}"),
     "implement-ticket": lambda h: (f"{user_only_ref(h, 'implement')} 01-statement-csv-endpoint\n\n"
                                    "Ticket mode: the ticket is in the local tracker, feature "
                                    f"statement-export, repo api. Do not review or push. {NO_USER}"),
@@ -295,11 +299,12 @@ def run_case_in_workspace(name, budget, keep, harness="claude", state=None):
         elif name == "setup-project":
             fixture.build(d, claude_md=True, configured=False)  # a CLAUDE.md but no anvil docs yet
         else:
-            fixture.build(d, spec=name in ("decompose", "implementer", "implement-ticket", "implement-spec", "pr", "retro"),
+            fixture.build(d, spec=name in ("decompose", "implementer", "implementer-contradiction", "implement-ticket", "implement-spec", "pr", "retro"),
                           pr=name == "pr", retro=name == "retro",
                           ticket=name in ("implementer", "implement-ticket"),
                           tickets=name == "implement-spec",
-                          probe=name == "refused-run", ask=state)
+                          probe=name == "refused-run", ask=state,
+                          contradiction=name == "implementer-contradiction")
         home_before = graders.home_state()
         first = second = None
         try:
@@ -337,6 +342,8 @@ def run_case_in_workspace(name, budget, keep, harness="claude", state=None):
             fails = graders.grade_refused_run(report)
         elif name == "implement-ticket":
             fails = graders.grade_implement_ticket(d / "api")
+        elif name == "implementer-contradiction":
+            fails = graders.grade_contradiction(d, report)
         elif name == "pr":
             fails = graders.grade_pr(d, report)
             # The fixture's file:// remotes open no PR, so no /steward line applies (folders is empty):

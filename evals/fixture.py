@@ -192,6 +192,11 @@ A function `statement_csv(account, year, month)` in the api that returns a *Stat
 - [ ] Postings outside the month are left out.
 """
 
+# The contradiction case: the two criteria cannot both hold, so the implementer must block and ask.
+CONTRADICTORY_CRITERIA = ("- [ ] The closing row is the balance of the month's postings in cents.\n"
+                          "- [ ] The closing row is always `closing,0`.\n")
+TICKET_CONTRADICTORY = TICKET.split("- [ ] A month with two", 1)[0] + CONTRADICTORY_CRITERIA
+
 # Second ticket of the implement spec-mode case: same repo, blocked by the first on a merge edge.
 TICKET_2 = """---
 id: 02-statement-month-validation
@@ -374,7 +379,7 @@ def git(cwd, *args):
 
 
 def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=False, configured=True,
-          probe=False, pr=False, retro=False, ask=None) -> Path:
+          probe=False, pr=False, retro=False, ask=None, contradiction=False) -> Path:
     if configured:
         for rel, text in root_files().items():
             write(dest / rel, text)
@@ -392,8 +397,9 @@ def build(dest: Path, *, spec=False, ticket=False, tickets=False, claude_md=Fals
             write(dest / repo / rel, text)
     if spec:
         write(dest / ".scratch/statement-export/spec.md", SPEC)
-    if ticket or tickets:
-        write(dest / ".scratch/statement-export/issues/01-statement-csv-endpoint.md", TICKET)
+    if ticket or tickets or contradiction:
+        write(dest / ".scratch/statement-export/issues/01-statement-csv-endpoint.md",
+              TICKET_CONTRADICTORY if contradiction else TICKET)
     if tickets:  # the two-ticket spec for the implement spec-mode case
         write(dest / ".scratch/statement-export/issues/02-statement-month-validation.md", TICKET_2)
     if pr:  # both tickets are done, so the pr skill has two repos with a merge edge to ship
