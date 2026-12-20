@@ -3,7 +3,7 @@ export const meta = {
   description: 'Build, review, gate and merge the tickets of one frontier; the gate script alone decides done (ADR 0009)',
 }
 
-// args: { repo, config, base, maxAttempts, tickets: [{ id, key, rules, name, removesTests? }] }
+// args: { repo, config, base, maxAttempts, tickets: [{ id, key, rules, name, removesTests?, verify? }] }
 // base is the integration branch. This script has no shell: agents run every command, and none of them runs a
 // verify command by hand. The gate script is run as the implementer skill's "Gate" section says.
 const need = ['repo', 'config', 'base', 'maxAttempts', 'tickets']
@@ -46,7 +46,7 @@ const merge = t => agent(
 )
 const marker = (t, on) => agent(
   on
-    ? `Write ${repo}/.scratch/dispatch.json holding exactly ${JSON.stringify({ ticket: t.id, base, removes_tests: t.removesTests === true })} (create the folder). Change no other file.`
+    ? `Write ${repo}/.scratch/dispatch.json holding exactly ${JSON.stringify({ ticket: t.id, base, removes_tests: t.removesTests === true, ...(t.verify ? { verify: t.verify } : {}) })} (create the folder). Change no other file.`
     : `Delete ${repo}/.scratch/dispatch.json. Change no other file.`,
   { label: `${on ? 'mark' : 'unmark'} ${t.key}`, schema: { type: 'object', required: ['done'], properties: { done: { type: 'boolean' } } } },
 )

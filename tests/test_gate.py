@@ -37,6 +37,29 @@ def gate(repo, ticket="T-1", base="main"):
     return run, json.loads(result.read_text()) if result.exists() else None
 
 
+class Settings(unittest.TestCase):
+    """max_attempts and verify_timeout_minutes are defined once, in the gate; setup-project's loop_settings reuses them."""
+
+    def setUp(self):
+        sys.path.insert(0, str(GATE.parent))
+        self.addCleanup(sys.path.remove, str(GATE.parent))
+        import gate
+        self.gate = gate
+
+    def test_attempts_are_an_integer_of_one_or_more(self):
+        self.assertEqual([self.gate.parse_attempts(v) for v in ("2", "0", "x", "1.5", "-1")], [2, None, None, None, None])
+
+    def test_minutes_are_a_positive_finite_number(self):
+        self.assertEqual([self.gate.parse_minutes(v) for v in ("1.5", "0", "-1", "x", "inf", "nan")], [1.5, None, None, None, None, None])
+
+    def test_loop_settings_has_no_validation_of_its_own(self):
+        sys.path.insert(0, str(GATE.parents[2] / "setup-project" / "scripts"))
+        self.addCleanup(sys.path.remove, str(GATE.parents[2] / "setup-project" / "scripts"))
+        import loop_settings
+        self.assertFalse(hasattr(loop_settings, "minutes"))
+        self.assertEqual(loop_settings.defaults("claude")["max_attempts"], self.gate.DEFAULT_ATTEMPTS)
+
+
 class Gate(unittest.TestCase):
     def test_failing_verify_is_a_failed_verdict_with_its_exit_code_and_a_log(self):
         tmp, repo = fixture("sh -c 'echo boom; exit 1'")

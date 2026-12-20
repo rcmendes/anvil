@@ -674,5 +674,12 @@ class ImplementWorkTrackingReference(unittest.TestCase):
         self.assertLessEqual(len(implement), 8000)
 
 
+class WorkflowArgsDefinedOnce(unittest.TestCase):
+    def test_harnesses_points_at_the_workflow_header_and_does_not_copy_its_args(self):
+        text = read("skills", "harnesses.md")
+        self.assertNotRegex(text, r"tickets: \[\{[^\n]*\}\]")
+        self.assertRegex(text, r"implement-loop\.js[^.\n]*`args`[^.\n]*header")
+
+
 if __name__ == "__main__":
     unittest.main()
